@@ -20,7 +20,7 @@ The server also serves the static web UI from `web/` at `http://<host>:8787/`.
 {type:"state",
  phase:"lobby"|"night"|"meeting"|"won"|"lost",
  now: 1733000000000,            // server ms clock
- level: 1, host: 1,
+ level: 1, host: 1, nightStartedAt: ms|null,
  gun: {charge: 0.0..1.0, ready: true|false},
  dark: [boardId, ...],          // boards currently rebooting (their camera is dark too)
  seats: [{seat:1, kind:"human"|"agent"|"empty", name:"..."}, ...7],

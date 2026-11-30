@@ -44,6 +44,7 @@ export class Game extends EventEmitter {
     this.gunReadyAt = now;
     this.gunFiredAt = null;
     this.meeting = null;
+    this.nightStartedAt = now;
     this.phase = 'night';
     this.emit('event', { kind: 'info', board: null, text: `Night falls. Level ${this.level}. Something is writing.` });
     this.emit('ghost:need', this.ghostView(now));
@@ -209,6 +210,7 @@ export class Game extends EventEmitter {
       now,
       level: this.level,
       host: this.host,
+      nightStartedAt: this.nightStartedAt ?? null,
       gun: { charge: this.gunCharge(now), ready: this.gunCharge(now) >= 1 },
       dark: [...this.dark.keys()],
       seats: this.seats.map((s) => ({ ...s })),
