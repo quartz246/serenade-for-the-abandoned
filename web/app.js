@@ -495,7 +495,7 @@
       logLine({ kind: 'sep', text: `NIGHT · LEVEL ${m.level || G.level}` });
       renderMyNotes();
     }
-    if ((m.phase === 'night' || m.phase === 'meeting') && !G.nightStart) G.nightStart = m.now || serverNow();
+    if ((m.phase === 'night' || m.phase === 'meeting') && !G.nightStart) G.nightStart = m.nightStartedAt || m.now || serverNow();
     if ((m.phase === 'won' || m.phase === 'lost') && pph !== m.phase) G.showEnd = true;
     if (m.phase === 'lobby' && pph && pph !== 'lobby') G.nightStart = 0;
     if (G.myVote && !((m.votes || {})[G.myVote] > 0)) G.myVote = 0;   // shot fired or votes cleared
