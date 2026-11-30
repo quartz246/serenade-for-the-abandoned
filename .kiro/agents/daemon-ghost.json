@@ -1,0 +1,8 @@
+{
+  "name": "daemon-ghost",
+  "description": "The ghost of DAEMON. Writes spells token by token; each token is light on a real Galileo.",
+  "prompt": "file://../steering/ghost.md",
+  "tools": [],
+  "allowedTools": [],
+  "resources": ["file://.kiro/steering/ghost.md"]
+}

@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>DAEMON</title>
+<meta name="theme-color" content="#050605">
+<meta name="color-scheme" content="dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=VT323&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-screen="join" data-phase="none">
+<div class="grain" aria-hidden="true"></div>
+
+<header class="bar">
+  <span class="brand">DAEMON</span>
+  <span id="linkState" class="link" data-state="down"><i></i><b>NO LINK</b></span>
+  <span class="spacer"></span>
+  <span id="hdrInfo" class="hdr-info"></span>
+  <button id="muteBtn" class="tbtn" type="button" aria-pressed="false">SOUND ON</button>
+</header>
+
+<!-- JOIN -->
+<section id="scr-join" class="screen join" aria-label="Join">
+  <div class="join-box">
+    <div class="sys">WAREHOUSE 4 &middot; AISLE 7 &middot; NIGHT SHIFT</div>
+    <h1 class="title" data-text="DAEMON">DAEMON</h1>
+    <p class="tag">Every word it writes is light. Find it before it reaches the host.</p>
+    <form id="joinForm" autocomplete="off">
+      <label for="nameIn">OPERATOR NAME</label>
+      <div class="row">
+        <input id="nameIn" maxlength="24" required spellcheck="false" autocapitalize="off" placeholder="your name">
+        <button type="submit" class="btn primary">CLOCK IN</button>
+      </div>
+      <p class="fine">Headphones on. Lights off. Sound starts when you clock in.</p>
+    </form>
+  </div>
+</section>
+
+<!-- LOBBY -->
+<section id="scr-lobby" class="screen lobby" aria-label="Lobby">
+  <div class="wrap">
+    <div class="h"><span>ROSTER</span><span id="lobbySub" class="dim"></span></div>
+    <ol id="seats" class="seats"></ol>
+    <div class="lobby-foot">
+      <div class="level">
+        <span class="lbl">LEVEL</span>
+        <button id="lvMinus" class="step" type="button" aria-label="Lower level">&minus;</button>
+        <output id="lvOut">01</output>
+        <button id="lvPlus" class="step" type="button" aria-label="Higher level">+</button>
+        <div id="lvTicks" class="lvticks" aria-hidden="true"></div>
+      </div>
+      <button id="startBtn" class="btn primary" type="button">BEGIN THE NIGHT</button>
+    </div>
+    <p class="fine">One camera each. Each camera sees two boards. Empty seats are filled by Kiro agents. One seat may be lying.</p>
+  </div>
+</section>
+
+<!-- NIGHT -->
+<main id="scr-night" class="screen night" aria-label="Night">
+  <div class="feed-col">
+    <div class="feed" id="feed">
+      <canvas id="cam" aria-label="Security camera feed"></canvas>
+      <div class="scan" aria-hidden="true"></div>
+      <div class="osd" aria-hidden="true">
+        <div class="osd-tl"><span id="osdCam">CAM -</span><span id="osdSub" class="osd-sub">AISLE 7 &middot; IR</span></div>
+        <div class="osd-tr"><span class="rec"><i></i>REC</span></div>
+        <div class="osd-bl" id="osdTime">----/--/-- --:--:--</div>
+        <div class="osd-br" id="osdNight">LV01 &middot; 00:00</div>
+      </div>
+      <div class="nosig" id="noSig" hidden><div class="big">NO SIGNAL</div><small id="noSigSub">CAMERA REBOOTING</small></div>
+      <div class="nosig linklost" id="linkLost" hidden><div class="big">LINK LOST</div><small id="linkSub">reconnecting</small></div>
+    </div>
+    <div class="feed-foot">
+      <span id="feedHint" class="dim">Count the flashes. Watch the colours. A board's name flashes in that board's colour.</span>
+    </div>
+  </div>
+
+  <aside class="panel">
+    <section class="card gun">
+      <h2><span>GUN</span><span id="gunState" class="state">READY</span></h2>
+      <div class="meter"><i id="gunFill"></i></div>
+      <div class="sub" id="gunSub">Reboots one board. 60 s recharge after a shot.</div>
+    </section>
+
+    <section class="card vote">
+      <h2><span>VOTE TO FIRE</span><span id="quorumLbl" class="state">QUORUM -</span></h2>
+      <div class="votes" id="votes"></div>
+      <div class="row">
+        <button id="meetBtn" class="btn" type="button">CALL MEETING</button>
+      </div>
+    </section>
+
+    <section class="card rate">
+      <h2><span>WRITING RATE</span><span id="tickRate" class="state">0.0 tok/s</span></h2>
+      <div class="bars" id="tickBars" aria-hidden="true"></div>
+      <div class="sub" id="tickSince">silent</div>
+    </section>
+
+    <section class="card note">
+      <h2><span>PRIVATE NOTE</span><span class="state dim">revealed at a meeting</span></h2>
+      <textarea id="noteIn" rows="3" maxlength="280" spellcheck="false" placeholder="G4 flashed orange twice at 0:41"></textarea>
+      <div class="row">
+        <button id="stampBtn" class="btn small" type="button">+ TIME</button>
+        <span class="spacer"></span>
+        <button id="noteBtn" class="btn small" type="button">FILE NOTE</button>
+      </div>
+      <ol id="myNotes" class="mynotes"></ol>
+    </section>
+
+    <section class="card log">
+      <h2><span>EVENT LOG</span><span class="state dim" id="logCount"></span></h2>
+      <ol id="log" class="loglist"></ol>
+    </section>
+  </aside>
+</main>
+
+<!-- MEETING -->
+<div id="meeting" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="meetTitle">
+  <div class="meet">
+    <div class="meet-head">
+      <span id="meetTitle">EMERGENCY MEETING</span>
+      <span id="meetCount" class="count">00:00</span>
+    </div>
+    <div class="meet-sub">The ghost is frozen. Every note is revealed at once.</div>
+    <ol id="meetNotes" class="meet-notes"></ol>
+    <div class="h"><span>VOTE WHERE TO FIRE</span><span id="meetQuorum" class="dim"></span></div>
+    <div class="votes" id="meetVotes"></div>
+  </div>
+</div>
+
+<!-- END -->
+<section id="scr-end" class="screen end" aria-label="Result">
+  <div class="wrap">
+    <div class="sys" id="endSys">END OF TAPE</div>
+    <h1 id="endTitle" class="title end-title">-</h1>
+    <p id="endSub" class="tag"></p>
+    <div class="h"><span>ITS PATH</span></div>
+    <div id="endPath" class="path"></div>
+    <div class="h"><span>WHAT IT WROTE</span></div>
+    <div id="endSpells" class="spells"></div>
+    <button id="againBtn" class="btn primary" type="button">BACK TO LOBBY</button>
+  </div>
+</section>
+
+<div id="mockBadge" class="mockbadge" hidden>MOCK SERVER &middot; K kill own cam &middot; E end night</div>
+<script src="app.js"></script>
+</body>
+</html>

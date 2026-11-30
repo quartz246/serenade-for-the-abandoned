@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "galileo-boards": {
+      "command": "node",
+      "args": ["server/mcp-boards.js"],
+      "env": { "BOARDS": "boards/boards.json" }
+    }
+  }
+}

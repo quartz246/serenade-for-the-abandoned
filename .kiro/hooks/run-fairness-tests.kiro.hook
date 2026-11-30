@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "name": "Fairness tests on rule change",
+  "description": "When the rules engine or the map changes, run the fairness property tests.",
+  "version": "1",
+  "when": { "type": "fileEdited", "patterns": ["server/game.js", "server/graph.js"] },
+  "then": { "type": "askAgent", "prompt": "The DAEMON rules changed. Run `npm test`. If any fairness property fails, explain which rule broke and fix the engine, not the test." }
+}
