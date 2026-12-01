@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>DAEMON · solo</title>
+<meta name="theme-color" content="#050605">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-screen="title" data-phase="none">
+<div class="grain" aria-hidden="true"></div>
+
+<header class="bar">
+  <span class="brand">DAEMON</span>
+  <span id="linkState" class="link" data-state="down"><i></i><b>NO LINK</b></span>
+  <span class="spacer"></span>
+  <span id="hdrInfo" class="hdr-info"></span>
+  <button id="muteBtn" class="tbtn" type="button" aria-pressed="false">SOUND ON</button>
+</header>
+
+<!-- TITLE -->
+<section id="scr-title" class="screen join" aria-label="Title">
+  <div class="join-box">
+    <div class="sys">WAREHOUSE 4 &middot; 7 BOARDS &middot; NIGHT SHIFT</div>
+    <h1 class="title" data-text="DAEMON">DAEMON</h1>
+    <p class="tag">It can see your camera. You can't see behind you.</p>
+    <ol class="rules">
+      <li><span>Every word it writes flashes the board it is on. You hear every word.</span></li>
+      <li><span>Your camera sees the next two boards. The board you watch from glows <b class="g">green</b>: that is you.</span></li>
+      <li><span>It must pass through every board to reach the <b class="hst">HOST</b>. If its path jumps onto your green board, it has you.</span></li>
+      <li><span>It can only see your green from one or two boards behind you. You can never both see each other.</span></li>
+      <li><span>One shot. Hit its board and it dies. Miss and that board is dark for a minute while your gun reloads.</span></li>
+    </ol>
+    <div class="row">
+      <div class="level" role="group" aria-label="Night">
+        <span class="lbl">NIGHT</span>
+        <button id="lvMinus" class="step" type="button" aria-label="Earlier night">&minus;</button>
+        <output id="lvOut">01</output>
+        <button id="lvPlus" class="step" type="button" aria-label="Later night">+</button>
+        <span class="dim small">/ 15</span>
+      </div>
+      <button id="beginBtn" class="btn primary" type="button">BEGIN THE NIGHT</button>
+    </div>
+    <p id="titleMsg" class="fine msg"></p>
+    <p class="fine">Headphones on. Sound starts when you begin.</p>
+    <p class="fine honest">Prototype: no hardware yet — 7 simulated boards. The ghost is Claude (Sonnet 5.5) standing in for a Kiro agent.</p>
+  </div>
+</section>
+
+<!-- NIGHT -->
+<main id="scr-night" class="screen night" aria-label="Night">
+  <div class="feed-col">
+    <div class="feed" id="feed">
+      <canvas id="cam" aria-label="Security camera feed"></canvas>
+      <div class="scan" aria-hidden="true"></div>
+      <div class="osd" aria-hidden="true">
+        <div class="osd-tl"><span id="osdCam">CAM -</span><span id="osdSub" class="osd-sub">AISLE 7 &middot; IR</span></div>
+        <div class="osd-tr"><span class="rec"><i></i>REC</span></div>
+        <div class="osd-bl" id="osdTime">----/--/-- --:--:--</div>
+        <div class="osd-br" id="osdNight">00:00</div>
+      </div>
+      <div class="nosig" id="switchSig" hidden><div class="big">SWITCHING</div><small id="switchSub">CAM -</small></div>
+      <div class="nosig" id="noSig" hidden><div class="big">NO SIGNAL</div><small id="noSigSub">CAMERA REBOOTING</small></div>
+      <div class="nosig linklost" id="linkLost" hidden><div class="big">LINK LOST</div><small id="linkSub">reconnecting</small></div>
+      <div class="flash" id="shotFlash" aria-hidden="true"></div>
+    </div>
+    <div class="feed-foot">
+      <span class="dim">Keys: <b>1–7</b> watch from that board · <b>Shift+1–7</b> shoot · <b>F</b> aim mode · <b>Esc</b> cancel</span>
+    </div>
+  </div>
+
+  <aside class="panel">
+    <section class="card mapcard">
+      <h2><span>AISLE MAP</span><span id="mapState" class="state">YOU ON G-</span></h2>
+      <svg id="map" class="map" viewBox="0 8 360 236" role="group" aria-label="The aisle from above: seven boards on two racks. Click a board to watch from it."></svg>
+      <div class="sub" id="mapHint">Click a board to watch from it. The green ring is you.</div>
+    </section>
+
+    <section class="card gun" id="gunCard">
+      <h2><span>GUN</span><span id="gunState" class="state">READY</span></h2>
+      <div class="meter"><i id="gunFill"></i></div>
+      <div class="row gunrow">
+        <button id="aimBtn" class="btn small" type="button" aria-pressed="false">AIM</button>
+        <span class="sub" id="gunSub">One shot. A miss blacks that board out ~66 s; 60 s to reload.</span>
+      </div>
+    </section>
+
+    <section class="card rate" id="rateCard">
+      <h2><span>WORDS HEARD</span><span id="tickRate" class="state">0.0 /s</span></h2>
+      <div class="bars" id="tickBars" aria-hidden="true"></div>
+      <div class="spell-count"><b id="sinceMove">0</b><span id="sinceMoveTxt">words since it last moved</span></div>
+      <div class="sub" id="tickSince">no writing heard yet</div>
+    </section>
+
+    <section class="card log">
+      <h2><span>EVENT LOG</span><span class="state dim" id="logCount"></span></h2>
+      <ol id="log" class="loglist"></ol>
+    </section>
+  </aside>
+</main>
+
+<!-- END -->
+<section id="scr-end" class="screen end" aria-label="Result">
+  <div class="wrap">
+    <div class="sys" id="endSys">END OF TAPE</div>
+    <h1 id="endTitle" class="title end-title">-</h1>
+    <p id="endSub" class="tag"></p>
+    <div class="h"><span>ITS PATH</span><span id="endPathSub" class="dim"></span></div>
+    <div id="endPath" class="path"></div>
+    <div class="h"><span>WHAT IT WROTE</span></div>
+    <div id="endSpells" class="spells"></div>
+    <div class="row endbtns">
+      <button id="nextBtn" class="btn primary" type="button">NEXT NIGHT</button>
+      <button id="againBtn" class="btn" type="button">REPLAY</button>
+    </div>
+  </div>
+</section>
+
+<div id="caughtFx" class="caughtfx" hidden aria-hidden="true"><div class="cf-txt" data-text="FOUND YOU">FOUND YOU</div></div>
+<div id="mockBadge" class="mockbadge" hidden>MOCK SERVER &middot; X reveal ghost &middot; E end</div>
+<script src="app.js"></script>
+</body>
+</html>
