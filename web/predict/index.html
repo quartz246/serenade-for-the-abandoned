@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en" data-build="ad7c1f8-11302100">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>DAEMON · call it</title>
+<meta name="theme-color" content="#050605">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css?v=1796200100">
+</head>
+<body data-screen="join">
+<div class="grain" aria-hidden="true"></div>
+
+<header class="bar">
+  <span class="brand">DAEMON</span>
+  <span id="linkState" class="link" data-state="down"><i></i><b>NO LINK</b></span>
+  <span class="spacer"></span>
+  <span id="hdrInfo" class="hdr-info"></span>
+  <button id="muteBtn" class="tbtn" type="button" aria-pressed="false">SOUND ON</button>
+</header>
+
+<!-- JOIN -->
+<section id="scr-join" class="screen join" aria-label="Join">
+  <div class="join-box">
+    <div class="sys">WAREHOUSE 4 &middot; THE AISLE &middot; LIVE ROOM</div>
+    <h1 class="title" data-text="DAEMON">DAEMON</h1>
+    <p class="tag">Call where it goes next. Every right call counts.</p>
+    <form id="joinForm" autocomplete="off">
+      <label for="nameIn">YOUR NAME</label>
+      <div class="row">
+        <input id="nameIn" maxlength="24" spellcheck="false" autocapitalize="off" placeholder="your name">
+        <button type="submit" id="joinBtn" class="btn primary">TAKE A CAMERA</button>
+      </div>
+      <p id="joinMsg" class="fine msg"></p>
+    </form>
+    <p class="fine">You replace one of the agents on a seat. Headphones on: every word it writes is a tick.</p>
+    <p class="fine honest">Prototype: 7 simulated boards. The ghost is Claude (Sonnet 5.5) standing in for a Kiro agent; empty seats are scripted agents.</p>
+  </div>
+</section>
+
+<!-- PLAY -->
+<main id="scr-play" class="screen play" aria-label="Play">
+  <div class="feed-col">
+    <div class="feed" id="feed">
+      <canvas id="cam" aria-label="Security camera feed"></canvas>
+      <div class="scan" aria-hidden="true"></div>
+      <div class="osd" aria-hidden="true">
+        <div class="osd-tl"><span id="osdCam">CAM -</span><span id="osdSub" class="osd-sub">AISLE &middot; IR</span></div>
+        <div class="osd-tr"><span class="rec"><i></i>REC</span></div>
+        <div class="osd-bl" id="osdTime">----/--/-- --:--:--</div>
+        <div class="osd-br" id="osdRound">ROUND -</div>
+      </div>
+      <div class="mic" id="mic" aria-label="How loud it sounds at your board">
+        <div class="mic-lbl">MIC</div>
+        <div class="mic-segs" id="micSegs"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="mic-txt" id="micTxt">-</div>
+      </div>
+      <div class="nosig" id="specSig" hidden><div class="big">SPECTATING</div><small>every camera has a human on it</small></div>
+      <div class="nosig linklost" id="linkLost" hidden><div class="big">LINK LOST</div><small id="linkSub">reconnecting</small></div>
+      <div class="verdict" id="verdict" hidden><b id="vBig">HIT</b><small id="vSub"></small></div>
+    </div>
+
+    <div class="under">
+      <section class="card live" id="liveCard">
+        <h2><span>YOUR CALL</span><span id="liveState" class="state">-</span></h2>
+        <div class="live-body">
+          <svg class="clock" viewBox="0 0 100 100" aria-hidden="true">
+            <circle class="clock-bg" cx="50" cy="50" r="44"></circle>
+            <circle class="clock-fg" id="clockFg" cx="50" cy="50" r="44"></circle>
+            <text id="clockTxt" class="clock-txt" x="50" y="50">-</text>
+          </svg>
+          <div class="live-txt">
+            <div class="live-call" id="liveCall">no call</div>
+            <div class="sub" id="liveHint">Press a board on the map (or 1–7): "it enters G<i>n</i> next".</div>
+          </div>
+        </div>
+        <div class="modes" role="group" aria-label="What a press does">
+          <button id="modeCall" class="mode on" type="button" aria-pressed="true">CALL <span class="dim">next board · 10 s</span></button>
+          <button id="modeLoc" class="mode" type="button" aria-pressed="false">LOCATE <span class="dim">it's here now · Shift</span><i class="cool" id="locCool"></i></button>
+        </div>
+        <div class="callrow" id="callRow" role="group" aria-label="Boards"></div>
+      </section>
+
+      <section class="card rate" id="rateCard">
+        <h2><span>HIT RATE</span><span id="rateState" class="state">vs chance</span></h2>
+        <div class="rates">
+          <div class="rate-row" id="rYou"><span class="who">YOU</span><span class="bar"><i class="act"></i><i class="chance"></i></span><span class="num">-</span></div>
+          <div class="rate-row" id="rHum"><span class="who">HUMANS</span><span class="bar"><i class="act"></i><i class="chance"></i></span><span class="num">-</span></div>
+          <div class="rate-row" id="rAgt"><span class="who">AGENTS</span><span class="bar"><i class="act"></i><i class="chance"></i></span><span class="num">-</span></div>
+          <div class="rate-sep">LOCATE · "IT IS ON G<i>n</i> NOW"</div>
+          <div class="rate-row loc" id="rLocMe"><span class="who">YOU</span><span class="bar"><i class="act"></i><i class="chance"></i></span><span class="num">-</span></div>
+          <div class="rate-row loc" id="rLocRoom"><span class="who">ROOM</span><span class="bar"><i class="act"></i><i class="chance"></i></span><span class="num">-</span></div>
+        </div>
+        <div class="sub">Bar = hit rate. Amber tick = what blind guessing scores (locate: 1 in 7).</div>
+      </section>
+    </div>
+
+    <section class="card reveal" id="reveal" hidden>
+      <h2><span id="revTitle">ROUND - · IT REACHED THE HOST</span><span id="revNext" class="state"></span></h2>
+      <div id="revPath" class="path"></div>
+      <div id="revChains" class="chains"></div>
+      <div id="revSpells" class="spells"></div>
+    </section>
+  </div>
+
+  <aside class="panel">
+    <section class="card mapcard">
+      <h2><span>THE AISLE</span><span id="mapState" class="state">-</span></h2>
+      <svg id="map" class="map" viewBox="0 0 320 350" role="group" aria-label="The aisle from above, narrowing to the host. Press a board to call it."></svg>
+      <div class="sub" id="mapHint">Arrows: tonight's allowed jumps. Press a board to call it.</div>
+    </section>
+
+    <section class="card seats">
+      <h2><span>SEATS</span><span id="seatState" class="state"></span></h2>
+      <ol id="seatList" class="seatlist"></ol>
+    </section>
+
+    <section class="card log">
+      <h2><span>EVENT LOG</span><span class="state dim" id="logCount"></span></h2>
+      <ol id="log" class="loglist"></ol>
+    </section>
+  </aside>
+</main>
+
+<div id="mockBadge" class="mockbadge" hidden>MOCK SERVER &middot; X reveal ghost &middot; L toggle locate</div>
+<script src="app.js?v=1796200100"></script>
+</body>
+</html>
