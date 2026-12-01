@@ -3,3 +3,4 @@ boards/boards.json
 media/node_modules/
 media/build/
 media/*.mp4
+data/tts_cache/

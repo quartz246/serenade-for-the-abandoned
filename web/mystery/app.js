@@ -86,6 +86,21 @@
     if (!A.ctx) return; const t = A.ctx.currentTime;
     for (const d of [0, 0.3]) { const o = A.ctx.createOscillator(); o.frequency.setValueAtTime(62, t + d); o.frequency.exponentialRampToValueAtTime(38, t + d + 0.16); const g = A.ctx.createGain(); g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.45, t + d + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.28); o.connect(g).connect(A.master); o.start(t + d); o.stop(t + d + 0.3); }
   }
+  const vq = []; let vPlaying = false;
+  function playVoice(id) { if (!id || !A.ctx) return; vq.push(id); if (!vPlaying) nextVoice(); }
+  async function nextVoice() {
+    const id = vq.shift(); if (!id) { vPlaying = false; return; } vPlaying = true;
+    try {
+      const buf = await (await fetch('/tts/' + id)).arrayBuffer();
+      const audio = await A.ctx.decodeAudioData(buf);
+      const src = A.ctx.createBufferSource(); src.buffer = audio;
+      const lp = A.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 7000;   // a machine's small speaker
+      const hp = A.ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 140;
+      const g = A.ctx.createGain(); g.gain.value = 1.15;
+      src.connect(hp).connect(lp).connect(g); g.connect(A.master); const wet = A.ctx.createGain(); wet.gain.value = 0.35; g.connect(wet).connect(A.verb);
+      src.onended = () => setTimeout(nextVoice, 350); src.start();
+    } catch { setTimeout(nextVoice, 100); }
+  }
   function tremor() { document.body.classList.remove('tremor'); void document.body.offsetWidth; document.body.classList.add('tremor'); }
   $('#mute').onclick = () => { A.muted = !A.muted; if (A.master) A.master.gain.value = A.muted ? 0 : 0.8; $('#mute').textContent = A.muted ? '×' : '♪'; };
 
@@ -101,7 +116,7 @@
   setInterval(() => { if (S.phase === 'morning' && Math.random() < 0.25) { whisper(2.4); if (Math.random() < 0.4) tremor(); } }, 9000);
 
   function onMsg(m) {
-    if (m.type === 'hello') { S.minds = m.minds; S.sees = m.sees; S.hours = m.hours; S.personas = m.personas; S.rules = m.rules; }
+    if (m.type === 'hello') { S.voicesOn = m.voices; S.minds = m.minds; S.sees = m.sees; S.hours = m.hours; S.personas = m.personas; S.rules = m.rules; }
     else if (m.type === 'error') { if (S.phase === 'title') $('#title-err').textContent = m.text; else sysVoice(m.text); S.pending = false; renderAsk(); }
     else if (m.type === 'night') startNight(m.night);
     else if (m.type === 'morning') morning(m);
@@ -142,6 +157,7 @@
       ${m.lastWordsLine ? `<div class="d-words">“${shake(m.lastWordsLine)}”</div>` : ''}
       ${m.lastWords ? `<span class="stamp">IT WAS NOT ${name(m.lastWords).toUpperCase()}</span>` : ''}`;
     $('#voices').innerHTML = '';
+    setTimeout(() => { playVoice(m.narratorVoice); playVoice(m.lastWordsVoice); }, 1800);
     sysVoice(`${name(m.victim)} died at ${m.hour} a.m. Ask who saw what at that moment. Whoever was dark could be IT. You have ${S.rules.questionsPerMorning} questions.`);
     renderAll();
   }
@@ -207,7 +223,7 @@
     S.pending = false;
     const v = S.waitVoice; S.waitVoice = null;
     if (v) { v.classList.remove('wait'); v.querySelector('.v-line').textContent = m.line; } else voice(m.witness, `night ${m.night}`, m.line);
-    chime(); whisper(1.0);
+    chime(); playVoice(m.voice);
     renderAll();
   }
   function voice(mind, q, line, wait = false) {
