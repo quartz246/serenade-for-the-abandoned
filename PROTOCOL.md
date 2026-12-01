@@ -14,7 +14,7 @@ The server also serves the static web UI from `web/` at `http://<host>:8787/`.
 ## Server -> client
 
 ```js
-{type:"hello", seat:3, sees:[4,5], host:1, level:1, minSpell:20,
+{type:"hello", seat:3, token:"uuid", sees:[4,5], host:1, level:1, minSpell:20,
  boards:[{id:1,name:"G1",color:"#ff3b3b"}, ...7]}
 
 {type:"state",
@@ -44,7 +44,7 @@ The server also serves the static web UI from `web/` at `http://<host>:8787/`.
 ## Client -> server
 
 ```js
-{type:"join", name:"abe"}        // server answers with hello + state
+{type:"join", name:"abe", token?:"uuid"}  // token from a previous hello reclaims your camera within 30 s of a drop
 {type:"start", level:1}          // lobby only: begin the night
 {type:"note", text:"G4 flickered red twice at 0:41"}   // private until a meeting reveals all notes at once
 {type:"meeting"}                 // call a meeting: game freezes, notes revealed together, vote

@@ -437,7 +437,7 @@
       this.timer = setTimeout(() => { this.timer = null; this.connect(); }, d);
     },
     onOpen() {
-      if (G.name) { this.send({ type: 'join', name: G.name }); }
+      if (G.name) { this.send({ type: 'join', name: G.name, token: G.token }); }
       sysLog('link up');
     },
     send(o) {
@@ -463,6 +463,7 @@
       case 'hello': {
         const first = !G.me;
         G.me = m; G.joined = true;
+        if (m.token) G.token = m.token;
         if (m.level) G.level = m.level;
         if (first) sysLog(`seat ${m.seat} assigned · camera sees G${(m.sees || [])[0]} and G${(m.sees || [])[1]}`);
         renderAll();

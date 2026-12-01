@@ -6,6 +6,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { randomUUID } from 'node:crypto';
 import { Game } from './game.js';
 import { sees, COLORS, N } from './graph.js';
 import { KiroGhost, TestGhost } from './ghost.js';
@@ -18,7 +19,8 @@ const boardsCfg = process.env.BOARDS && existsSync(process.env.BOARDS) ? JSON.pa
 const bridge = boardsCfg ? new GalileoBridge(boardsCfg) : new SimBridge();
 const boards = Array.from({ length: N }, (_, i) => ({ id: i + 1, name: `G${i + 1}`, color: COLORS[i + 1] }));
 
-const clients = new Map(); // ws -> { seat }
+const clients = new Map(); // ws -> { seat, token }
+const held = new Map();    // token -> { seat, timer }: a dropped player keeps their camera for 30 s
 let game;
 
 function send(ws, msg) { if (ws.readyState === 1) ws.send(JSON.stringify(msg)); }
@@ -67,9 +69,11 @@ wss.on('connection', (ws) => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     const c = clients.get(ws); const now = Date.now();
     if (m.type === 'join' && !c.seat) {
-      c.seat = game.join(String(m.name || 'guest').slice(0, 24));
-      if (!c.seat) return send(ws, { type: 'event', kind: 'info', board: null, text: 'All 7 cameras are taken.' });
-      send(ws, { type: 'hello', seat: c.seat, sees: sees(c.seat), host: game.host, level: game.level, minSpell: game.rules.minSpell, boards });
+      const h = m.token && held.get(m.token);
+      if (h) { clearTimeout(h.timer); held.delete(m.token); c.seat = h.seat; c.token = m.token; }
+      else { c.seat = game.join(String(m.name || 'guest').slice(0, 24)); c.token = randomUUID(); }
+      if (!c.seat) return send(ws, { type: 'error', code: 'full', text: 'All 7 cameras are taken.' });
+      send(ws, { type: 'hello', seat: c.seat, token: c.token, sees: sees(c.seat), host: game.host, level: game.level, minSpell: game.rules.minSpell, boards });
       game.emitState(now);
     } else if (!c.seat) {
       return;
@@ -81,7 +85,12 @@ wss.on('connection', (ws) => {
     else if (m.type === 'meeting') game.callMeeting(c.seat, now);
     else if (m.type === 'vote') game.vote(c.seat, +m.board || 0, now);
   });
-  ws.on('close', () => { const c = clients.get(ws); if (c?.seat) game.leave(c.seat); clients.delete(ws); game.emitState(Date.now()); });
+  ws.on('close', () => {
+    const c = clients.get(ws); clients.delete(ws);
+    if (!c?.seat) return;
+    const seat = c.seat;
+    held.set(c.token, { seat, timer: setTimeout(() => { held.delete(c.token); game.leave(seat); game.emitState(Date.now()); }, 30000) });
+  });
 });
 
 server.listen(PORT, () => console.log(`DAEMON on :${PORT} ghost=${process.env.GHOST || 'kiro'} boards=${boardsCfg ? Object.keys(boardsCfg).join(',') : 'sim'}`));
