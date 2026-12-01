@@ -113,7 +113,7 @@
   }
   const send = (m) => S.ws && S.ws.readyState === 1 && S.ws.send(JSON.stringify(m));
   connect();
-  setInterval(() => { if (S.phase === 'morning' && Math.random() < 0.25) { whisper(2.4); if (Math.random() < 0.4) tremor(); } }, 9000);
+  setInterval(() => { if (S.phase === 'morning' && Math.random() < 0.2) whisper(2.4); }, 11000);
 
   function onMsg(m) {
     if (m.type === 'hello') { S.voicesOn = m.voices; S.minds = m.minds; S.sees = m.sees; S.hours = m.hours; S.personas = m.personas; S.rules = m.rules; }
@@ -154,7 +154,7 @@
     const d = $('#death');
     d.innerHTML = `<div class="d-head">Night ${m.night}. <span style="color:${color(m.victim)}">${name(m.victim)}</span> was erased at ${m.hour} a.m.</div>
       ${m.lastWords ? `<div class="d-sub">In its last second, ${esc(name(m.victim))} saw the thing up close.</div>` : ''}
-      ${m.lastWordsLine ? `<div class="d-words">“${shake(m.lastWordsLine)}”</div>` : ''}
+      ${m.lastWordsLine ? `<div class="d-words">“${esc(m.lastWordsLine.replace(/^["“]|["”]$/g, ''))}”</div>` : ''}
       ${m.lastWords ? `<span class="stamp">IT WAS NOT ${name(m.lastWords).toUpperCase()}</span>` : ''}`;
     $('#voices').innerHTML = '';
     setTimeout(() => { playVoice(m.narratorVoice); playVoice(m.lastWordsVoice); }, 1800);
@@ -271,7 +271,7 @@
   function renderAll() {
     $('#night-label').textContent = S.night ? 'Night ' + S.night : '';
     $('#alive-label').textContent = S.night ? `${S.alive.length} minds remain` : '';
-    if (S.phase === 'morning' || S.phase === 'dusk') { drawMap($('#map'), { interactive: true }); renderAsk(); renderBook(); }
+    if (S.phase === 'morning' || S.phase === 'dusk') { const key = JSON.stringify([S.alive, S.sel, S.marks, S.night]); if (key !== S.mapKey) { S.mapKey = key; drawMap($('#map'), { interactive: true }); } renderAsk(); renderBook(); }
   }
 
   // ---------------- accuse / sleep ----------------
@@ -330,5 +330,5 @@
       const lies = document.createElement('p'); lies.className = 'nb-tip'; lies.textContent = `IT lied to you ${m.lies} time${m.lies === 1 ? '' : 's'}.`; rv.appendChild(lies);
     }, m.result === 'won' ? 600 : 1400);
   }
-  $('#again').onclick = () => { S.notes = []; S.deaths = []; S.marks = {}; S.erased = []; S.night = 0; S.alive = [1, 2, 3, 4, 5, 6, 7]; S.phase = 'starting'; send({ type: 'start' }); };
+  $('#again').onclick = () => { S.notes = []; S.deaths = []; S.marks = {}; S.erased = []; S.mapKey = null; S.night = 0; S.alive = [1, 2, 3, 4, 5, 6, 7]; S.phase = 'starting'; send({ type: 'start' }); };
 })();
