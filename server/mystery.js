@@ -21,6 +21,8 @@ export const HOURS = [1, 2, 3, 4, 5, 6];      // the night, 1 a.m. to 6 a.m.
 export const RULES = { questionsPerMorning: 3, napHours: 1, loseAtAlive: 2, blindPerNight: 1, puppetsPerGame: 1, badBulbs: 1, doorEye: true };
 // Light encoding: [] = dark, [m] = m glowing steady, [m, mask] = victim + mask, [-m] = m's light FLICKERING
 // (a bad bulb, or IT's puppet light). Only a steady glow proves a mind was home.
+// Kids learn one trick at a time: night 1 is the plain game; IT learns static on night 2, bulbs + puppet on night 3.
+export const UNLOCK = { blind: 2, badBulbs: 3, puppet: 3 };
 export const steady = (v, m) => Array.isArray(v) && v.includes(+m);
 export const DOOR = 0;   // the detective's own eye, by the door
 
@@ -44,26 +46,35 @@ export class Mystery {
     this.watch = +m; return { watch: this.watch };
   }
 
+  // which tricks IT has on night n (default: the coming night)
+  tricks(n = this.night + 1) {
+    return { blind: RULES.blindPerNight > 0 && n >= UNLOCK.blind, puppet: this.puppets > 0 && n >= UNLOCK.puppet, bulbs: n >= UNLOCK.badBulbs ? RULES.badBulbs : 0 };
+  }
+  // tricks that start on night n (for the "IT learned a new trick" card)
+  newTricks(n = this.night) { return Object.entries(UNLOCK).filter(([k, v]) => v === n && (k !== 'blind' || RULES.blindPerNight > 0) && (k !== 'puppet' || RULES.puppetsPerGame > 0) && (k !== 'badBulbs' || RULES.badBulbs > 0)).map(([k]) => k); }
+
   // ---- night ----
   // plan from IT: { victim, hour, mask, blind } (mask = a living mind whose colour it wears, never its own;
   // blind = a living eye it fills with static, or null)
   validPlan(p) {
+    const tr = this.tricks();
     return !!p && this.alive.has(p.victim) && p.victim !== this.killer && HOURS.includes(p.hour)
       && this.alive.has(p.mask) && p.mask !== this.killer && p.mask !== p.victim
-      && (p.blind == null || (RULES.blindPerNight > 0 && ((p.blind === DOOR && this.watch != null) || (this.alive.has(p.blind) && p.blind !== this.killer && p.blind !== p.victim))))
-      && (!p.puppet || this.puppets > 0);
+      && (p.blind == null || (tr.blind && ((p.blind === DOOR && this.watch != null) || (this.alive.has(p.blind) && p.blind !== this.killer && p.blind !== p.victim))))
+      && (!p.puppet || tr.puppet);
   }
 
   runNight(plan) {
     if (this.phase !== 'dusk') throw new Error('not dusk');
     if (!this.validPlan(plan)) plan = this.fallbackPlan();
     plan = { ...plan, blind: plan.blind ?? null, puppet: !!plan.puppet };
+    const tr = this.tricks();
     if (plan.puppet) this.puppets--;
     this.night++;
     // one innocent's bulb is bad tonight: its light flickers all night
     const pool = [...this.alive].filter((m) => m !== this.killer && m !== plan.victim);
     const bulbs = [];
-    for (let k = 0; k < RULES.badBulbs && pool.length; k++) bulbs.push(pool.splice(Math.floor(this.rng() * pool.length), 1)[0]);
+    for (let k = 0; k < tr.bulbs && pool.length; k++) bulbs.push(pool.splice(Math.floor(this.rng() * pool.length), 1)[0]);
     const naps = {};
     for (const m of this.alive) if (m !== this.killer) {
       const start = 1 + Math.floor(this.rng() * (HOURS.length - RULES.napHours + 1));
@@ -105,7 +116,7 @@ export class Mystery {
 
   morningNews() {
     const t = this.tonight();
-    return { night: this.night, victim: t.plan.victim, hour: t.plan.hour, lastWords: t.lastWords, blind: t.plan.blind, door: t.door, alive: [...this.alive] };
+    return { night: this.night, victim: t.plan.victim, hour: t.plan.hour, lastWords: t.lastWords, blind: t.plan.blind, door: t.door, alive: [...this.alive], newTricks: this.newTricks(this.night) };
   }
   tonight() { return this.nights[this.nights.length - 1]; }
 
@@ -125,12 +136,13 @@ export class Mystery {
     const K = this.killer, alive = [...this.alive], cleared = this.publicCleared();
     const sus = new Set(this.publicSuspects());
     const out = [];
-    const blinds = [null, ...alive.filter((m) => m !== K), ...(this.watch != null ? [DOOR] : [])];
+    const tr = this.tricks();
+    const blinds = tr.blind ? [null, ...alive.filter((m) => m !== K), ...(this.watch != null ? [DOOR] : [])] : [null];
     for (const victim of alive) {
       if (victim === K) continue;
       for (const blind of blinds) {
-        if (blind === victim || (blind != null && RULES.blindPerNight <= 0)) continue;
-        for (const puppet of this.puppets > 0 ? [false, true] : [false]) {
+        if (blind === victim) continue;
+        for (const puppet of tr.puppet ? [false, true] : [false]) {
           const eyesOnMe = watchersOf(K).filter((w) => this.alive.has(w) && w !== victim && w !== blind);
           if (this.watch === K && blind !== DOOR) eyesOnMe.push(DOOR);
           const blindPointsAtMe = blind != null && (blind === DOOR ? this.watch === K : SEES[blind].includes(K));
@@ -239,7 +251,7 @@ export class Mystery {
   publicState() {
     return {
       night: this.night, phase: this.phase, result: this.result, alive: [...this.alive],
-      questionsLeft: this.questionsLeft ?? 0, notes: this.notes, watch: this.watch,
+      questionsLeft: this.questionsLeft ?? 0, notes: this.notes, watch: this.watch, tricks: this.tricks(this.night),
       deaths: this.nights.map((t) => ({ night: t.night, victim: t.plan.victim, hour: t.plan.hour, lastWords: t.lastWords, blind: t.plan.blind, door: t.door })),
     };
   }

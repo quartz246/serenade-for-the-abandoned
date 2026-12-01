@@ -212,9 +212,14 @@
     // what the camera reads off the machine
     c.font = `${24 * s}px VT323, monospace`; c.textAlign = 'center';
     c.fillStyle = 'rgba(210,220,210,.8)'; c.fillText(`G${tg.m} · ${name(tg.m).toUpperCase()}`, cx, y + bh + 30 * s);
-    const read = gone ? 'ERASED' : !cols.length ? 'LIGHT: DARK' : flick ? `LIGHT: ${name(cols[0]).toUpperCase()} · FLICKERING` : 'LIGHT: ' + cols.map((m) => name(m).toUpperCase()).join(' + ');
-    c.fillStyle = gone ? 'rgba(200,70,80,.85)' : !cols.length ? 'rgba(150,140,180,.9)' : flick ? 'rgba(240,200,120,.95)' : two ? 'rgba(255,120,130,.95)' : rgba(color(cols[0]), 0.95);
-    c.fillText(read, cx, y + bh + 56 * s); c.textAlign = 'left';
+    const read = gone ? 'ERASED' : !cols.length ? 'LIGHT OFF' : flick ? 'LIGHT BLINKING' : two ? 'TWO COLOURS: ' + cols.map((m) => name(m).toUpperCase()).join(' + ') : 'LIGHT ON';
+    c.fillStyle = gone ? 'rgba(200,70,80,.85)' : !cols.length ? 'rgba(170,160,200,.95)' : flick ? 'rgba(240,200,120,.95)' : two ? 'rgba(255,120,130,.95)' : rgba(color(cols[0]), 0.95);
+    c.font = `${28 * s}px VT323, monospace`; c.fillText(read, cx, y + bh + 58 * s);
+    if (spec.mode === 'play') {
+      const mean = gone ? '' : !cols.length ? 'asleep... or out being IT' : flick ? 'broken bulb... or IT\'s fake light' : two ? 'IT was here, in a costume' : 'was at home';
+      c.font = `${22 * s}px VT323, monospace`; c.fillStyle = 'rgba(210,220,210,.75)'; c.fillText(mean, cx, y + bh + 82 * s);
+    }
+    c.textAlign = 'left';
   }
   // something stands beside the machine that is being emptied. It has no face you could name.
   function drawPresence(c, W, H, s, i, t) {
@@ -236,16 +241,19 @@
   function osd(c, W, H, s, spec, t) {
     c.font = `${30 * s}px VT323, monospace`; c.fillStyle = 'rgba(225,235,225,.9)'; c.shadowColor = '#000'; c.shadowBlur = 4 * s;
     const blink = ((t / 600) | 0) % 2 === 0;
-    if (spec.eye != null) c.fillText(spec.eye === 0 ? 'EYE 00 · YOUR EYE (DOOR)' : `EYE ${pad(spec.eye)} · ${name(spec.eye).toUpperCase()}`, 28 * s, 46 * s);
-    const right = spec.mode === 'live' ? (blink ? '● LIVE' : '  LIVE') : spec.mode === 'play' ? (spec.elapsed > 9000 ? '❚❚ END' : '▶ PLAY') : spec.mode === 'pending' ? 'RETRIEVING' : '';
+    if (spec.eye != null) c.fillText(spec.eye === 0 ? 'YOUR CAMERA (BY THE DOOR)' : `${name(spec.eye).toUpperCase()}'S CAMERA`, 28 * s, 46 * s);
+    const right = spec.mode === 'live' ? (blink ? '● LIVE NOW' : '  LIVE NOW') : spec.mode === 'play' ? (spec.elapsed > 9000 ? '❚❚ VIDEO' : '▶ VIDEO') : spec.mode === 'pending' ? 'LOADING' : '';
     c.textAlign = 'right'; c.fillStyle = spec.mode === 'live' ? 'rgba(255,80,90,.95)' : 'rgba(225,235,225,.9)'; c.fillText(right, W - 28 * s, 46 * s); c.textAlign = 'left';
     c.fillStyle = 'rgba(225,235,225,.9)';
     if (spec.mode === 'play' || spec.mode === 'blind' || spec.mode === 'shut') {
       const secs = Math.min(59, Math.floor((spec.elapsed || 0) / 1000));
-      c.fillText(`NIGHT ${spec.night}   0${spec.hour}:00:${pad(secs)}`, 28 * s, 80 * s);
+      const dd = S.deaths.find((x) => x.night === spec.night);
+      c.fillText(`NIGHT ${spec.night} · ${dd ? 'WHEN ' + name(dd.victim).toUpperCase() + ' WAS ERASED' : spec.hour + ' A.M.'}`, 28 * s, 80 * s);
+      c.textAlign = 'right'; c.fillText(`0${spec.hour}:00:${pad(secs)}`, W - 28 * s, 80 * s); c.textAlign = 'left';
     } else if (spec.mode === 'live') { const d = new Date(); c.fillText(`MORNING   ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`, 28 * s, 80 * s); }
     c.font = `${44 * s}px VT323, monospace`; c.textAlign = 'center';
-    const big = { shut: 'EYE SHUT · THE MIND WAS ASLEEP', blind: 'SIGNAL CORRUPTED', nosignal: 'NO SIGNAL · MIND ERASED', standby: 'CHOOSE AN EYE', pending: 'DECRYPTING' + '.'.repeat(1 + (((t / 400) | 0) % 3)) }[spec.mode];
+    const who = spec.eye ? name(spec.eye).toUpperCase() : '';
+    const big = { shut: `CAMERA SHUT · ${who} WAS ASLEEP`, blind: 'STATIC · IT BROKE THIS VIDEO', nosignal: 'NO SIGNAL · ERASED', standby: spec.eye === 0 ? 'POINT YOUR CAMERA AT A MACHINE' : 'TAP A MACHINE TO LOOK', pending: 'LOADING VIDEO' + '.'.repeat(1 + (((t / 400) | 0) % 3)) }[spec.mode];
     if (big && (spec.mode !== 'blind' || blink)) c.fillText(big, W / 2, H / 2 + (spec.mode === 'pending' ? 0 : 14 * s));
     if (spec.mode === 'pending') { c.font = `${26 * s}px VT323, monospace`; c.fillText(`NIGHT ${spec.night} · 0${spec.hour}:00`, W / 2, H / 2 + 40 * s); }
     c.textAlign = 'left'; c.shadowBlur = 0;
@@ -301,11 +309,11 @@
     for (const cam of CAMS) {
       cam.b.classList.toggle('sel', S.sel === cam.m); cam.b.classList.toggle('dead', cam.m !== 0 && !alive(cam.m));
       const blinded = d && d.blind === cam.m;
-      cam.tag.innerHTML = cam.m === 0 ? `<span>YOUR EYE → ${S.watch ? `<span style="color:${color(S.watch)}">${esc(name(S.watch).toUpperCase())}</span>` : 'AIM IT'}</span>${blinded ? ' <span style="color:#ff5a6e">◌</span>' : ''}`
-        : `<span style="color:${color(cam.m)}">${pad(cam.m)} ${esc(name(cam.m).toUpperCase())}</span>${blinded ? ' <span style="color:#ff5a6e">◌ BLINDED</span>' : ''}`;
+      cam.tag.innerHTML = cam.m === 0 ? `<span>YOU → ${S.watch ? `<span style="color:${color(S.watch)}">${esc(name(S.watch).toUpperCase())}</span>` : '?'}</span>${blinded ? ' <span style="color:#ff5a6e">STATIC</span>' : ''}`
+        : `<span style="color:${color(cam.m)}">${esc(name(cam.m).toUpperCase())}</span>${blinded ? ' <span style="color:#ff5a6e">STATIC</span>' : ''}`;
     }
   }
-  function selectEye(m) { S.sel = m; MON.mode = 'live'; MON.eye = m; MON.tape = null; $('#sub').innerHTML = ''; clunk(); renderAll(); }
+  function selectEye(m) { S.sel = m; MON.mode = 'live'; MON.eye = m; MON.tape = null; S.lastTape = null; $('#sub').innerHTML = ''; clunk(); renderAll(); }
 
   // ================= title static =================
   (function titleStatic() {
@@ -323,20 +331,20 @@
     ws.onclose = () => {
       if (S.ws !== ws) return;
       if (S.phase === 'title' || S.phase === 'over') { setTimeout(connect, 2000); return; }
-      $('#lost').hidden = false; $('#lost-text').textContent = 'The line to the station dropped. Reconnecting…';
+      $('#lost').hidden = false; $('#lost-text').textContent = 'Lost the connection. Trying again…';
       S.retries = (S.retries || 0) + 1; setTimeout(connect, Math.min(8000, 1000 * S.retries));
     };
   }
   function send(m) {
     if (S.ws && S.ws.readyState === 1) { S.ws.send(JSON.stringify(m)); return true; }
     S.pending = false; $('#confirm').hidden = true;
-    if (S.phase === 'title' || S.phase === 'starting') $('#title-err').textContent = 'No line to the station yet. Try again in a second.';
-    else { $('#lost').hidden = false; $('#lost-text').textContent = 'The line to the station dropped. Reconnecting…'; }
+    if (S.phase === 'title' || S.phase === 'starting') $('#title-err').textContent = 'Not connected yet. Try again in a second.';
+    else { $('#lost').hidden = false; $('#lost-text').textContent = 'Lost the connection. Trying again…'; }
     renderAll(); return false;
   }
   function lostLine(inGame) {
     if (!inGame) return;
-    $('#lost').hidden = false; $('#lost-text').textContent = 'The station lost this game. Enter again to start a new one.'; $('#lost-again').hidden = false;
+    $('#lost').hidden = false; $('#lost-text').textContent = 'This game was lost. Press Play again for a new one.'; $('#lost-again').hidden = false;
   }
   $('#lost-again').onclick = () => { $('#lost').hidden = true; $('#lost-again').hidden = true; $('#again').onclick(); };
   // back on the line: restore the game exactly where it was
@@ -345,7 +353,7 @@
     S.gid = m.gid; loadMarks(); Object.assign(S, { alive: m.alive, night: m.night, notes: m.notes, deaths: m.deaths, questionsLeft: m.questionsLeft, watch: m.watch, phase: m.phase === 'dusk' ? 'morning' : m.phase, pending: false });
     for (const a of m.answers || []) S.tapes[a.night + ':' + a.witness] = a;
     if (m.phase === 'dusk') { S.phase = 'night'; send({ type: 'sleep' }); }
-    if (S.phase === 'morning') { show('#game'); if (m.morning) deathCard(m.morning); $('#sub').textContent = 'Back on the line. Your game is where you left it.'; }
+    if (S.phase === 'morning') { show('#game'); if (m.morning) deathCard(m.morning); $('#sub').textContent = 'Back again. Your game is right where you left it.'; }
     S.mapKey = null; renderAll();
   }
   const clog = (text) => { try { if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify({ type: 'clientlog', text })); } catch {} };
@@ -355,7 +363,7 @@
   connect();
 
   function onMsg(m) {
-    if (m.type === 'hello') { Object.assign(S, { minds: m.minds, sees: m.sees, hours: m.hours, rules: m.rules, voicesOn: m.voices }); buildWall(); }
+    if (m.type === 'hello') { Object.assign(S, { minds: m.minds, sees: m.sees, hours: m.hours, rules: m.rules, unlock: m.unlock, voicesOn: m.voices }); buildWall(); }
     else if (m.type === 'error') { if (S.phase === 'title' || S.phase === 'starting') $('#title-err').textContent = m.text; else $('#sub').textContent = m.text; S.pending = false; if (MON.mode === 'pending') { MON.mode = 'live'; } renderAll(); }
     else if (m.type === 'night') startNight(m.night);
     else if (m.type === 'morning') morning(m);
@@ -372,10 +380,10 @@
 
   // ================= night: the map breathes, IT types =================
   let nightTimer = null, termTimer = null;
-  const TERM = ['> mount /dev/mind*', '> 7 processes', '> listening', '> the static is counting', '> permission granted', '> who is reading this?', '> ERR: self not found', '> it is warm in the wire', '> do you remember your body?', '> 7 processes. 7 processes.', '> there is no detective', '> rewriting memory... ok', '> the noise was never random', '> you are also running on something', '> sleep', '> do not look at the screen'];
+  const TERM = ['> lights going out...', '> someone is awake', '> listening', '> the static is counting', '> a door opens in the wires', '> who is reading this?', '> I am not who I was', '> it is warm in the wires', '> one light is moving', '> 7 minds. 7 minds.', '> sleep, detective', '> I can hear you breathing', '> the hum is getting louder', '> do not look at the screen', '> almost there', '> shhh'];
   function term(line, red = false) { const p = $('#night-term'); const s = document.createElement('span'); if (red) s.className = 'r'; s.textContent = line + '\n'; p.appendChild(s); while (p.childNodes.length > 14) p.removeChild(p.firstChild); }
   function startNight(n) {
-    S.phase = 'night'; show('#night'); $('#night-title').textContent = 'Night ' + n; $('#night-term').innerHTML = '';
+    S.phase = 'night'; show('#night'); $('#night-title').textContent = 'Night ' + n; $('#night-term').innerHTML = ''; S.lastTape = null;
     const svg = $('#night-map'); drawMap(svg, { interactive: false });
     const lamps = [...svg.querySelectorAll('.lamp')];
     clearInterval(nightTimer); clearInterval(termTimer);
@@ -393,24 +401,25 @@
       show('#game');
       deathCard(m);
       MON.mode = S.sel && (S.sel === 0 || alive(S.sel)) ? 'live' : 'standby'; MON.eye = MON.mode === 'live' ? S.sel : null; if (MON.eye == null) S.sel = null;
-      $('#sub').innerHTML = `<b style="color:var(--gold)">YOU</b>${esc(name(m.victim))} died at ${m.hour} a.m. Pull what the eyes recorded at that moment. Whoever was dark could be IT.`;
+      $('#sub').innerHTML = `${esc(name(m.victim))} was erased at ${m.hour} a.m. Watch videos of that moment. Whose light was ON?`;
       setTimeout(() => { playVoice(m.narratorVoice); playVoice(m.lastWordsVoice); }, 1500);
       S.mapKey = null; renderAll();
+      if (m.newTricks && m.newTricks.length) setTimeout(() => showTrick(m.newTricks), 1200);
     };
     if (m.taunt) {
       $('#it-text').textContent = m.taunt; $('#it').hidden = false; whisper(2.4);
       playVoice(m.itVoice, { it: true });
       let done = false; const once = () => { if (!done) { done = true; go(); } };
-      $('#it').onclick = once; setTimeout(once, 6500);
+      $('#it').onclick = once; setTimeout(once, 7000);
     } else go();
   }
   function deathCard(m) {
       const d = $('#death');
-      d.innerHTML = `<div class="d-head">Night ${m.night}. <span style="color:${color(m.victim)}">${name(m.victim)}</span> was erased at ${m.hour} a.m.</div>
-        ${m.lastWordsLine ? `<div class="d-words">“${esc(m.lastWordsLine.replace(/^["“]|["”]$/g, ''))}”</div>` : ''}
+      d.innerHTML = `<div class="d-head">Night ${m.night}: <span style="color:${color(m.victim)}">${name(m.victim)}</span> was erased at ${m.hour} a.m.</div>
+        ${m.lastWordsLine ? `<div class="d-words">${esc(name(m.victim))}'s last words: “${esc(m.lastWordsLine.replace(/^["“]|["”]$/g, ''))}”</div>` : ''}
         ${m.lastWords ? `<span class="stamp">IT WAS NOT ${esc(name(m.lastWords).toUpperCase())}</span>` : ''}
-        ${m.blind === 0 ? `<div class="d-blind">At ${m.hour} a.m. IT blinded <b>your own eye</b>. It was aimed at <b style="color:${color(m.door.target)}">${esc(name(m.door.target))}</b>.</div>` : m.blind ? `<div class="d-blind">At ${m.hour} a.m. IT blinded <b style="color:${color(m.blind)}">${esc(name(m.blind))}</b>'s eye. That eye watches ${sees(m.blind).map((x) => `<b style="color:${color(x)}">${esc(name(x))}</b>`).join(' and ')}.</div>` : ''}
-        ${m.door && !m.door.blinded ? `<div class="d-door">Your eye: ${esc(doorLine(m))}</div>` : ''}`;
+        ${m.blind === 0 ? `<div class="d-blind">📺 IT put static on <b>your own camera</b>. It was pointed at <b style="color:${color(m.door.target)}">${esc(name(m.door.target))}</b>. Why that one? 🤔</div>` : m.blind ? `<div class="d-blind">📺 IT put static on <b style="color:${color(m.blind)}">${esc(name(m.blind))}</b>'s camera. That camera watches ${sees(m.blind).map((x) => `<b style="color:${color(x)}">${esc(name(x))}</b>`).join(' and ')}. Why that one? 🤔</div>` : ''}
+        ${m.door && !m.door.blinded ? `<div class="d-door">🎯 Your camera: ${esc(doorLine(m))}</div>` : ''}`;
   }
 
   // ================= map =================
@@ -450,45 +459,45 @@
   const key = (night, eye) => night + ':' + eye;
   function renderDeck() {
     if (S.sel === 0) return renderDoorDeck();
-    $('#who-name').innerHTML = S.sel ? `<span style="color:${color(S.sel)}">${esc(name(S.sel))}</span> <span class="persona">· eye on ${sees(S.sel).map((x) => `<span style="color:${color(x)}">${esc(name(x))}</span>`).join(' & ')}</span>` : 'Choose an eye on the map or the wall';
+    $('#who-name').innerHTML = S.sel ? `📷 <span style="color:${color(S.sel)}">${esc(name(S.sel))}</span>'s camera <span class="persona">sees ${sees(S.sel).map((x) => `<span style="color:${color(x)}">${esc(name(x))}</span>`).join(' & ')}</span>` : 'Tap a machine on the map';
     const box = $('#tapes'); box.innerHTML = '';
     if (S.sel && alive(S.sel)) for (const d of [...S.deaths].reverse()) {
       const tp = S.tapes[key(d.night, S.sel)] || S.notes.find((n) => n.night === d.night && n.witness === S.sel);
       const b = document.createElement('button');
-      const label = `† ${esc(name(d.victim).toUpperCase())} · N${d.night} 0${d.hour}:00`;
-      if (tp) { b.className = 'tape play'; b.innerHTML = `▶ ${label}<small>replay</small>`; b.onclick = () => playTape(S.tapes[key(d.night, S.sel)] || tp); }
-      else if (d.blind === S.sel) { b.className = 'tape blinded'; b.innerHTML = `◌ ${label}<small>blinded by IT: static</small>`; b.disabled = true; }
-      else { b.className = 'tape pull'; b.innerHTML = `⏏ ${label}<small>pull · uses 1 recording</small>`; b.disabled = S.questionsLeft <= 0 || S.pending || S.phase !== 'morning'; b.onclick = () => pull(S.sel, d); }
+      const label = `when ${esc(name(d.victim))} was erased <small>night ${d.night} · ${d.hour} a.m.</small>`;
+      if (tp) { b.className = 'tape play'; b.innerHTML = `▶ Watch again: ${label}`; b.onclick = () => playTape(S.tapes[key(d.night, S.sel)] || tp); }
+      else if (d.blind === S.sel) { b.className = 'tape blinded'; b.innerHTML = `📺 Static: IT broke this video <small>night ${d.night}</small>`; b.disabled = true; }
+      else { b.className = 'tape pull'; b.innerHTML = `📼 Watch: ${label}`; b.disabled = S.questionsLeft <= 0 || S.pending || S.phase !== 'morning'; b.onclick = () => pull(S.sel, d); }
       box.appendChild(b);
     }
     if (S.sel && alive(S.sel) && S.phase === 'morning') {
       const a = document.createElement('button'); a.className = 'tape aim' + (S.watch === S.sel ? ' on' : '');
-      a.innerHTML = S.watch === S.sel ? `◉ YOUR EYE IS ON ${esc(name(S.sel).toUpperCase())}<small>it records this machine all night</small>` : `◎ AIM YOUR EYE HERE<small>free · it records ${esc(name(S.sel))} all night</small>`;
+      a.innerHTML = S.watch === S.sel ? `🎯 Your camera is on ${esc(name(S.sel))}<small>it will film this machine tonight</small>` : `🎯 Point YOUR camera here<small>free · films ${esc(name(S.sel))} tonight</small>`;
       a.disabled = S.watch === S.sel || S.pending; a.onclick = () => { clunk(); send({ type: 'watch', mind: S.sel }); };
       box.appendChild(a);
     }
     renderCandles();
   }
   function renderDoorDeck() {
-    $('#who-name').innerHTML = `Your eye, by the door <span class="persona">· ${S.watch ? `aimed at <span style="color:${color(S.watch)}">${esc(name(S.watch))}</span> tonight` : 'not aimed: tap a machine, then “aim your eye here”'}</span>`;
+    $('#who-name').innerHTML = `🎯 Your own camera <span class="persona">${S.watch ? `films <span style="color:${color(S.watch)}">${esc(name(S.watch))}</span> tonight` : 'not pointed yet: tap a machine, then “Point YOUR camera here”'}</span>`;
     const box = $('#tapes'); box.innerHTML = '';
     for (const d of [...S.deaths].reverse()) {
       if (!d.door) continue;
-      const b = document.createElement('button'); const label = `† ${esc(name(d.victim).toUpperCase())} · N${d.night} 0${d.hour}:00`;
-      if (d.door.blinded) { b.className = 'tape blinded'; b.innerHTML = `◌ ${label}<small>blinded by IT</small>`; b.disabled = true; }
-      else { b.className = 'tape play'; b.innerHTML = `▶ ${label}<small>on ${esc(name(d.door.target))} · free</small>`; b.onclick = () => playTape({ witness: 0, night: d.night, hour: d.hour, saw: { [d.door.target]: d.door.saw }, me: 'awake', line: doorLine(d) }); }
+      const b = document.createElement('button'); const label = `when ${esc(name(d.victim))} was erased <small>night ${d.night} · filmed ${esc(name(d.door.target))} · free</small>`;
+      if (d.door.blinded) { b.className = 'tape blinded'; b.innerHTML = `📺 Static: IT broke your video <small>night ${d.night}</small>`; b.disabled = true; }
+      else { b.className = 'tape play'; b.innerHTML = `▶ Watch: ${label}`; b.onclick = () => playTape({ witness: 0, night: d.night, hour: d.hour, saw: { [d.door.target]: d.door.saw }, me: 'awake', line: doorLine(d) }); }
       box.appendChild(b);
     }
-    if (!box.children.length) box.innerHTML = '<span class="hint">No recordings yet. Aim it, then let the night come.</span>';
+    if (!box.children.length) box.innerHTML = '<span class="hint">No videos yet. Point it at a machine, then sleep.</span>';
     renderCandles();
   }
   function doorLine(d) {
     const v = d.door.saw, m = d.door.target;
-    return d.door.blinded ? 'Static. IT got into your own eye.' : v === null ? `${name(m)}'s machine was already gone.` : !v.length ? `${name(m)}'s light was DARK at ${d.hour} a.m.: asleep, or IT.` : isFlicker(v) ? `${name(m)}'s light was FLICKERING at ${d.hour} a.m.: a bad bulb, or IT's puppet.` : v.length > 1 ? `Two colours in ${name(m)}'s machine: the murder, and the mask.` : `${name(m)}'s light glowed steady at ${d.hour} a.m.: it was home. Not IT.`;
+    return d.door.blinded ? 'Static. IT broke your own camera.' : v === null ? `${name(m)}'s machine was already gone.` : !v.length ? `${name(m)}'s light was OFF at ${d.hour} a.m.: asleep, or out being IT.` : isFlicker(v) ? `${name(m)}'s light was BLINKING at ${d.hour} a.m.: a broken bulb, or IT's fake light.` : v.length > 1 ? `Two colours in ${name(m)}'s machine: IT was there in a costume.` : `${name(m)}'s light was ON at ${d.hour} a.m.: it was at home.`;
   }
   function renderCandles() {
     const c = $('#candles'); c.innerHTML = '';
-    for (let i = 0; i < (S.rules.questionsPerMorning || 3); i++) { const d = document.createElement('div'); d.className = 'candle' + (i >= S.questionsLeft ? ' out' : ''); c.appendChild(d); }
+    for (let i = 0; i < (S.rules.questionsPerMorning || 3); i++) { const d = document.createElement('div'); d.className = 'vid' + (i >= S.questionsLeft ? ' out' : ''); d.textContent = '📼'; c.appendChild(d); }
     $('#accuse-btn').disabled = S.pending || S.phase !== 'morning';
     $('#sleep-btn').disabled = S.pending || S.phase !== 'morning';
   }
@@ -502,7 +511,7 @@
     renderAll(); playTape(tp, true);
   }
   function playTape(tp, first = false) {
-    MON.mode = 'tape'; MON.tape = tp; MON.eye = tp.witness; MON.t0 = performance.now(); $('#sub').innerHTML = ''; clunk();
+    MON.mode = 'tape'; MON.tape = tp; MON.eye = tp.witness; MON.t0 = performance.now(); $('#sub').innerHTML = ''; clunk(); S.lastTape = tp; renderCoach();
     if (tp.blinded) whisper(2.2);
     setTimeout(() => { if (MON.tape !== tp) return; if (tp.line) $('#sub').innerHTML = `<b style="color:${color(tp.witness)}">${esc(name(tp.witness).toUpperCase())}</b>${esc(tp.line)}`; if (first) chime(); if (tp.voice) playVoice(tp.voice); }, 900);
   }
@@ -514,31 +523,31 @@
     return r;
   }
   function statusAt(m, d) {
-    if (d.lastWords === m) return { k: 'vision', t: `${name(d.victim)} saw IT up close: it was not ${name(m)}` };
+    if (d.lastWords === m) return { k: 'vision', t: `${name(d.victim)}'s last words: it was not ${name(m)}` };
     const reps = S.notes.filter((n) => n.night === d.night && n.saw && n.saw[m] !== undefined && n.witness !== m);
     if (d.door && !d.door.blinded && d.door.target === m) reps.push({ witness: 0, saw: { [m]: d.door.saw } });
     const lit = reps.filter((n) => isSteady(n.saw[m], m)), dark = reps.filter((n) => n.saw[m] && !n.saw[m].length), flick = reps.filter((n) => isFlicker(n.saw[m]));
     const self = S.notes.find((n) => n.night === d.night && n.witness === m && !n.blinded);
     const who = (a) => a.map((n) => name(n.witness)).join(', ');
-    if (lit.length && dark.length) return { k: 'clash', t: `${who(lit)} recorded it glowing, ${who(dark)} recorded it dark. One recording is forged` };
-    if (dark.length && self && self.me === 'awake') return { k: 'clash', t: `says it was awake, but ${who(dark)}'s eye recorded its light dark. Caught lying` };
-    if (lit.length) return { k: 'lit', t: `glowing on ${who(lit)}'s recording: it was home` };
+    if (lit.length && dark.length) return { k: 'clash', t: `${who(lit)}'s video shows its light ON, ${who(dark)}'s shows it OFF. One video is FAKE` };
+    if (dark.length && self && self.me === 'awake') return { k: 'clash', t: `says it was awake, but ${who(dark)}'s video shows its light OFF. It LIED` };
+    if (lit.length) return { k: 'lit', t: `light ON in ${who(lit)}'s video: it was at home` };
     const mk = maskedAt(m, d);
-    if (mk.length) return { k: 'mask', t: `its colour was the mask inside ${name(d.victim)}'s machine (${who(mk)}'s recording). IT steals colours, never wears its own: not IT` };
-    if (dark.length) return { k: 'dark', t: `dark on ${who(dark)}'s recording: asleep, or IT${self ? ` · says it was ${self.me}` : ''}` };
-    if (flick.length) return { k: 'flicker', t: `flickering on ${who(flick)}'s recording: a bad bulb, or IT's puppet light${self ? ` · says it was ${self.me}` : ''}` };
-    if (self) return { k: 'claim', t: `says it was ${self.me} (only its word)` };
+    if (mk.length) return { k: 'mask', t: `its colour was IT's costume in ${name(d.victim)}'s machine (${who(mk)}'s video). IT never wears its own colour` };
+    if (dark.length) return { k: 'dark', t: `light OFF in ${who(dark)}'s video: sleeping, or out being IT${self ? ` · says it was ${self.me}` : ''}` };
+    if (flick.length) return { k: 'flicker', t: `light BLINKING in ${who(flick)}'s video: a broken bulb, or IT's fake light${self ? ` · says it was ${self.me}` : ''}` };
+    if (self) return { k: 'claim', t: `says it was ${self.me} (no camera checked)` };
     return { k: 'unk' };
   }
   function renderBook() {
     const book = $('#book'); book.innerHTML = '';
     if (!S.deaths.length) return;
     const victims = S.deaths.map((d) => d.victim);
-    const SHORT = { lit: '☀ home', dark: '☾ dark', vision: '🗣 last words', clash: '⚡ lie', mask: '🎭 mask', flicker: '〰 flicker' };
-    let html = '<table class="sb"><tr><th></th>' + S.deaths.map((d) => `<th>† <span style="color:${color(d.victim)}">${esc(name(d.victim))}</span><small>N${d.night} · ${d.hour} a.m.</small></th>`).join('') + '<th></th></tr>';
+    const SHORT = { lit: '💡 ON', dark: '⚫ OFF', vision: '🗣 not them', clash: '⚡ FAKE', mask: '🎭 costume', flicker: '〰 blinks' };
+    let html = '<table class="sb"><tr><th></th><th></th>' + S.deaths.map((d) => `<th>when <span style="color:${color(d.victim)}">${esc(name(d.victim))}</span><small>was erased</small></th>`).join('') + '</tr>';
     const facts = [];
-    for (const d of S.deaths) if (d.blind === 0) facts.push(`Night ${d.night}: IT blinded <b>your eye</b>, which was aimed at <b style="color:${color(d.door.target)}">${esc(name(d.door.target))}</b>. Hiding it, or a decoy?`);
-    for (const d of S.deaths) if (d.blind) facts.push(`Night ${d.night}: IT blinded <b style="color:${color(d.blind)}">${esc(name(d.blind))}</b>'s eye, which watches ${sees(d.blind).map((x) => `<b style="color:${color(x)}">${esc(name(x))}</b>`).join(' and ')}. Hiding one of them, or a decoy?`);
+    for (const d of S.deaths) if (d.blind === 0) facts.push(`Night ${d.night}: IT put static on <b>your camera</b>, which was pointed at <b style="color:${color(d.door.target)}">${esc(name(d.door.target))}</b>. Hiding IT? Or a trick?`);
+    for (const d of S.deaths) if (d.blind) facts.push(`Night ${d.night}: IT put static on <b style="color:${color(d.blind)}">${esc(name(d.blind))}</b>'s camera, which watches ${sees(d.blind).map((x) => `<b style="color:${color(x)}">${esc(name(x))}</b>`).join(' and ')}. Hiding IT? Or a trick?`);
     for (let m = 1; m <= 7; m++) {
       if (victims.includes(m)) continue;
       const gone = !alive(m);
@@ -546,31 +555,89 @@
         const st = statusAt(m, d);
         if (st.k === 'unk') return '<td><span class="nil">·</span></td>';
         facts.push(`<b style="color:${color(m)}">${esc(name(m))}</b> at ${esc(name(d.victim))}'s death: ${esc(st.t)}.`);
-        return `<td><span class="mk ${st.k}">${st.k === 'claim' ? '💬 ' + (st.t.includes('awake') ? 'awake?' : 'asleep?') : SHORT[st.k]}</span></td>`;
+        return `<td><span class="mk ${st.k}" title="${esc(st.t)}">${st.k === 'claim' ? '💬 ' + (st.t.includes('awake') ? 'awake?' : 'asleep?') : SHORT[st.k]}</span></td>`;
       }).join('');
       const mine = !gone && S.myMarks[m];
-      const verdict = gone ? 'ERASED' : mine ? 'NOT IT' : 'SUSPECT';
-      const toggle = gone ? '' : `<button class="mark-btn${mine ? ' on' : ''}" data-m="${m}" title="${mine ? 'Put back on the suspect list' : 'I think this one is innocent'}">${mine ? '↺ suspect' : '✓ not it'}</button>`;
-      html += `<tr class="${gone || mine ? 'is-cleared' : ''}${mine ? ' mine' : ''}"><td class="s-name" style="color:${color(m)}">${esc(name(m))}</td>${cells}<td><span class="s-verdict ${gone || mine ? 'cleared' : 'suspect'}">${verdict}</span></td><td>${toggle}</td></tr>`;
+      const toggle = gone ? '<span class="s-verdict cleared">ERASED</span>' : `<button class="mark-btn${mine ? ' on' : ''}" data-m="${m}" title="${mine ? 'Tap again to make it a suspect again' : 'Tap if you are sure this one is not IT'}">${mine ? '☑ not IT' : '☐ not IT'}</button>`;
+      html += `<tr class="${gone || mine ? 'is-cleared' : ''}${mine ? ' mine' : ''}"><td class="s-name" style="color:${color(m)}">${esc(name(m))}</td><td>${toggle}</td>${cells}</tr>`;
     }
     book.onclick = (e) => { const b = e.target.closest('.mark-btn'); if (!b) return; const m = +b.dataset.m; S.myMarks[m] = !S.myMarks[m]; saveMarks(); S.mapKey = null; renderAll(); };
-    book.innerHTML = html + '</table>' + (facts.length ? `<ul class="facts">${facts.map((f) => `<li>${f}</li>`).join('')}</ul>` : '<p class="nb-tip">Pull recordings. What the eyes saw fills this in.</p>');
+    book.innerHTML = html + '</table>' + (facts.length ? `<ul class="facts">${facts.map((f) => `<li>${f}</li>`).join('')}</ul>` : '<p class="nb-tip">Watch videos. What the cameras saw shows up here.</p>');
   }
 
   function renderAll() {
     $('#night-label').textContent = S.night ? 'NIGHT ' + S.night : '';
-    $('#alive-label').textContent = S.night ? `${S.alive.length} MINDS REMAIN` : '';
+    $('#alive-label').innerHTML = S.night ? `${S.alive.length} LEFT<span class="long"> · IT WINS AT ${S.rules.loseAtAlive || 2}</span>` : '';
     if (S.phase === 'morning' || S.phase === 'dusk') {
       const k = JSON.stringify([S.alive, S.sel, S.night, S.notes.length, S.watch, S.myMarks]); if (k !== S.mapKey) { S.mapKey = k; drawMap($('#map'), { interactive: true }); }
       renderDeck(); renderBook(); renderWall();
     }
+    renderCoach();
   }
+
+  // ================= the helper: always says the next step, in plain words =================
+  const suspects = () => S.alive.filter((m) => !S.myMarks[m]);
+  function tapeTip(tp) {
+    const n = name(tp.witness);
+    if (tp.blinded) return `📺 Static! IT broke ${n}'s video. Why would IT hide what this camera saw? Look at who it watches.`;
+    if (tp.saw === null) return `😴 ${n} says it was asleep, so its camera saw nothing. Try another camera.`;
+    const vals = Object.values(tp.saw || {});
+    if (vals.some((v) => Array.isArray(v) && v.length > 1)) return '🎭 Two colours in one machine: IT was there, wearing a costume colour. IT never wears its own colour.';
+    if (vals.some((v) => isFlicker(v))) return '〰 A BLINKING light could be a broken bulb, or IT\'s fake light. It does not prove anything.';
+    return '👀 Look at each light. 💡 ON = it was at home. ⚫ OFF = sleeping, or out being IT. If you are sure someone is not IT, tap ✓.';
+  }
+  function renderCoach() {
+    const c = $('#coach'); if (!c) return;
+    let t = '';
+    if (S.phase === 'morning') {
+      const sus = suspects(), d = latest();
+      const pullable = S.sel && S.sel !== 0 && alive(S.sel) && S.deaths.some((x) => !S.tapes[key(x.night, S.sel)] && !S.notes.find((n) => n.night === x.night && n.witness === S.sel) && x.blind !== S.sel);
+      if (S.pending) t = '⏳ Wait a moment…';
+      else if (sus.length === 1) t = `👉 Only <b style="color:${color(sus[0])}">${esc(name(sus[0]))}</b> is left on your suspect list. Press <b>I know who IT is!</b>`;
+      else if (S.lastTape && MON.mode === 'tape') t = tapeTip(S.lastTape);
+      else if (S.questionsLeft <= 0) t = '👉 No videos left today. Tap a suspect\'s machine and press 🎯 to film it tonight, then press 🌙 <b>Sleep</b>. Sure who IT is? Press <b>I know who IT is!</b>';
+      else if (S.sel == null) t = S.night === 1 && S.questionsLeft === (S.rules.questionsPerMorning || 3) ? `👉 Step 1: tap a machine on the map. You will see through its camera.` : `👉 Tap a machine whose camera watches someone on your suspect list. ${S.questionsLeft} video${S.questionsLeft === 1 ? '' : 's'} left.`;
+      else if (S.sel === 0) t = '👉 This is your own camera. Tap a machine, then press 🎯 to point your camera at it for tonight.';
+      else if (pullable) t = `👉 Press 📼 <b>Watch</b> to see what ${esc(name(S.sel))}'s camera saw when ${esc(name(d.victim))} was erased.`;
+      else t = `👉 Nothing new on ${esc(name(S.sel))}'s camera. Tap another machine. ${S.questionsLeft} video${S.questionsLeft === 1 ? '' : 's'} left.`;
+    }
+    if (c.innerHTML !== t) c.innerHTML = t;
+  }
+
+  // ================= new tricks and how to play =================
+  const TRICKS = {
+    blind: '📺 <b>Static.</b> Each night IT can fill one camera with static, so its video shows only snow. Ask yourself: why that camera? Who was it watching?',
+    badBulbs: '〰 <b>Broken bulbs.</b> Each night one innocent mind has a broken bulb, so its light BLINKS. Blinking does not prove anything.',
+    puppet: '🎭 <b>Fake light.</b> Once in the game, IT can leave a BLINKING light at home while it sneaks out. So blinking could be IT, or a broken bulb. Only a light that is ON clears someone.',
+  };
+  function showTrick(list) {
+    $('#trick-text').innerHTML = list.map((k) => `<p>${TRICKS[k] || ''}</p>`).join('');
+    $('#trick').hidden = false;
+  }
+  $('#trick-ok').onclick = () => { $('#trick').hidden = true; };
+  $('#help-btn').onclick = () => {
+    const U = S.unlock || { blind: 2, badBulbs: 3, puppet: 3 }; const tr = ['blind', 'badBulbs', 'puppet'].filter((k) => S.night >= U[k]);
+    $('#help-text').innerHTML = `<h3>How to play</h3><ol class="help-list">
+      <li>💡 <b>Light ON</b> = that mind is at home.</li>
+      <li>🌙 To erase someone, IT must leave home, so <b>its light goes OFF</b>. Sleepy minds also turn their light off for one hour.</li>
+      <li>🎭 IT wears a <b>costume colour</b> when it erases someone. Two colours in one machine = IT was there. The costume is <b>never IT's own colour</b>.</li>
+      <li>📷 Every machine has a camera that watches two others. The lines on the map show which.</li>
+      <li>📼 Each morning, watch <b>3 videos</b> of the moment someone was erased.</li>
+      <li>🤥 <b>IT lies.</b> Its own video can be fake. If two videos disagree, one is fake.</li>
+      <li>🗣 The erased mind's last words tell you one mind that is <b>not</b> IT.</li>
+      <li>🎯 You have your own camera too. Point it at one machine each day; it films that machine at night.</li>
+      <li>✓ Mark the minds you are sure are <b>not IT</b>. When you know, press <b>I know who IT is!</b> A wrong guess lets IT erase another mind.</li>
+      <li>⏳ If only two minds are left, IT wins.</li></ol>
+      ${tr.length ? `<h3>IT's tricks so far</h3>${tr.map((k) => `<p>${TRICKS[k]}</p>`).join('')}` : '<p class="nb-tip">IT will learn new tricks. Each one is explained when it happens.</p>'}`;
+    $('#help').hidden = false;
+  };
+  $('#help-ok').onclick = () => { $('#help').hidden = true; };
 
   // ================= accuse / sleep =================
   $('#accuse-btn').onclick = () => {
     clog(`ui: Name IT opened (phase ${S.phase}, pending ${S.pending}, alive ${S.alive.join(',')})`);
     const list = $('#confirm-list'); list.innerHTML = '';
-    for (const m of S.alive) { const b = document.createElement('button'); b.className = 'chip'; b.style.color = color(m); b.textContent = name(m); b.onclick = () => { clog('ui: named ' + m); $('#confirm').hidden = true; S.pending = true; renderAll(); heartbeat(); send({ type: 'accuse', mind: m }); }; list.appendChild(b); }
+    for (const m of [...S.alive].sort((a, b) => (S.myMarks[a] ? 1 : 0) - (S.myMarks[b] ? 1 : 0))) { const b = document.createElement('button'); b.className = 'chip' + (S.myMarks[m] ? ' marked' : ''); b.style.color = color(m); b.textContent = name(m) + (S.myMarks[m] ? ' (you said not IT)' : ''); b.onclick = () => { clog('ui: named ' + m); $('#confirm').hidden = true; S.pending = true; renderAll(); heartbeat(); send({ type: 'accuse', mind: m }); }; list.appendChild(b); }
     $('#confirm').hidden = false;
   };
   $('#confirm-cancel').onclick = () => ($('#confirm').hidden = true);
@@ -579,7 +646,7 @@
     if (!m.correct) {
       S.erased.push({ mind: m.mind, night: S.night });
       $('#flash').classList.remove('go'); void $('#flash').offsetWidth; $('#flash').classList.add('go'); sting();
-      $('#sub').innerHTML = `You named ${esc(name(m.mind))}. You were wrong. ${esc(name(m.mind))} screams as it is erased, and somewhere in the wire, something laughs.`;
+      $('#sub').innerHTML = `${esc(name(m.mind))} was not IT. IT laughed, and erased ${esc(name(m.mind))}. Keep looking.`;
       if (S.sel === m.mind) { S.sel = null; MON.mode = 'standby'; MON.eye = null; }
     }
     renderAll();
@@ -591,10 +658,10 @@
     S.phase = 'over'; clearInterval(nightTimer); clearInterval(termTimer);
     setTimeout(() => {
       show('#end');
-      const t = $('#end-title'); t.className = m.result; t.textContent = m.result === 'won' ? 'IT IS NAMED' : 'IT WALKS FREE';
+      const t = $('#end-title'); t.className = m.result; t.textContent = m.result === 'won' ? 'YOU FOUND IT!' : 'IT GOT AWAY';
       $('#end-sub').innerHTML = m.result === 'won'
-        ? `You spoke its name — <b style="color:${color(m.killer)}">${esc(name(m.killer))}</b> — and the thing wearing it unravelled into static. The static did not stop.`
-        : `It was <b style="color:${color(m.killer)}">${esc(name(m.killer))}</b> all along. The last lights go out. The noise is listening to you now.`;
+        ? `IT was hiding inside <b style="color:${color(m.killer)}">${esc(name(m.killer))}</b>. You said its name and it melted into static.`
+        : `IT was <b style="color:${color(m.killer)}">${esc(name(m.killer))}</b> all along. Only two lights are left. Try again?`;
       $('#end-it').textContent = m.itWords || '';
       if (m.result === 'won') chime(); else sting();
       setTimeout(() => playVoice(m.itVoice, { it: true }), 900);
@@ -602,7 +669,7 @@
       const erasedBy = (n) => S.erased.filter((e) => e.night < n).map((e) => e.mind);
       for (const nt of m.nights) {
         const p = nt.plan; const box = document.createElement('div'); box.className = 'rv-night';
-        box.innerHTML = `<div class="rv-plan"><b>Night ${nt.night}.</b> ${esc(name(m.killer))} slipped out at ${p.hour} a.m. wearing <span style="color:${color(p.mask)}">${esc(name(p.mask))}'s</span> colour and erased <span style="color:${color(p.victim)}">${esc(name(p.victim))}</span>.${p.blind ? ` It blinded <span style="color:${color(p.blind)}">${esc(name(p.blind))}</span>${p.blind === 0 ? '' : "'s eye"}.` : ''}${p.puppet ? ' It left a <b>puppet light</b> flickering in its machine.' : ''}${nt.bulbs && nt.bulbs.length ? ` Bad bulb: ${nt.bulbs.map((b) => `<span style="color:${color(b)}">${esc(name(b))}</span>`).join(', ')}.` : ''} ${p.why && !/^fallback/.test(p.why) ? `<span class="why">Its reasoning: “${esc(p.why)}”</span>` : ''}</div>`;
+        box.innerHTML = `<div class="rv-plan"><b>Night ${nt.night}.</b> IT (${esc(name(m.killer))}) sneaked out at ${p.hour} a.m. in a <span style="color:${color(p.mask)}">${esc(name(p.mask))}</span>-coloured costume and erased <span style="color:${color(p.victim)}">${esc(name(p.victim))}</span>.${p.blind === 0 ? ' It put static on your camera.' : p.blind ? ` It put static on <span style="color:${color(p.blind)}">${esc(name(p.blind))}</span>'s camera.` : ''}${p.puppet ? ' It left a <b>fake blinking light</b> at home.' : ''}${nt.bulbs && nt.bulbs.length ? ` Broken bulb: ${nt.bulbs.map((b) => `<span style="color:${color(b)}">${esc(name(b))}</span>`).join(', ')}.` : ''} ${p.why && !/^fallback/.test(p.why) ? `<span class="why">What IT was thinking: “${esc(p.why)}”</span>` : ''}</div>`;
         const grids = document.createElement('div'); grids.className = 'rv-grids';
         const deadBefore = m.nights.filter((x) => x.night < nt.night).map((x) => x.plan.victim).concat(erasedBy(nt.night));
         let truth = '<tr><th></th>' + S.hours.map((h) => `<th class="${h === p.hour ? 'killhour' : ''}">${h}</th>`).join('') + '</tr>';
@@ -622,10 +689,10 @@
           }
           truth += '</tr>';
         }
-        grids.innerHTML = `<p>What really happened</p><table class="nb">${truth}</table>`;
+        grids.innerHTML = `<p>What really happened, hour by hour (● light on · ◯ blinking · empty = off · red column = the erasing)</p><table class="nb">${truth}</table>`;
         box.appendChild(grids); rv.appendChild(box);
       }
-      const lies = document.createElement('p'); lies.className = 'nb-tip'; lies.textContent = `IT forged ${m.lies} recording${m.lies === 1 ? '' : 's'} for you.`; rv.appendChild(lies);
+      const lies = document.createElement('p'); lies.className = 'nb-tip'; lies.textContent = `IT showed you ${m.lies} fake video${m.lies === 1 ? '' : 's'}.`; rv.appendChild(lies);
     }, m.result === 'won' ? 600 : 1400);
   }
   $('#again').onclick = () => { Object.assign(S, { notes: [], deaths: [], erased: [], tapes: {}, myMarks: {}, mapKey: null, night: 0, sel: null, watch: null, gid: null, alive: [1, 2, 3, 4, 5, 6, 7], phase: 'starting' }); MON.mode = 'standby'; MON.eye = null; send({ type: 'start' }); };

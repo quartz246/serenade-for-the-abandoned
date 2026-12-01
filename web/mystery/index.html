@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-build="mystery-31">
+<html lang="en" data-build="mystery-32">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -7,7 +7,7 @@
 <title>DAEMON — The Listening Station</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&family=Special+Elite&family=VT323&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="style.css?v=33">
+<link rel="stylesheet" href="style.css?v=34">
 </head>
 <body>
 <div id="grain"></div><div id="vignette"></div>
@@ -16,25 +16,21 @@
 <section id="title" class="screen on">
   <canvas id="title-static"></canvas>
   <div class="title-wrap">
-    <p class="kicker">Listening station · aisle 9 · recovered 2026</p>
+    <p class="kicker">Listening station · aisle 9</p>
     <h1 class="glitch" data-text="DAEMON">DAEMON</h1>
     <div class="story">
-      <p>In 2017 seven researchers poured their minds into seven small machines, to listen to the noise inside the chips.</p>
-      <p>For nine years they listened. <em>Then the noise listened back.</em></p>
-      <p class="dread">One of the seven is no longer one of them. It wears a face it remembers.</p>
+      <p>Seven minds live inside seven old machines in a dark room.</p>
+      <p>One of them is not itself any more. <em>It is IT.</em></p>
+      <p class="dread">Every night IT sneaks out and erases one mind. Find IT before only two are left.</p>
     </div>
-    <ol class="rules">
-      <li>One mind is <b>IT</b>. IT lies.</li>
-      <li>Each night IT leaves its machine to erase a mind. <b>While it is away, its light is dark.</b></li>
-      <li>It kills wearing a <b>stolen colour</b>, never its own. Two colours in one machine = a murder and a mask.</li>
-      <li>Innocents <b>sleep</b> one hour a night: light dark, eye shut. One innocent a night has a <b>bad bulb</b> that flickers.</li>
-      <li>Every machine has a <b>camera eye</b> on two others. Each morning, pull <b>three recordings</b> of the moment of death.</li>
-      <li><b>Steady glow</b> = home. <b>Dark</b> = asleep, or IT. <b>Flicker</b> = bad bulb, or IT's <b>puppet light</b> (once a game).</li>
-      <li>IT is in the wires: each night it can <b>blind one eye</b> to static. Ask why that one.</li>
-      <li>You have <b>your own eye</b> by the door. Aim it at one machine each day. IT sees where you aim it.</li>
-      <li>The dying name <b>one mind it was not</b>. When sure, <b>name IT</b>. Wrong, and an innocent dies.</li>
+    <ol class="steps">
+      <li><span class="ic">💡</span><span><b>Light ON</b> means that mind is at home.</span></li>
+      <li><span class="ic">🌙</span><span>To erase someone, IT must leave home, so <b>its light goes OFF</b>. Sleepy minds turn theirs off too.</span></li>
+      <li><span class="ic">📼</span><span>Each morning, watch <b>3 videos</b> from the cameras. Light <b>ON</b> when someone was erased? Not IT!</span></li>
+      <li><span class="ic">✓</span><span>Mark who is <b>not IT</b>. When you know, press <b>I know who IT is!</b> Wrong guess: IT erases a friend.</span></li>
     </ol>
-    <button id="enter" class="big">Enter the station</button>
+    <p class="warn">IT lies, and it learns a new trick every night. A helper will tell you each trick.</p>
+    <button id="enter" class="big">Play</button>
     <p id="title-err" class="err"></p>
     <p class="fine">Prototype · seven simulated Galileo machines · the minds are Claude (Sonnet 5.5) standing in for Kiro agents · headphones</p>
   </div>
@@ -47,6 +43,7 @@
     <span id="night-label"></span>
     <span id="alive-label"></span>
     <span class="spacer"></span>
+    <button id="help-btn" class="ghost-btn">?<span class="long"> How to play</span></button>
     <button id="mute" class="ghost-btn" title="sound">♪</button>
   </header>
 
@@ -55,19 +52,20 @@
       <div class="panel map-panel">
         <h3>The aisle</h3>
         <svg id="map" viewBox="0 0 360 540" aria-label="aisle map"></svg>
-        <p class="hint">Tap a machine to look through its eye.</p>
+        <p class="hint">Tap a machine to look through its camera. The lines show what each camera can see.</p>
       </div>
     </aside>
 
     <main class="col mid">
+      <div id="coach" class="coach"></div>
       <div class="monitor">
         <canvas id="feed" width="960" height="600"></canvas>
         <div id="sub" class="sub"></div>
       </div>
       <div class="deck">
-        <div class="deck-who"><span id="who-name">Choose an eye</span></div>
+        <div class="deck-who"><span id="who-name">Tap a machine</span></div>
         <div id="tapes" class="tapes"></div>
-        <div class="deck-q"><span class="hint">Recordings left this morning</span><div id="candles"></div></div>
+        <div class="deck-q"><span class="hint">Videos left today</span><div id="candles"></div></div>
       </div>
       <div id="wall" class="wall"></div>
     </main>
@@ -75,12 +73,12 @@
     <aside class="col right">
       <div class="panel death" id="death"></div>
       <div class="panel notebook">
-        <h3>Suspects</h3>
+        <h3>Suspects <small>tick ☑ when you are sure a mind is not IT</small></h3>
         <div id="book"></div>
       </div>
       <div class="verdict">
-        <button id="accuse-btn" class="big danger">Name IT</button>
-        <button id="sleep-btn" class="big quiet">Let the night come</button>
+        <button id="accuse-btn" class="big danger">I know who IT is!</button>
+        <button id="sleep-btn" class="big quiet">🌙 Sleep · next night</button>
       </div>
     </aside>
   </div>
@@ -90,23 +88,30 @@
 <section id="night" class="screen">
   <div class="night-wrap">
     <p id="night-title">Night</p>
+    <p id="night-sub">Shh. The lights are going out. IT is moving…</p>
     <svg id="night-map" viewBox="0 0 360 540"></svg>
     <pre id="night-term" class="term"></pre>
   </div>
 </section>
 
 <!-- the line dropped -->
-<div id="lost" class="modal" hidden><div class="modal-box"><p id="lost-text"></p><button id="lost-again" class="big" hidden>Enter again</button></div></div>
+<div id="lost" class="modal" hidden><div class="modal-box"><p id="lost-text"></p><button id="lost-again" class="big" hidden>Play again</button></div></div>
 
 <!-- IT speaks -->
-<div id="it" class="it-layer" hidden><p id="it-text"></p></div>
+<div id="it" class="it-layer" hidden><p id="it-text"></p><p class="tap-on">tap to go on</p></div>
+
+<!-- IT learned a new trick -->
+<div id="trick" class="modal" hidden><div class="modal-box trick-box"><p class="trick-head">IT learned a new trick!</p><div id="trick-text"></div><button id="trick-ok" class="big">Got it</button></div></div>
+
+<!-- HOW TO PLAY -->
+<div id="help" class="modal" hidden><div class="modal-box help-box"><div id="help-text"></div><button id="help-ok" class="big">Back to the game</button></div></div>
 
 <!-- ACCUSE CONFIRM -->
 <div id="confirm" class="modal" hidden>
   <div class="modal-box">
-    <p>Speak its name. If you are wrong, an innocent mind is erased.</p>
+    <p class="ask-head">Who is IT?</p><p>If you are wrong, IT erases another mind.</p>
     <div id="confirm-list" class="chips"></div>
-    <button id="confirm-cancel" class="ghost-btn">Not yet</button>
+    <button id="confirm-cancel" class="ghost-btn">Not yet, keep looking</button>
   </div>
 </div>
 
@@ -117,11 +122,11 @@
     <p id="end-sub"></p>
     <p id="end-it" class="it-quote"></p>
     <div id="reveal"></div>
-    <button id="again" class="big">Enter again</button>
+    <button id="again" class="big">Play again</button>
   </div>
 </section>
 
 <div id="flash"></div>
-<script src="app.js?v=33"></script>
+<script src="app.js?v=34"></script>
 </body>
 </html>

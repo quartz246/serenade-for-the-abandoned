@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Mystery, SEES, watchersOf, RULES, steady } from '../server/mystery.js';
+import { Mystery, SEES, watchersOf, RULES, steady, UNLOCK } from '../server/mystery.js';
+const RAMP = { ...UNLOCK };
+const allTricks = () => Object.assign(UNLOCK, { blind: 1, badBulbs: 1, puppet: 1 });
+const ramp = () => Object.assign(UNLOCK, RAMP);
 
 const seq = (xs) => { let i = 0; return () => xs[i++ % xs.length]; };
 
@@ -68,7 +71,8 @@ test('fairness: with full truth, the killer is the only mind dark at every kill 
   assert.ok(ok / N > 0.95, `only ${ok}/${N}`);
 });
 
-test('a blinded eye records only static at the kill hour, and the morning news says which eye', () => {
+test('a blinded eye records only static at the kill hour, and the morning news says which eye', (t) => {
+  allTricks(); t.after(ramp);
   const g = new Mystery({ rng: () => 0, killer: 4 });
   const news = g.runNight({ victim: 5, hour: 3, mask: 2, blind: 6 });
   assert.equal(news.blind, 6);
@@ -108,7 +112,8 @@ test('the smart plan never leaves IT as the only suspect while the game can stil
   }
 });
 
-test('bad bulb flickers all night; a flicker never clears a mind; the puppet makes IT flicker instead of dark, once', () => {
+test('bad bulb flickers all night; a flicker never clears a mind; the puppet makes IT flicker instead of dark, once', (tt) => {
+  allTricks(); tt.after(ramp);
   const g = new Mystery({ rng: () => 0, killer: 4 });
   g.runNight({ victim: 5, hour: 3, mask: 2, puppet: true });
   const t = g.tonight();
@@ -120,7 +125,8 @@ test('bad bulb flickers all night; a flicker never clears a mind; the puppet mak
   assert.ok(g.suspectsFromTruth().includes(4), 'a flickering IT is still a suspect');
 });
 
-test('the door eye records its target at the kill hour; IT may blind it; it clears only a steady glow', () => {
+test('the door eye records its target at the kill hour; IT may blind it; it clears only a steady glow', (t) => {
+  allTricks(); t.after(ramp);
   const g = new Mystery({ rng: () => 0.99, killer: 4 });
   assert.equal(g.setWatch(4).watch, 4);
   const news = g.runNight({ victim: 5, hour: 3, mask: 2 });
@@ -129,4 +135,22 @@ test('the door eye records its target at the kill hour; IT may blind it; it clea
   g.endMorning(); g.setWatch(1);
   const n2 = g.runNight({ victim: 6, hour: 2, mask: 2, blind: 0 });
   assert.equal(n2.door.blinded, true); assert.equal(n2.door.saw, null);
+});
+
+test('kids ramp: night 1 has no static, no bulbs, no puppet; static from night 2; bulbs and puppet from night 3', () => {
+  const g = new Mystery({ rng: () => 0.3, killer: 4 });
+  assert.ok(!g.validPlan({ victim: 5, hour: 3, mask: 2, blind: 6 }), 'no static on night 1');
+  assert.ok(!g.validPlan({ victim: 5, hour: 3, mask: 2, puppet: true }), 'no puppet on night 1');
+  assert.ok(g.planOptions().every((o) => o.plan.blind == null && !o.plan.puppet));
+  const n1 = g.runNight({ victim: 5, hour: 3, mask: 2 });
+  assert.deepEqual(g.tonight().bulbs, []); assert.deepEqual(n1.newTricks, []);
+  g.endMorning();
+  assert.ok(g.validPlan({ victim: 1, hour: 3, mask: 2, blind: 6 }));
+  assert.ok(!g.validPlan({ victim: 1, hour: 3, mask: 2, puppet: true }));
+  const n2 = g.runNight({ victim: 1, hour: 3, mask: 2, blind: 6 });
+  assert.deepEqual(n2.newTricks, ['blind']); assert.equal(n2.blind, 6); assert.deepEqual(g.tonight().bulbs, []);
+  g.endMorning();
+  assert.ok(g.validPlan({ victim: 2, hour: 3, mask: 3, puppet: true }));
+  const n3 = g.runNight({ victim: 2, hour: 3, mask: 3, puppet: true });
+  assert.deepEqual(n3.newTricks.sort(), ['badBulbs', 'puppet']); assert.equal(g.tonight().bulbs.length, 1);
 });

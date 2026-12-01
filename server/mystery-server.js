@@ -5,7 +5,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync, rmSync } from '
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { Mystery, MINDS, SEES, HOURS, RULES } from './mystery.js';
+import { Mystery, MINDS, SEES, HOURS, RULES, UNLOCK } from './mystery.js';
 import { killerPlan, killerLie, speak, lastWordsLine, itFinal, PERSONAS } from './mystery-ai.js';
 import { register, audioFor, ttsOn } from './tts.js';
 
@@ -65,7 +65,7 @@ wss.on('connection', (ws) => {
   let x = null;                                   // this connection's session
   const ev = (kind, data) => { try { appendFileSync(EVLOG, JSON.stringify({ at: new Date().toISOString(), gid: x && x.gid, kind, ...data }) + '\n'); } catch {} };
   const attach = (sess) => { if (x && x !== sess) x.connected = false; x = sess; x.connected = true; x.seen = Date.now(); x.send = send; x.ev = ev; };
-  send({ type: 'hello', minds: MINDS, sees: SEES, hours: HOURS, rules: RULES, personas: PERSONAS, voices: ttsOn() });
+  send({ type: 'hello', minds: MINDS, sees: SEES, hours: HOURS, rules: RULES, unlock: UNLOCK, personas: PERSONAS, voices: ttsOn() });
 
   ws.on('message', (raw) => {
     let m; try { m = JSON.parse(raw); } catch { return; }
