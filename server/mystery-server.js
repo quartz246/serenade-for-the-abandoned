@@ -35,7 +35,7 @@ const server = http.createServer(async (req, res) => {
 const wss = new WebSocketServer({ server, path: '/ws' });
 wss.on('connection', (ws) => {
   const send = (m) => ws.readyState === 1 && ws.send(JSON.stringify(m));
-  let g = null, counted = false, busy = false, gid = null;
+  let g = null, counted = false, gid = null;
   const ev = (kind, data) => { try { appendFileSync(EVLOG, JSON.stringify({ at: new Date().toISOString(), gid, kind, ...data }) + '\n'); } catch {} };
   const release = () => { if (counted) { live--; counted = false; } };
   send({ type: 'hello', minds: MINDS, sees: SEES, hours: HOURS, rules: RULES, personas: PERSONAS, voices: ttsOn() });
@@ -61,11 +61,16 @@ wss.on('connection', (ws) => {
     release();
   }
 
-  ws.on('message', async (raw) => {
+  // messages are handled one at a time, in order: nothing a player clicks is ever dropped
+  let chain = Promise.resolve();
+  ws.on('message', (raw) => {
     let m; try { m = JSON.parse(raw); } catch { return; }
-    if (busy) return send({ type: 'busy' });
-    busy = true;
-    try {
+    if (m.type === 'ping') return send({ type: 'pong' });
+    if (m.type === 'clientlog') return ev('client', { text: String(m.text || '').slice(0, 400) });
+    chain = chain.then(() => handle(m)).catch((e) => { ev('server-error', { text: String(e && e.stack || e).slice(0, 400) }); send({ type: 'error', text: 'Something broke in the wire. Try again.' }); });
+  });
+  async function handle(m) {
+    {
       if (m.type === 'start') {
         if (!counted) { if (live >= MAX_GAMES) return send({ type: 'error', code: 'full', text: 'All the investigators\' desks are taken. Try again in a minute.' }); live++; counted = true; }
         g = new Mystery(); gid = Math.random().toString(36).slice(2, 10);
@@ -95,8 +100,8 @@ wss.on('connection', (ws) => {
         g.endMorning();
         await night();
       }
-    } finally { busy = false; }
-  });
+    }
+  }
   ws.on('close', release);
 });
 server.listen(PORT, '127.0.0.1', () => console.log(`DAEMON mystery on 127.0.0.1:${PORT} ai=${process.env.MYSTERY_AI || 'claude'}`));

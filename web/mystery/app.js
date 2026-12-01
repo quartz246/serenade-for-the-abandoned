@@ -311,7 +311,17 @@
     ws.onmessage = (e) => onMsg(JSON.parse(e.data));
     ws.onclose = () => { if (S.phase !== 'title' && S.phase !== 'over') { term('> CARRIER LOST. Reload to enter again.', true); $('#sub').textContent = 'The line went dead. Reload to enter again.'; } };
   }
-  const send = (m) => S.ws && S.ws.readyState === 1 && S.ws.send(JSON.stringify(m));
+  function send(m) {
+    if (S.ws && S.ws.readyState === 1) { S.ws.send(JSON.stringify(m)); return true; }
+    S.pending = false; $('#confirm').hidden = true;
+    const t = 'The line to the station is dead. Reload the page to enter again.';
+    if (S.phase === 'title' || S.phase === 'starting') $('#title-err').textContent = t; else $('#sub').textContent = t;
+    renderAll(); return false;
+  }
+  const clog = (text) => { try { if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify({ type: 'clientlog', text })); } catch {} };
+  window.addEventListener('error', (e) => clog('js error: ' + e.message + ' @' + e.lineno));
+  window.addEventListener('unhandledrejection', (e) => clog('promise: ' + (e.reason && e.reason.message || e.reason)));
+  setInterval(() => { if (S.ws && S.ws.readyState === 1) S.ws.send('{"type":"ping"}'); }, 20000);   // keep the line open through the proxy
   connect();
 
   function onMsg(m) {
@@ -486,8 +496,9 @@
 
   // ================= accuse / sleep =================
   $('#accuse-btn').onclick = () => {
+    clog(`ui: Name IT opened (phase ${S.phase}, pending ${S.pending}, alive ${S.alive.join(',')})`);
     const list = $('#confirm-list'); list.innerHTML = '';
-    for (const m of S.alive) { const b = document.createElement('button'); b.className = 'chip'; b.style.color = color(m); b.textContent = name(m); b.onclick = () => { $('#confirm').hidden = true; S.pending = true; renderAll(); heartbeat(); send({ type: 'accuse', mind: m }); }; list.appendChild(b); }
+    for (const m of S.alive) { const b = document.createElement('button'); b.className = 'chip'; b.style.color = color(m); b.textContent = name(m); b.onclick = () => { clog('ui: named ' + m); $('#confirm').hidden = true; S.pending = true; renderAll(); heartbeat(); send({ type: 'accuse', mind: m }); }; list.appendChild(b); }
     $('#confirm').hidden = false;
   };
   $('#confirm-cancel').onclick = () => ($('#confirm').hidden = true);
