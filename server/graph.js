@@ -5,7 +5,7 @@
 
 export const N = 7;
 export const COLORS = {
-  1: '#ff3b3b', 2: '#ff9f1c', 3: '#ffe14d', 4: '#3dff8a',
+  1: '#ff3b3b', 2: '#ff9f1c', 3: '#ffe14d', 4: '#18c9b5',
   5: '#2ec4ff', 6: '#8b5cff', 7: '#ff4fd8',
 };
 
@@ -65,4 +65,31 @@ export function legalNext(history, openRoutes) {
 // Boards the ghost could be on given only the count of jumps made (what the crowd can reason about).
 export function candidates(jumps, openRoutes) {
   return [...new Set(openRoutes.map((r) => r[jumps]).filter(Boolean))];
+}
+
+// Single-player levels (owner, Nov 30): host fixed per level, ghost must pass all 6 other boards.
+// Levels 5-15 use only route mixes where NO camera seat wins by camping (checked over all hosts):
+// AC, ABC, ABD, ACD, ABCD. Levels 1-4 are single-route tutorials. Every level is a different (routes, host).
+export const SOLO_LEVELS = [
+  { set: 'A', host: 1 }, { set: 'B', host: 4 }, { set: 'C', host: 7 }, { set: 'D', host: 3 },
+  { set: 'AC', host: 6 }, { set: 'AC', host: 2 }, { set: 'ABC', host: 5 }, { set: 'ABD', host: 1 },
+  { set: 'ACD', host: 4 }, { set: 'ABC', host: 7 }, { set: 'ABD', host: 3 }, { set: 'ACD', host: 6 },
+  { set: 'ABCD', host: 2 }, { set: 'ABCD', host: 5 }, { set: 'ABCD', host: 1 },
+];
+
+export function soloLevel(level) {
+  const L = SOLO_LEVELS[Math.max(1, Math.min(SOLO_LEVELS.length, level)) - 1];
+  const routes = fullRoutes(L.host);
+  return { ...L, routes: [...L.set].map((c) => routes['ABCD'.indexOf(c)]) };
+}
+
+// Seat check: camping on seat w against route r. First thing that happens decides it.
+export function campOutcome(w, r, host) {
+  for (let k = 0; k < r.length; k++) {
+    const b = r[k];
+    if (sees(w).includes(b)) return 'win';
+    if (b === w && k > 0) return 'caught';
+    if (b === host) return 'lost';
+  }
+  return 'lost';
 }

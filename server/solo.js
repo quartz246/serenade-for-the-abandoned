@@ -1,9 +1,11 @@
 // DAEMON single player. Deterministic engine: time only enters through step(now).
-// Rule (owner, Nov 30): the green light is you. If the ghost jumps onto your green board, it has you.
+// Rules (owner, Nov 30): the host is fixed per level and the ghost must pass all 6 other boards to reach it.
+// The board you watch from glows green; if the ghost's route jumps onto your green board, it has you.
+// You cannot watch from the host's camera (that seat would always win).
 // Kept: writing is light, 10 s silence drags it back, it sees only through its own board's camera,
 // one gun (real reboot), 20 words per jump, at most one word per 0.4 s.
 import { EventEmitter } from 'node:events';
-import { N, COLORS, sees } from './graph.js';
+import { N, COLORS, sees, legalNext, soloLevel, SOLO_LEVELS } from './graph.js';
 
 export const SOLO_RULES = {
   tokenMs: 400,      // at most one word per 0.4 s
@@ -19,20 +21,30 @@ const wrap = (i) => ((i - 1 + N * 10) % N) + 1;
 export const WORD_RE = /^(?:[A-Za-z]{1,14}|G[1-7])$/;
 
 export class Solo extends EventEmitter {
-  constructor({ rules = {}, rng = Math.random, startCam = 1 } = {}) {
+  constructor({ rules = {}, rng = Math.random, level = 1, startCam = null } = {}) {
     super();
     this.rules = { ...SOLO_RULES, ...rules };
     this.rng = rng;
     this.phase = 'ready';
-    this.cam = startCam;          // board you watch from = your green light
+    const L = soloLevel(level);
+    this.level = SOLO_LEVELS.indexOf(SOLO_LEVELS.find((x) => x.set === L.set && x.host === L.host)) + 1;
+    this.host = L.host;
+    this.open = L.routes;         // the routes this level allows (the ghost may switch between them)
+    this.startCam = startCam;
+    this.cam = null;              // board you watch from = your green light
     this.switching = null;        // { to, at } while the camera warms up
     this.dark = new Map();        // board -> back-at
     this.gunFiredAt = null;
   }
 
   start(now) {
-    // spawn where neither of you can see the other: 3 or 4 boards ahead of your camera
-    this.ghost = wrap(this.cam + 3 + Math.floor(this.rng() * 2));
+    const route = this.open[Math.floor(this.rng() * this.open.length)];
+    this.ghost = route[0];
+    // your first camera: not the host, not the ghost's board, and out of sight both ways if possible
+    const ok = (w) => w !== this.host && w !== this.ghost;
+    const hidden = [1, 2, 3, 4, 5, 6, 7].filter((w) => ok(w) && !sees(w).includes(this.ghost) && !sees(this.ghost).includes(w));
+    const pool = hidden.length ? hidden : [1, 2, 3, 4, 5, 6, 7].filter(ok);
+    this.cam = this.startCam && ok(this.startCam) ? this.startCam : pool[Math.floor(this.rng() * pool.length)];
     this.history = [this.ghost];
     this.path = [this.ghost];
     this.spell = [];
@@ -65,7 +77,9 @@ export class Solo extends EventEmitter {
       sees: this.ghostSees(),
       words: this.spell.length,
       minSpell: this.rules.minSpell,
-      legal: sees(this.ghost).filter((b) => !this.dark.has(b)),
+      legal: legalNext(this.history, this.open).filter((b) => !this.dark.has(b)),
+      host: this.host,
+      visited: [...this.history],
       silentFor: Math.round((now - this.lastWordAt) / 100) / 10,
       note,
     };
@@ -115,13 +129,17 @@ export class Solo extends EventEmitter {
 
   tryJump(target, now) {
     if (this.spell.length < this.rules.minSpell) return;
-    if (!sees(this.ghost).includes(target) || this.dark.has(target)) return;
+    if (!legalNext(this.history, this.open).includes(target) || this.dark.has(target)) return;
     this.spells.push({ board: this.ghost, text: this.spell.join(' ') });
     this.spell = [];
     this.queue = [];
     if (target === this.green()) {
       this.ghost = target; this.path.push(target);
       return this.end('caught', now);
+    }
+    if (target === this.host) {
+      this.ghost = target; this.path.push(target);
+      return this.end('lost', now);   // it reached the host: it's in
     }
     this.ghost = target;
     this.history.push(target);
@@ -152,7 +170,7 @@ export class Solo extends EventEmitter {
 
   // ---- the player ----
   switchTo(board, now) {
-    if (this.phase !== 'night' || board < 1 || board > N || board === this.cam && !this.switching) return;
+    if (this.phase !== 'night' || board < 1 || board > N || board === this.host || board === this.cam && !this.switching) return;
     this.switching = { to: board, at: now + this.rules.switchMs };
     this.viewChanged(now); // your green goes out while the camera warms up
     this.emitState(now);
@@ -181,6 +199,7 @@ export class Solo extends EventEmitter {
   state(now) {
     return {
       type: 'state', phase: this.phase, now,
+      level: this.level, maxLevel: SOLO_LEVELS.length, host: this.host,
       cam: this.cam, switching: this.switching ? { to: this.switching.to, at: this.switching.at } : null,
       sees: this.playerSees(), dark: [...this.dark.keys()],
       gun: { charge: this.gunCharge(now), ready: this.gunCharge(now) >= 1 },

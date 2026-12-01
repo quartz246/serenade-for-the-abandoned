@@ -47,7 +47,7 @@ wss.on('connection', (ws) => {
       stop();
       if (live >= MAX_GAMES) return send({ type: 'error', code: 'busy', text: `All ${MAX_GAMES} nights are taken. Try again in a minute.` });
       live++; counted = true;
-      game = new Solo({ startCam: 1 + Math.floor(Math.random() * N) });
+      game = new Solo({ level: Math.max(1, Math.min(15, +m.level || 1)) });
       game.on('state', send);
       game.on('tick', (t) => send({ type: 'tick', ...t }));
       game.on('flicker', (f) => send({ type: 'flicker', ...f }));

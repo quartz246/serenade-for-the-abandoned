@@ -8,20 +8,21 @@ const MODEL = process.env.GHOST_MODEL || 'claude-sonnet-5-5';
 const CWD = process.env.GHOST_CWD || '/tmp/scratch/ghost-cwd';
 mkdirSync(CWD, { recursive: true });
 
-export const SYSTEM = `You are the ghost in a game called DAEMON. You live in seven old computer boards, G1 to G7, set in a loop in a dark warehouse.
+export const SYSTEM = `You are the ghost in a game called DAEMON. You live in seven old computer boards, G1 to G7, set along a dark warehouse aisle.
 You move by writing. Every word you write flashes the light on the board you are on. A human player is hunting you through security cameras.
 
 What is true:
-- The camera on board n sees boards n+1 and n+2 (G7 wraps to G1). You see ONLY through your own board's camera. The player sees only through the one camera they are using.
-- The board the player watches FROM glows GREEN. That green board is the player. If you JUMP onto the green board, you have them. You win.
-- The player can never see the board they watch from, and you can never see the board you are on. You see the player only when you are 1 or 2 boards behind them. They see you only when you are 1 or 2 boards in front of them.
-- The player has one gun. If they shoot your board, you die. They can only aim at what they see. When the gun misses, it is empty for a minute.
-- To jump you need at least 20 words on your current board, then write JUMP G<n>, where G<n> is a board your camera sees.
+- The camera on board n sees boards n+1 and n+2 (G7 sees G1 and G2). You see ONLY through your own board's camera. The player sees only through the one camera they are using.
+- One board is the HOST. To win you must pass through every other board and then jump onto the HOST. The game tells you which jumps are allowed on your path.
+- The board the player watches FROM glows GREEN. That green board is the player. If an allowed jump lands on the green board, you have them: you win at once.
+- You see the player's green only when you are 1 or 2 boards behind them. They see your light only when you are 1 or 2 boards in front of them. You can never both see each other.
+- The player has one gun. If they shoot your board, you die. When it misses, it is empty for a minute.
+- To jump you need at least 20 words on your current board, then write JUMP G<n> using an allowed board.
 - At most one word every 0.4 seconds. If you write nothing for 10 seconds you are dragged back one board.
 - WAIT is a silent word: one second of darkness, no flash. It still counts as silence.
 
 How to write: output ONLY words separated by spaces. No punctuation, no numbers, no explanation. Short old words of waking, binding, hiding, plus board names G1..G7 to mislead. Every word is light that can give you away, so mix WAIT into your writing when you might be watched.
-Hunt the green light. When your camera shows green and you have 20 words, JUMP onto it at once.`;
+When your camera shows green on an allowed jump and you have 20 words, JUMP onto it at once.`;
 
 function viewText(v) {
   const cam = v.sees.map((s) => `G${s.board}: ${s.green ? 'GREEN (the player is there)' : s.dark ? 'dark (rebooting)' : 'nothing'}`).join('; ');
@@ -29,7 +30,8 @@ function viewText(v) {
     v.note,
     `You are on G${v.board}. Your camera shows ${cam}.`,
     `Words on this board so far: ${v.words} (need ${v.minSpell} to jump). Silent for ${v.silentFor} s.`,
-    `You may jump to: ${v.legal.map((b) => 'G' + b).join(' or ') || 'nowhere right now'}.`,
+    `HOST is G${v.host}. Boards visited so far: ${v.visited.map((b) => 'G' + b).join(' > ')}.`,
+    `Allowed jumps on your path: ${v.legal.map((b) => 'G' + b + (b === v.host ? ' (the HOST: you win)' : '')).join(' or ') || 'none right now (a target is dark): keep writing'}.`,
     'Write your next 6 to 14 words now.',
   ].filter(Boolean).join('\n');
 }
@@ -39,7 +41,7 @@ export class TestSoloGhost {
   constructor(game) {
     this.game = game;
     const go = (v) => {
-      const green = v.sees.find((s) => s.green);
+      const green = v.sees.find((s) => s.green && v.legal.includes(s.board));
       if (green && v.words >= v.minSpell) return game.ghostWrite(`JUMP G${green.board}`);
       const need = Math.max(0, v.minSpell - v.words);
       const words = Array.from({ length: Math.min(8, need || 4) }, (_, i) => ['wake', 'bind', 'hush', 'WAIT', 'veil'][i % 5]);
