@@ -31,7 +31,7 @@ test('innocents tell the truth; IT may lie only about its own 2 targets; 3 quest
   g.runNight({ victim: 5, hour: 3, mask: 2 });
   const honest = g.ask(6, 3);                 // G6 watches 5 and 7
   assert.deepEqual(honest.saw === null ? null : honest.saw[5], g.trueSight(6, 3) === null ? null : [5, 2]);
-  const lie = g.ask(4, 3, { 3: [], 5: [1], 99: [1] });   // IT watches 3 and 5
+  const lie = g.ask(4, 3, { me: 'awake', saw: { 3: [], 5: [1], 99: [1] } });   // IT claims awake; watches 3 and 5
   assert.deepEqual(Object.keys(lie.saw).map(Number).sort(), [3, 5]);
   g.ask(1, 3);
   assert.equal(g.ask(2, 3).error, 'no questions left');

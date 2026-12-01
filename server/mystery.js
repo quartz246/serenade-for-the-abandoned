@@ -16,9 +16,9 @@ export const MINDS = {
 export const SEES = { 1: [2, 4], 2: [1, 3], 3: [4, 6], 4: [3, 5], 5: [6, 7], 6: [5, 7], 7: [1, 2] };
 export const watchersOf = (m) => Object.keys(SEES).map(Number).filter((w) => SEES[w].includes(m));
 export const HOURS = [1, 2, 3, 4, 5, 6];      // the night, 1 a.m. to 6 a.m.
-// Tuned by simulation (Dec 1, eyes record while minds sleep): solved by morning 1/2/3/4 = 8/66/98/100 %
-// for a sensible 3-question player (2 questions: 2/53/96/100 %). Always provable by the last morning; skill = proving it earlier.
-export const RULES = { questionsPerMorning: 3, napHours: 2, loseAtAlive: 2 };
+// Tuned by simulation (Dec 1): sleeping eyes are shut; 1-hour naps so most witnesses are awake.
+// Solved by morning 1/2/3/4 = 15/71/98/100 % for a sensible 3-question player. Always provable by the last morning; skill = proving it earlier.
+export const RULES = { questionsPerMorning: 3, napHours: 1, loseAtAlive: 2 };
 
 export class Mystery {
   constructor({ rng = Math.random, killer = null } = {}) {
@@ -89,8 +89,9 @@ export class Mystery {
   trueSight(witness, hour, night = this.night) {
     const t = this.nights[night - 1];
     if (!t) return null;
-    // A machine's eye keeps recording while its mind sleeps or is away (owner, Dec 1: "they all said asleep").
-    // Only an erased machine records nothing.
+    // A sleeping mind's eye is shut; IT's eye sees nothing while IT is away killing; an erased machine sees nothing.
+    if (witness === this.killer && hour === t.plan.hour) return null;
+    if (witness !== this.killer && (t.naps[witness] || []).includes(hour)) return null;
     if (witness === t.plan.victim && hour >= t.plan.hour) return null;
     const out = {};
     for (const target of SEES[witness]) out[target] = t.lights[hour][target] ?? null;  // null = already dead before tonight
@@ -101,6 +102,7 @@ export class Mystery {
   ask(witness, hour, lie = undefined, night = this.night) {
     if (this.phase !== 'morning' || this.questionsLeft <= 0) return { error: 'no questions left' };
     if (!this.alive.has(witness)) return { error: 'that mind is gone' };
+    // (an innocent who was asleep says so: its eye was shut)
     if (!HOURS.includes(hour) || night < 1 || night > this.night) return { error: 'bad hour or night' };
     this.questionsLeft--;
     let saw = this.trueSight(witness, hour, night);
@@ -109,8 +111,8 @@ export class Mystery {
     // where the mind itself was at that hour: innocents truthfully; IT claims whatever it likes
     let me = (t.naps[witness] || []).includes(hour) ? 'asleep' : 'awake';
     if (witness === this.killer) {
-      saw = this.sanitizeLie(witness, lie && lie.saw !== undefined ? lie.saw : lie, saw);
-      me = lie && (lie.me === 'awake' || lie.me === 'asleep') ? lie.me : 'asleep';
+      me = lie && lie.me === 'awake' ? 'awake' : 'asleep';
+      saw = me === 'asleep' ? null : this.sanitizeLie(witness, lie.saw, saw);
       lied = JSON.stringify(saw) !== JSON.stringify(this.trueSight(witness, hour, night)) || me === 'awake';
     }
     const note = { night, witness, hour, saw, me, asleep: saw === null };
@@ -121,7 +123,7 @@ export class Mystery {
 
   // IT may claim anything about its own 2 targets, or claim it was asleep. Shape is enforced.
   sanitizeLie(witness, lie, fallback) {
-    if (lie === null) return fallback;              // its eye kept recording: "I was asleep" is no excuse
+    if (lie === null) return null;                  // IT claims it was asleep: eye shut, saw nothing
     if (!lie || typeof lie !== 'object') return fallback ?? null;
     const out = {};
     for (const target of SEES[witness]) {
