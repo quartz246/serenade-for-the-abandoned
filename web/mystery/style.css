@@ -205,3 +205,14 @@ td.c.clash { box-shadow: inset 0 0 0 2px var(--blood); animation: clash 1.4s inf
   #title h1 { font-size: clamp(36px, 8vh, 80px); letter-spacing: .1em; }
   #title .fine { font-size: 9.5px; }
 }
+
+/* compact suspects table (v11) */
+table.sb { width: 100%; border-collapse: collapse; }
+table.sb th { font-family: var(--type); font-weight: 400; font-size: 12px; color: #7d8a84; text-align: left; padding: 2px 6px 6px; white-space: nowrap; }
+table.sb th small { display: block; color: #4f5c58; font-size: 10px; }
+table.sb td { padding: 6px; border-top: 1px solid #142220; vertical-align: middle; }
+table.sb td.s-name { font-family: var(--sc); font-size: 17px; white-space: nowrap; }
+table.sb tr.is-cleared td.s-name { opacity: .45; text-decoration: line-through; }
+table.sb .nil { color: #2d3a37; }
+.facts { margin: 10px 0 0; padding-left: 18px; font-size: 14.5px; color: #b8b2a0; line-height: 1.4; }
+.facts li { margin: .25em 0; }

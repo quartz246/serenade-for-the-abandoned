@@ -251,21 +251,27 @@
     const book = $('#book'); book.innerHTML = '';
     if (!S.deaths.length) return;
     const victims = S.deaths.map((d) => d.victim);
+    const SHORT = { lit: '☀ home', dark: '☾ dark', claim: '💬', vision: '👁 not it', clash: '⚡ lie', mask: '🎭 mask', unk: '' };
+    let html = '<table class="sb"><tr><th></th>' + S.deaths.map((d) => `<th title="night ${d.night}, ${d.hour} a.m.">† <span style="color:${color(d.victim)}">${esc(name(d.victim))}</span><small>${d.hour} a.m.</small></th>`).join('') + '<th></th></tr>';
+    const facts = [];
     for (let m = 1; m <= 7; m++) {
       if (victims.includes(m)) continue;
       const gone = !S.alive.includes(m);
-      const marks = S.deaths.map((d) => ({ d, ...statusAt(m, d) }));
-      for (const d of S.deaths) {   // its colour seen INSIDE the victim's machine: framed, or IT?
-        const seenIn = S.notes.filter((n) => n.night === d.night && n.saw && (n.saw[d.victim] || []).includes(m) && m !== d.victim);
-        if (seenIn.length) marks.push({ d, k: 'mask', t: `its colour was seen inside ${name(d.victim)}'s machine (${seenIn.map((n) => name(n.witness)).join(', ')} saw) — IT wearing a mask, or IT framing ${name(m)}?` });
-      }
-      const cleared = marks.some((x) => x.k === 'lit' || x.k === 'vision');
-      const row = document.createElement('div'); row.className = 'sus' + (cleared ? ' is-cleared' : '') + (gone ? ' gone' : '');
-      row.innerHTML = `<div class="s-name" style="color:${color(m)}">${esc(name(m))}</div>
-        <div class="s-marks">${marks.map((x) => `<span class="mk ${x.k}" title="${esc(x.t)}">${{ lit: '☀', dark: '☾', asleep: 'z', vision: '👁', clash: '⚡', unk: '?', mask: '🎭', claim: '💬' }[x.k]} ${esc(name(x.d.victim))}: ${esc(x.t)}</span>`).join('')}</div>
-        <div class="s-verdict ${gone ? 'cleared' : cleared ? 'cleared' : 'suspect'}">${gone ? 'ERASED' : cleared ? 'CLEARED' : 'SUSPECT'}</div>`;
-      book.appendChild(row);
+      let cleared = false;
+      const cells = S.deaths.map((d) => {
+        const st = statusAt(m, d);
+        const masked = S.notes.some((n) => n.night === d.night && n.saw && (n.saw[d.victim] || []).includes(m));
+        if (st.k === 'lit' || st.k === 'vision') cleared = true;
+        const parts = [];
+        if (st.k !== 'unk') { parts.push(`<span class="mk ${st.k}">${st.k === 'claim' ? '💬 ' + (st.t.includes('awake') ? 'awake?' : 'asleep?') : SHORT[st.k]}</span>`); facts.push(`<b style="color:${color(m)}">${esc(name(m))}</b> at ${esc(name(d.victim))}'s death: ${esc(st.t)}`); }
+        if (masked) { parts.push(`<span class="mk mask">🎭 mask</span>`); facts.push(`<b style="color:${color(m)}">${esc(name(m))}</b>'s colour was seen inside ${esc(name(d.victim))}'s machine — IT wearing a mask, or IT framing ${esc(name(m))}?`); }
+        return `<td>${parts.join(' ') || '<span class="nil">·</span>'}</td>`;
+      }).join('');
+      const verdict = gone ? 'ERASED' : cleared ? 'CLEARED' : 'SUSPECT';
+      html += `<tr class="${cleared || gone ? 'is-cleared' : ''}"><td class="s-name" style="color:${color(m)}">${esc(name(m))}</td>${cells}<td><span class="s-verdict ${gone || cleared ? 'cleared' : 'suspect'}">${verdict}</span></td></tr>`;
     }
+    html += '</table>';
+    book.innerHTML = html + (facts.length ? `<ul class="facts">${facts.map((f) => `<li>${f}</li>`).join('')}</ul>` : '<p class="nb-tip">Ask the minds. What they saw fills this in.</p>');
   }
 
   function renderAll() {
