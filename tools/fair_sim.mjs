@@ -2,6 +2,7 @@
 // env: N games, BLIND=0/1, SMART=0/1. Prints % solved by each morning and overall win rate.
 import { Mystery, RULES, SEES } from '../server/mystery.js';
 RULES.blindPerNight = process.env.BLIND === '0' ? 0 : 1;
+RULES.puppetsPerGame = +(process.env.PUPPET ?? 1); RULES.badBulbs = +(process.env.BULB ?? 1); RULES.doorEye = process.env.DOOR !== '0';
 const SMART = process.env.SMART !== '0', N = +process.env.N || 5000;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 let wins = 0, wrongNames = 0; const solvedAt = {};
@@ -13,6 +14,7 @@ for (let k = 0; k < N; k++) {
     if (SMART) { const o = g.planOptions()[0]; plan = { ...o.plan, hour: pick([1, 2, 3, 4, 5, 6]) }; }
     else { const others = [...g.alive].filter((m) => m !== g.killer); const v = pick(others); plan = { victim: v, hour: pick([1, 2, 3, 4, 5, 6]), mask: pick(others.filter((m) => m !== v)), blind: null }; }
     const news = g.runNight(plan); if (g.phase === 'over') break;
+    // door eye: aim at a suspect for the coming night (a sensible player picks the suspect fewest eyes cover)
     // 3 recordings: cover the most unresolved suspects across any death, skip blinded eyes
     for (let q = 0; q < RULES.questionsPerMorning; q++) {
       const sus = new Set(g.publicSuspects());
@@ -35,8 +37,9 @@ for (let k = 0; k < N; k++) {
     const lastChance = g.alive.size - 1 <= RULES.loseAtAlive;
     const name = caught && g.alive.has(caught) ? caught : sus.length === 1 ? sus[0] : lastChance ? pick(sus) : null;
     if (name != null) { const r = g.accuse(name); if (r.correct) { wins++; solvedAt[g.night] = (solvedAt[g.night] || 0) + 1; break; } wrongNames++; }
+    if (RULES.doorEye) { const sus = g.publicSuspects(); if (sus.length) g.setWatch(pick(sus)); }
     g.endMorning();
   }
 }
 let acc = 0; const line = [1, 2, 3, 4].map((m) => { acc += solvedAt[m] || 0; return `m${m} ${(100 * acc / N).toFixed(0)}%`; }).join(' ');
-console.log(`smart=${SMART} blind=${RULES.blindPerNight} | solved by ${line} | win ${(100 * wins / N).toFixed(1)}% | wrong names/game ${(wrongNames / N).toFixed(2)}`);
+console.log(`smart=${SMART} blind=${RULES.blindPerNight} puppet=${RULES.puppetsPerGame} bulb=${RULES.badBulbs} door=${RULES.doorEye} | solved by ${line} | win ${(100 * wins / N).toFixed(1)}% | wrong names/game ${(wrongNames / N).toFixed(2)}`);

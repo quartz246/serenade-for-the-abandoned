@@ -1,7 +1,7 @@
 // DAEMON mystery server: one game per player (max MAX_GAMES at once). env: PORT (8190), MYSTERY_AI=test for no LLM.
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
@@ -16,11 +16,11 @@ const EVLOG = join(ROOT, 'data/mystery_events.jsonl');   // every event of every
 mkdirSync(join(ROOT, 'data'), { recursive: true });
 const PORT = +process.env.PORT || 8190;
 const MAX_GAMES = +process.env.MAX_GAMES || 4;
-let live = 0;
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/status') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(status())); }
   const tm = /^\/tts\/([0-9a-f]{24})$/.exec(url.pathname);
   if (tm) {
     try { const buf = await audioFor(tm[1]); if (!buf) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': buf.slice(0, 4).toString() === 'RIFF' ? 'audio/wav' : 'audio/mpeg', 'cache-control': 'public, max-age=86400' }); return res.end(buf); }
@@ -32,76 +32,121 @@ const server = http.createServer(async (req, res) => {
   catch { res.writeHead(404); res.end('not found'); }
 });
 
+// ---- sessions: a game outlives its connection (reconnects, reloads, even a server restart) ----
+const SAVE = join(ROOT, 'data/live_games');
+mkdirSync(SAVE, { recursive: true });
+const SESS = new Map();          // gid -> { gid, g, lastMorning, answers, send, connected, seen, chain }
+const GRACE_MS = 30 * 60 * 1000;
+const active = () => [...SESS.values()].filter((x) => x.g.phase !== 'over' && (x.connected || Date.now() - x.seen < GRACE_MS));
+function persist(x) {
+  try {
+    if (x.g.phase === 'over') { rmSync(join(SAVE, x.gid + '.json'), { force: true }); return; }
+    const { rng, ...data } = x.g;
+    writeFileSync(join(SAVE, x.gid + '.json'), JSON.stringify({ g: { ...data, alive: [...x.g.alive] }, lastMorning: x.lastMorning, answers: x.answers, seen: x.seen }));
+  } catch {}
+}
+function load(gid) {
+  if (SESS.has(gid)) return SESS.get(gid);
+  if (!/^[a-z0-9]{6,12}$/.test(gid)) return null;
+  try {
+    const d = JSON.parse(readFileSync(join(SAVE, gid + '.json'), 'utf8'));
+    const g = Object.assign(new Mystery({ killer: d.g.killer }), d.g, { alive: new Set(d.g.alive) });
+    if (g.phase === 'over') return null;
+    const x = { gid, g, lastMorning: d.lastMorning, answers: d.answers || [], connected: false, seen: Date.now(), chain: Promise.resolve(), send: () => {} };
+    SESS.set(gid, x); return x;
+  } catch { return null; }
+}
+setInterval(() => { for (const [k, x] of SESS) if (!x.connected && Date.now() - x.seen > GRACE_MS) SESS.delete(k); }, 60000);
+export const status = () => ({ active: active().length, connected: [...SESS.values()].filter((x) => x.connected && x.g.phase !== 'over').length });
+
 const wss = new WebSocketServer({ server, path: '/ws' });
 wss.on('connection', (ws) => {
   const send = (m) => ws.readyState === 1 && ws.send(JSON.stringify(m));
-  let g = null, counted = false, gid = null;
-  const ev = (kind, data) => { try { appendFileSync(EVLOG, JSON.stringify({ at: new Date().toISOString(), gid, kind, ...data }) + '\n'); } catch {} };
-  const release = () => { if (counted) { live--; counted = false; } };
+  let x = null;                                   // this connection's session
+  const ev = (kind, data) => { try { appendFileSync(EVLOG, JSON.stringify({ at: new Date().toISOString(), gid: x && x.gid, kind, ...data }) + '\n'); } catch {} };
+  const attach = (sess) => { if (x && x !== sess) x.connected = false; x = sess; x.connected = true; x.seen = Date.now(); x.send = send; x.ev = ev; };
   send({ type: 'hello', minds: MINDS, sees: SEES, hours: HOURS, rules: RULES, personas: PERSONAS, voices: ttsOn() });
 
-  const state = () => send({ type: 'state', ...g.publicState() });
-  async function night() {
-    send({ type: 'night', night: g.night + 1 });                 // the client plays the night animation meanwhile
-    const plan = await killerPlan(g);
-    const news = g.runNight(plan);
-    ev('night', { night: news.night, killer: g.killer, plan: g.tonight().plan, naps: g.tonight().naps, lastWords: news.lastWords, alive: news.alive });
-    const words = news.lastWords ? await lastWordsLine(news.victim, news.lastWords) : null;
-    const say = `Night ${news.night}. ${MINDS[news.victim].name} was erased at ${news.hour} in the morning.`;
-    const taunt = g.tonight().plan.taunt || null;
-    send({ type: 'morning', ...news, lastWordsLine: words, narratorVoice: register('narrator', say), lastWordsVoice: register(news.victim, words, { dying: true }), taunt, itVoice: register('it', taunt) });
-    state();
-    if (g.phase === 'over') await end();
-  }
-  async function end() {
-    const rev = g.reveal();
-    const itWords = await itFinal(g, g.result);
-    send({ type: 'end', result: g.result, ...rev, itWords, itVoice: register('it', itWords) });
-    appendFileSync(LOG, JSON.stringify({ at: Date.now(), result: g.result, nights: g.night, killer: rev.killer, questions: g.notes.length, lies: rev.lies, plans: rev.nights.map((n) => n.plan), itWords }) + '\n');
-    release();
-  }
-
-  // messages are handled one at a time, in order: nothing a player clicks is ever dropped
-  let chain = Promise.resolve();
   ws.on('message', (raw) => {
     let m; try { m = JSON.parse(raw); } catch { return; }
+    if (x) x.seen = Date.now();
     if (m.type === 'ping') return send({ type: 'pong' });
     if (m.type === 'clientlog') return ev('client', { text: String(m.text || '').slice(0, 400) });
-    chain = chain.then(() => handle(m)).catch((e) => { ev('server-error', { text: String(e && e.stack || e).slice(0, 400) }); send({ type: 'error', text: 'Something broke in the wire. Try again.' }); });
+    if (m.type === 'resume') {
+      const sess = load(String(m.gid || ''));
+      if (!sess) return send({ type: 'resume-failed' });
+      attach(sess); ev('resume', {});
+      return send({ type: 'resumed', gid: sess.gid, morning: sess.lastMorning, answers: sess.answers, ...sess.g.publicState() });
+    }
+    const sess = m.type === 'start' ? null : x;
+    const chainOf = sess || { chain: Promise.resolve() };
+    const run = () => handle(m).catch((e) => { ev('server-error', { text: String(e && e.stack || e).slice(0, 400) }); (x ? x.send : send)({ type: 'error', text: 'Something broke in the wire. Try again.' }); }).finally(() => { if (x) persist(x); });
+    if (sess) sess.chain = sess.chain.then(run); else chainOf.chain.then(run);
   });
+  ws.on('close', () => { if (x && x.send === send) { x.connected = false; x.seen = Date.now(); } });
+
   async function handle(m) {
-    {
-      if (m.type === 'start') {
-        if (!counted) { if (live >= MAX_GAMES) return send({ type: 'error', code: 'full', text: 'All the investigators\' desks are taken. Try again in a minute.' }); live++; counted = true; }
-        g = new Mystery(); gid = Math.random().toString(36).slice(2, 10);
-        ev('start', { killer: g.killer });
-        send({ type: 'started' });
-        await night();
-      } else if (!g || g.phase === 'over') {
-        return;
-      } else if (m.type === 'ask') {
-        const witness = +m.witness, n = +m.night || g.night;
-        const hour = +m.hour || g.nights[n - 1]?.plan.hour;   // default: the hour of that night's killing
-        const lie = witness === g.killer ? await killerLie(g, hour, n) : undefined;
-        const note = g.ask(witness, hour, lie, n);
-        if (note.error) return send({ type: 'error', text: note.error });
-        const line = await speak(g, witness, note);
-        ev('ask', { witness, night: n, hour, isKiller: witness === g.killer, truth: g.trueSight(witness, hour, n), told: note.saw, me: note.me, blinded: note.blinded, line });
-        send({ type: 'answer', ...note, line, voice: register(witness, line) });
-        state();
-      } else if (m.type === 'accuse') {
-        const r = g.accuse(+m.mind);
-        ev('accuse', { mind: +m.mind, killer: g.killer, ...r });
-        if (r.error) return send({ type: 'error', text: r.error });
-        send({ type: 'accused', mind: +m.mind, ...r });
-        state();
-        if (g.phase === 'over') await end();
-      } else if (m.type === 'sleep') {
-        g.endMorning();
-        await night();
-      }
+    if (m.type === 'start') {
+      if (active().filter((s) => s !== x).length >= MAX_GAMES) return send({ type: 'error', code: 'full', text: 'All the investigators\' desks are taken. Try again in a minute.' });
+      if (x) { x.connected = false; }
+      const gid = Math.random().toString(36).slice(2, 10);
+      const sess = { gid, g: new Mystery(), lastMorning: null, answers: [], chain: Promise.resolve() };
+      SESS.set(gid, sess); attach(sess);
+      ev('start', { killer: sess.g.killer });
+      send({ type: 'started', gid });
+      return night(sess);
+    }
+    const s = x; if (!s) return;
+    const g = s.g; if (g.phase === 'over') return;
+    const out = (msg) => s.send(msg);
+    const state = () => out({ type: 'state', ...g.publicState() });
+    if (m.type === 'ask') {
+      const witness = +m.witness, n = +m.night || g.night;
+      const hour = +m.hour || g.nights[n - 1]?.plan.hour;
+      const lie = witness === g.killer ? await killerLie(g, hour, n) : undefined;
+      const note = g.ask(witness, hour, lie, n);
+      if (note.error) return out({ type: 'error', text: note.error });
+      const line = await speak(g, witness, note);
+      s.ev('ask', { witness, night: n, hour, isKiller: witness === g.killer, truth: g.trueSight(witness, hour, n), told: note.saw, me: note.me, blinded: note.blinded, line });
+      const ans = { type: 'answer', ...note, line, voice: register(witness, line) };
+      s.answers.push(ans); out(ans); state();
+    } else if (m.type === 'watch') {
+      const r = g.setWatch(+m.mind);
+      s.ev('watch', { mind: +m.mind, ...r });
+      if (r.error) return out({ type: 'error', text: r.error });
+      state();
+    } else if (m.type === 'accuse') {
+      const r = g.accuse(+m.mind);
+      s.ev('accuse', { mind: +m.mind, killer: g.killer, ...r });
+      if (r.error) return out({ type: 'error', text: r.error });
+      out({ type: 'accused', mind: +m.mind, ...r }); state();
+      if (g.phase === 'over') await end(s);
+    } else if (m.type === 'sleep') {
+      if (g.phase !== 'morning') return state();
+      g.endMorning();
+      await night(s);
     }
   }
-  ws.on('close', release);
+  async function night(s) {
+    const g = s.g;
+    s.send({ type: 'night', night: g.night + 1 });
+    const plan = await killerPlan(g);
+    const news = g.runNight(plan);
+    const t = g.tonight();
+    s.ev('night', { night: news.night, killer: g.killer, plan: t.plan, naps: t.naps, bulbs: t.bulbs, door: t.door, lastWords: news.lastWords, alive: news.alive });
+    const words = news.lastWords ? await lastWordsLine(news.victim, news.lastWords) : null;
+    const say = `Night ${news.night}. ${MINDS[news.victim].name} was erased at ${news.hour} in the morning.`;
+    const taunt = t.plan.taunt || null;
+    s.lastMorning = { type: 'morning', ...news, lastWordsLine: words, narratorVoice: register('narrator', say), lastWordsVoice: register(news.victim, words, { dying: true }), taunt, itVoice: register('it', taunt) };
+    s.send(s.lastMorning);
+    s.send({ type: 'state', ...g.publicState() });
+    if (g.phase === 'over') await end(s);
+  }
+  async function end(s) {
+    const g = s.g, rev = g.reveal();
+    const itWords = await itFinal(g, g.result);
+    s.send({ type: 'end', result: g.result, ...rev, itWords, itVoice: register('it', itWords) });
+    appendFileSync(LOG, JSON.stringify({ at: Date.now(), result: g.result, nights: g.night, killer: rev.killer, questions: g.notes.length, lies: rev.lies, plans: rev.nights.map((n) => n.plan), itWords }) + '\n');
+  }
 });
 server.listen(PORT, '127.0.0.1', () => console.log(`DAEMON mystery on 127.0.0.1:${PORT} ai=${process.env.MYSTERY_AI || 'claude'}`));

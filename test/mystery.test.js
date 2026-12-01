@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Mystery, SEES, watchersOf, RULES } from '../server/mystery.js';
+import { Mystery, SEES, watchersOf, RULES, steady } from '../server/mystery.js';
 
 const seq = (xs) => { let i = 0; return () => xs[i++ % xs.length]; };
 
@@ -62,7 +62,7 @@ test('fairness: with full truth, the killer is the only mind dark at every kill 
     const cleared = new Set();
     while (g.phase !== 'over') { const n = g.runNight(g.fallbackPlan()); if (g.phase === 'over') break; cleared.add(n.lastWords); g.endMorning(); }
     // reconstruct from the last morning (the game ended when it would have been lost): use truth of all nights
-    const sus = [1, 2, 3, 4, 5, 6, 7].filter((m) => !g.nights.some((t) => t.plan.victim === m) && !cleared.has(m) && g.nights.every((t) => (t.lights[t.plan.hour][m] || []).length === 0));
+    const sus = [1, 2, 3, 4, 5, 6, 7].filter((m) => !g.nights.some((t) => t.plan.victim === m) && !cleared.has(m) && g.nights.every((t) => !steady(t.lights[t.plan.hour][m], m)));
     if (sus.length === 1 && sus[0] === g.killer) ok++;
   }
   assert.ok(ok / N > 0.95, `only ${ok}/${N}`);
@@ -106,4 +106,27 @@ test('the smart plan never leaves IT as the only suspect while the game can stil
       g.runNight({ ...best.plan, hour: 3 }); if (g.phase === 'over') break; g.endMorning();
     }
   }
+});
+
+test('bad bulb flickers all night; a flicker never clears a mind; the puppet makes IT flicker instead of dark, once', () => {
+  const g = new Mystery({ rng: () => 0, killer: 4 });
+  g.runNight({ victim: 5, hour: 3, mask: 2, puppet: true });
+  const t = g.tonight();
+  assert.deepEqual(t.lights[3][4], [-4]);
+  assert.equal(t.bulbs.length, 1); const b = t.bulbs[0];
+  assert.ok(Object.values(t.lights).some((hr) => hr[b][0] === -b));
+  assert.equal(g.puppets, 0); g.endMorning();
+  assert.ok(!g.validPlan({ victim: 1, hour: 2, mask: 2, puppet: true }), 'only one puppet a game');
+  assert.ok(g.suspectsFromTruth().includes(4), 'a flickering IT is still a suspect');
+});
+
+test('the door eye records its target at the kill hour; IT may blind it; it clears only a steady glow', () => {
+  const g = new Mystery({ rng: () => 0.99, killer: 4 });
+  assert.equal(g.setWatch(4).watch, 4);
+  const news = g.runNight({ victim: 5, hour: 3, mask: 2 });
+  assert.deepEqual(news.door, { target: 4, blinded: false, saw: [] });
+  assert.ok(!g.publicCleared().has(4));
+  g.endMorning(); g.setWatch(1);
+  const n2 = g.runNight({ victim: 6, hour: 2, mask: 2, blind: 0 });
+  assert.equal(n2.door.blinded, true); assert.equal(n2.door.saw, null);
 });

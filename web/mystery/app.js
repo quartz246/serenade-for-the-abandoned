@@ -9,9 +9,11 @@
     alive: [1, 2, 3, 4, 5, 6, 7], night: 0, notes: [], deaths: [], questionsLeft: 0, phase: 'title',
     sel: null, erased: [], pending: false, ws: null, tapes: {},
   };
-  const name = (m) => S.minds[m]?.name || 'G' + m;
-  const color = (m) => S.minds[m]?.color || '#888';
-  const sees = (m) => (S.sees[m] || []).map(Number);
+  const name = (m) => (+m === 0 ? 'Your eye' : S.minds[m]?.name || 'G' + m);
+  const color = (m) => (+m === 0 ? '#d9d2bf' : S.minds[m]?.color || '#888');
+  const isSteady = (v, m) => Array.isArray(v) && v.includes(+m);
+  const isFlicker = (v) => Array.isArray(v) && v.length === 1 && v[0] < 0;
+  const sees = (m) => (+m === 0 ? (S.watch ? [S.watch] : []) : (S.sees[m] || []).map(Number));
   const alive = (m) => S.alive.includes(+m);
   const pad = (n) => String(n).padStart(2, '0');
   const show = (id) => { document.querySelectorAll('.screen').forEach((e) => e.classList.remove('on')); $(id).classList.add('on'); };
@@ -145,25 +147,26 @@
     if (spec.mode === 'live' || spec.mode === 'play') {
       drawRoom(c, W, H, s);
       spec.targets.forEach((tg, i) => drawBoard(c, W, H, s, tg, i, t, spec));
-      if (spec.presence != null && (Math.sin(t / 170) > 0.86 || Math.random() < 0.02)) drawPresence(c, W, H, s, spec.presence, t);
-      if (spec.mode === 'play') { noiseA = 0.16; glitch = 0.07; if (spec.elapsed < 700) { noiseA = 0.7 - spec.elapsed / 1200; glitch = 0.6; } }
+      if (spec.presence != null && Math.sin(t / 400) > 0.93) drawPresence(c, W, H, s, spec.presence, t);
+      noiseA = 0.06; glitch = 0.008;
+      if (spec.mode === 'play') { noiseA = 0.09; glitch = 0.015; if (spec.elapsed < 500) { noiseA = 0.5 - spec.elapsed / 1200; glitch = 0.3; } }
     } else if (spec.mode === 'shut') {
       const b = 0.025 + 0.02 * Math.sin(t / 900); c.fillStyle = `rgba(120,140,135,${b})`; c.fillRect(0, 0, W, H); noiseA = 0.05; glitch = 0.01;
-    } else if (spec.mode === 'blind' || spec.mode === 'pending') { noiseA = spec.mode === 'blind' ? 0.85 : 0.6; glitch = 0.5; }
+    } else if (spec.mode === 'blind' || spec.mode === 'pending') { noiseA = spec.mode === 'blind' ? 0.75 : 0.5; glitch = 0.12; }
     else if (spec.mode === 'nosignal') { c.fillStyle = '#060a10'; c.fillRect(0, 0, W, H); noiseA = 0.06; }
-    else { noiseA = 0.3; glitch = 0.1; }  // standby
+    else { noiseA = 0.2; glitch = 0.02; }  // standby
     // static
     c.imageSmoothingEnabled = true; c.globalAlpha = noiseA; c.globalCompositeOperation = spec.mode === 'blind' || spec.mode === 'pending' ? 'source-over' : 'screen';
     c.drawImage(NOISE[(Math.random() * NOISE.length) | 0], 0, 0, W, H); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
     if (spec.mode === 'blind') drawThing(c, W, H, s, t);
     // tears and colour bleed
-    if (!small || Math.random() < 0.3) {
+    if (!small) {
       const tears = Math.random() < glitch ? 1 + ((Math.random() * 3) | 0) : 0;
       for (let k = 0; k < tears; k++) { const y = Math.random() * H, h = (4 + Math.random() * 40) * s, dx = (Math.random() - 0.5) * 80 * s; c.drawImage(c.canvas, 0, y, W, h, dx, y, W, h); }
-      if (Math.random() < glitch) { c.fillStyle = Math.random() < 0.5 ? 'rgba(255,40,140,.18)' : 'rgba(40,255,230,.16)'; c.fillRect(0, Math.random() * H, W, (1 + Math.random() * 3) * s); }
+
     }
     // rolling bar, scanlines, vignette
-    const ry = ((t / 22) % (H + 300)) - 150; const rg = c.createLinearGradient(0, ry - 80 * s, 0, ry + 80 * s); rg.addColorStop(0, 'rgba(255,255,255,0)'); rg.addColorStop(0.5, 'rgba(200,255,240,.045)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = rg; c.fillRect(0, ry - 80 * s, W, 160 * s);
+    const ry = ((t / 22) % (H + 300)) - 150; const rg = c.createLinearGradient(0, ry - 80 * s, 0, ry + 80 * s); rg.addColorStop(0, 'rgba(255,255,255,0)'); rg.addColorStop(0.5, 'rgba(200,255,240,.025)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = rg; c.fillRect(0, ry - 80 * s, W, 160 * s);
     c.fillStyle = 'rgba(0,0,0,.28)'; const step = Math.max(2, 3 * s); for (let y = 0; y < H; y += step) c.fillRect(0, y, W, step / 2.6);
     const vg = c.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, W * 0.62); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.75)'); c.fillStyle = vg; c.fillRect(0, 0, W, H);
     if (!small) osd(c, W, H, s, spec, t);
@@ -179,9 +182,12 @@
     c.stroke();
   }
   function drawBoard(c, W, H, s, tg, i, t, spec) {
-    const cx = W * (0.29 + 0.42 * i), cy = H * 0.54, bw = 230 * s, bh = 150 * s, x = cx - bw / 2, y = cy - bh / 2;
-    const cols = tg.cols, gone = cols === null, two = cols && cols.length > 1;
-    const lit = cols && cols.length ? (two ? cols[((t / 380) | 0) % 2] : cols[0]) : null;
+    const cx = spec.targets.length === 1 ? W / 2 : W * (0.29 + 0.42 * i), cy = H * 0.54, bw = 230 * s, bh = 150 * s, x = cx - bw / 2, y = cy - bh / 2;
+    const flick = isFlicker(tg.cols);
+    const cols = flick ? [-tg.cols[0]] : tg.cols, gone = cols === null, two = cols && cols.length > 1;
+    // a flickering light stutters: mostly on, dropping out in uneven beats
+    const on = !flick || ((Math.sin(t / 53) + Math.sin(t / 131) + Math.sin(t / 17)) > -0.6);
+    const lit = cols && cols.length && on ? cols[0] : null;
     if (lit) for (const m of cols) {
       const h = c.createRadialGradient(cx, y, 10 * s, cx, y, 300 * s); h.addColorStop(0, rgba(color(m), two ? 0.22 : 0.3)); h.addColorStop(1, rgba(color(m), 0));
       c.globalCompositeOperation = 'lighter'; c.fillStyle = h; c.fillRect(cx - 320 * s, y - 320 * s, 640 * s, 640 * s); c.globalCompositeOperation = 'source-over';
@@ -197,15 +203,15 @@
     } else if (!lit) { c.fillStyle = '#0f1414'; c.fillRect(lx, ly, lw, lh); }
     else {
       c.shadowBlur = 34 * s; c.shadowColor = color(lit);
-      if (two) { c.fillStyle = color(cols[0]); c.fillRect(lx, ly, lw / 2, lh); c.fillStyle = color(cols[1]); c.fillRect(lx + lw / 2, ly, lw / 2, lh); c.shadowColor = color(cols[1]); c.fillRect(lx + lw / 2, ly, lw / 2, lh); }
+      if (two) { c.fillStyle = color(cols[0]); c.fillRect(lx, ly, lw / 2, lh); c.shadowColor = color(cols[1]); c.fillStyle = color(cols[1]); c.fillRect(lx + lw / 2, ly, lw / 2, lh); }
       else { c.fillStyle = color(lit); c.fillRect(lx, ly, lw, lh); }
       c.shadowBlur = 0; c.fillStyle = 'rgba(255,255,255,.5)'; c.fillRect(lx, ly + lh * 0.35, lw, lh * 0.25);
     }
     // what the camera reads off the machine
     c.font = `${24 * s}px VT323, monospace`; c.textAlign = 'center';
     c.fillStyle = 'rgba(210,220,210,.8)'; c.fillText(`G${tg.m} · ${name(tg.m).toUpperCase()}`, cx, y + bh + 30 * s);
-    const read = gone ? 'ERASED' : !cols.length ? 'LIGHT: DARK' : 'LIGHT: ' + cols.map((m) => name(m).toUpperCase()).join(' + ');
-    c.fillStyle = gone ? 'rgba(200,70,80,.85)' : !cols.length ? 'rgba(150,140,180,.9)' : two ? 'rgba(255,120,130,.95)' : rgba(color(cols[0]), 0.95);
+    const read = gone ? 'ERASED' : !cols.length ? 'LIGHT: DARK' : flick ? `LIGHT: ${name(cols[0]).toUpperCase()} · FLICKERING` : 'LIGHT: ' + cols.map((m) => name(m).toUpperCase()).join(' + ');
+    c.fillStyle = gone ? 'rgba(200,70,80,.85)' : !cols.length ? 'rgba(150,140,180,.9)' : flick ? 'rgba(240,200,120,.95)' : two ? 'rgba(255,120,130,.95)' : rgba(color(cols[0]), 0.95);
     c.fillText(read, cx, y + bh + 56 * s); c.textAlign = 'left';
   }
   // something stands beside the machine that is being emptied. It has no face you could name.
@@ -228,7 +234,7 @@
   function osd(c, W, H, s, spec, t) {
     c.font = `${30 * s}px VT323, monospace`; c.fillStyle = 'rgba(225,235,225,.9)'; c.shadowColor = '#000'; c.shadowBlur = 4 * s;
     const blink = ((t / 600) | 0) % 2 === 0;
-    if (spec.eye) c.fillText(`EYE ${pad(spec.eye)} · ${name(spec.eye).toUpperCase()}`, 28 * s, 46 * s);
+    if (spec.eye != null) c.fillText(spec.eye === 0 ? 'EYE 00 · YOUR EYE (DOOR)' : `EYE ${pad(spec.eye)} · ${name(spec.eye).toUpperCase()}`, 28 * s, 46 * s);
     const right = spec.mode === 'live' ? (blink ? '● LIVE' : '  LIVE') : spec.mode === 'play' ? (spec.elapsed > 9000 ? '❚❚ END' : '▶ PLAY') : spec.mode === 'pending' ? 'RETRIEVING' : '';
     c.textAlign = 'right'; c.fillStyle = spec.mode === 'live' ? 'rgba(255,80,90,.95)' : 'rgba(225,235,225,.9)'; c.fillText(right, W - 28 * s, 46 * s); c.textAlign = 'left';
     c.fillStyle = 'rgba(225,235,225,.9)';
@@ -247,7 +253,8 @@
   const feed = $('#feed'), fctx = feed.getContext('2d');
   const MON = { mode: 'standby', eye: null, tape: null, t0: 0 };
   function liveSpec(eye) {
-    if (!eye) return { mode: 'standby' };
+    if (eye == null) return { mode: 'standby' };
+    if (eye === 0) return S.watch ? { mode: 'live', eye: 0, targets: [{ m: S.watch, cols: [S.watch] }] } : { mode: 'standby', eye: 0 };
     if (!alive(eye)) return { mode: 'nosignal', eye };
     return { mode: 'live', eye, targets: sees(eye).map((m) => ({ m, cols: alive(m) ? [m] : null })) };
   }
@@ -272,27 +279,28 @@
       const spec = monSpec(now);
       drawFeed(fctx, feed.width, feed.height, spec, now);
       hiss(A.muted ? 0 : (HISS[spec.mode] || 0) * (spec.mode === 'play' && spec.elapsed < 700 ? 5 : 1));
-      if (now - lastWall > 140) { lastWall = now; for (const cam of CAMS) drawFeed(cam.ctx, cam.c.width, cam.c.height, liveSpec(cam.m), now, true); }
+      if (now - lastWall > 450) { lastWall = now; for (const cam of CAMS) drawFeed(cam.ctx, cam.c.width, cam.c.height, liveSpec(cam.m), now, true); }
     } else hiss(0);
     requestAnimationFrame(frame);
   }
   const CAMS = [];
   function buildWall() {
     const wall = $('#wall'); wall.innerHTML = ''; CAMS.length = 0;
-    for (let m = 1; m <= 7; m++) {
-      const b = document.createElement('button'); b.className = 'cam'; b.dataset.m = m;
+    for (const m of [0, 1, 2, 3, 4, 5, 6, 7]) {
+      const b = document.createElement('button'); b.className = 'cam' + (m === 0 ? ' door' : ''); b.dataset.m = m;
       const c = document.createElement('canvas'); c.width = 192; c.height = 120; b.appendChild(c);
       const tag = document.createElement('span'); tag.className = 'tag'; b.appendChild(tag);
-      b.onclick = () => { if (alive(m)) selectEye(m); };
+      b.onclick = () => { if (m === 0 || alive(m)) selectEye(m); };
       wall.appendChild(b); CAMS.push({ m, c, ctx: c.getContext('2d'), b, tag });
     }
   }
   function renderWall() {
     const d = latest();
     for (const cam of CAMS) {
-      cam.b.classList.toggle('sel', S.sel === cam.m); cam.b.classList.toggle('dead', !alive(cam.m));
+      cam.b.classList.toggle('sel', S.sel === cam.m); cam.b.classList.toggle('dead', cam.m !== 0 && !alive(cam.m));
       const blinded = d && d.blind === cam.m;
-      cam.tag.innerHTML = `<span style="color:${color(cam.m)}">${pad(cam.m)} ${esc(name(cam.m).toUpperCase())}</span>${blinded ? ' <span style="color:#ff5a6e">◌ BLINDED</span>' : ''}`;
+      cam.tag.innerHTML = cam.m === 0 ? `<span>YOUR EYE → ${S.watch ? `<span style="color:${color(S.watch)}">${esc(name(S.watch).toUpperCase())}</span>` : 'AIM IT'}</span>${blinded ? ' <span style="color:#ff5a6e">◌</span>' : ''}`
+        : `<span style="color:${color(cam.m)}">${pad(cam.m)} ${esc(name(cam.m).toUpperCase())}</span>${blinded ? ' <span style="color:#ff5a6e">◌ BLINDED</span>' : ''}`;
     }
   }
   function selectEye(m) { S.sel = m; MON.mode = 'live'; MON.eye = m; MON.tape = null; $('#sub').innerHTML = ''; clunk(); renderAll(); }
@@ -309,14 +317,34 @@
     const ws = new WebSocket((location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host + '/ws');
     S.ws = ws;
     ws.onmessage = (e) => onMsg(JSON.parse(e.data));
-    ws.onclose = () => { if (S.phase !== 'title' && S.phase !== 'over') { term('> CARRIER LOST. Reload to enter again.', true); $('#sub').textContent = 'The line went dead. Reload to enter again.'; } };
+    ws.onopen = () => { S.retries = 0; const gid = S.gid || (() => { try { return sessionStorage.getItem('daemon-gid'); } catch { return null; } })(); if (gid && S.phase !== 'over' && S.phase !== 'starting') ws.send(JSON.stringify({ type: 'resume', gid })); };
+    ws.onclose = () => {
+      if (S.ws !== ws) return;
+      if (S.phase === 'title' || S.phase === 'over') { setTimeout(connect, 2000); return; }
+      $('#lost').hidden = false; $('#lost-text').textContent = 'The line to the station dropped. Reconnecting…';
+      S.retries = (S.retries || 0) + 1; setTimeout(connect, Math.min(8000, 1000 * S.retries));
+    };
   }
   function send(m) {
     if (S.ws && S.ws.readyState === 1) { S.ws.send(JSON.stringify(m)); return true; }
     S.pending = false; $('#confirm').hidden = true;
-    const t = 'The line to the station is dead. Reload the page to enter again.';
-    if (S.phase === 'title' || S.phase === 'starting') $('#title-err').textContent = t; else $('#sub').textContent = t;
+    if (S.phase === 'title' || S.phase === 'starting') $('#title-err').textContent = 'No line to the station yet. Try again in a second.';
+    else { $('#lost').hidden = false; $('#lost-text').textContent = 'The line to the station dropped. Reconnecting…'; }
     renderAll(); return false;
+  }
+  function lostLine(inGame) {
+    if (!inGame) return;
+    $('#lost').hidden = false; $('#lost-text').textContent = 'The station lost this game. Enter again to start a new one.'; $('#lost-again').hidden = false;
+  }
+  $('#lost-again').onclick = () => { $('#lost').hidden = true; $('#lost-again').hidden = true; $('#again').onclick(); };
+  // back on the line: restore the game exactly where it was
+  function resumed(m) {
+    $('#lost').hidden = true; clearInterval(nightTimer); clearInterval(termTimer);
+    S.gid = m.gid; Object.assign(S, { alive: m.alive, night: m.night, notes: m.notes, deaths: m.deaths, questionsLeft: m.questionsLeft, watch: m.watch, phase: m.phase === 'dusk' ? 'morning' : m.phase, pending: false });
+    for (const a of m.answers || []) S.tapes[a.night + ':' + a.witness] = a;
+    if (m.phase === 'dusk') { S.phase = 'night'; send({ type: 'sleep' }); }
+    if (S.phase === 'morning') { show('#game'); if (m.morning) deathCard(m.morning); $('#sub').textContent = 'Back on the line. Your game is where you left it.'; }
+    S.mapKey = null; renderAll();
   }
   const clog = (text) => { try { if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify({ type: 'clientlog', text })); } catch {} };
   window.addEventListener('error', (e) => clog('js error: ' + e.message + ' @' + e.lineno));
@@ -329,10 +357,13 @@
     else if (m.type === 'error') { if (S.phase === 'title' || S.phase === 'starting') $('#title-err').textContent = m.text; else $('#sub').textContent = m.text; S.pending = false; if (MON.mode === 'pending') { MON.mode = 'live'; } renderAll(); }
     else if (m.type === 'night') startNight(m.night);
     else if (m.type === 'morning') morning(m);
-    else if (m.type === 'state') { Object.assign(S, { alive: m.alive, night: m.night, notes: m.notes, deaths: m.deaths, questionsLeft: m.questionsLeft }); if (m.phase !== 'over') S.phase = m.phase; renderAll(); }
+    else if (m.type === 'state') { Object.assign(S, { alive: m.alive, night: m.night, notes: m.notes, deaths: m.deaths, questionsLeft: m.questionsLeft, watch: m.watch }); if (m.phase !== 'over') S.phase = m.phase; renderAll(); }
+    else if (m.type === 'started') { try { sessionStorage.setItem('daemon-gid', m.gid); } catch {} S.gid = m.gid; }
+    else if (m.type === 'resumed') resumed(m);
+    else if (m.type === 'resume-failed') { try { sessionStorage.removeItem('daemon-gid'); } catch {} lostLine(S.phase !== 'title' && S.phase !== 'over'); }
     else if (m.type === 'answer') answer(m);
     else if (m.type === 'accused') accused(m);
-    else if (m.type === 'end') end(m);
+    else if (m.type === 'end') { try { sessionStorage.removeItem('daemon-gid'); } catch {} end(m); }
   }
 
   $('#enter').onclick = () => { audioInit(); S.phase = 'starting'; send({ type: 'start' }); };
@@ -358,12 +389,8 @@
       $('#it').hidden = true;
       $('#flash').classList.remove('go'); void $('#flash').offsetWidth; $('#flash').classList.add('go'); sting();
       show('#game');
-      const d = $('#death');
-      d.innerHTML = `<div class="d-head">Night ${m.night}. <span style="color:${color(m.victim)}">${name(m.victim)}</span> was erased at ${m.hour} a.m.</div>
-        ${m.lastWordsLine ? `<div class="d-words">“${esc(m.lastWordsLine.replace(/^["“]|["”]$/g, ''))}”</div>` : ''}
-        ${m.lastWords ? `<span class="stamp">IT WAS NOT ${esc(name(m.lastWords).toUpperCase())}</span>` : ''}
-        ${m.blind ? `<div class="d-blind">At ${m.hour} a.m. IT blinded <b style="color:${color(m.blind)}">${esc(name(m.blind))}</b>'s eye. That eye watches ${sees(m.blind).map((x) => `<b style="color:${color(x)}">${esc(name(x))}</b>`).join(' and ')}.</div>` : ''}`;
-      MON.mode = S.sel && alive(S.sel) ? 'live' : 'standby'; MON.eye = MON.mode === 'live' ? S.sel : null; if (!MON.eye) S.sel = null;
+      deathCard(m);
+      MON.mode = S.sel && (S.sel === 0 || alive(S.sel)) ? 'live' : 'standby'; MON.eye = MON.mode === 'live' ? S.sel : null; if (MON.eye == null) S.sel = null;
       $('#sub').innerHTML = `<b style="color:var(--gold)">YOU</b>${esc(name(m.victim))} died at ${m.hour} a.m. Pull what the eyes recorded at that moment. Whoever was dark could be IT.`;
       setTimeout(() => { playVoice(m.narratorVoice); playVoice(m.lastWordsVoice); }, 1500);
       S.mapKey = null; renderAll();
@@ -374,6 +401,14 @@
       let done = false; const once = () => { if (!done) { done = true; go(); } };
       $('#it').onclick = once; setTimeout(once, 6500);
     } else go();
+  }
+  function deathCard(m) {
+      const d = $('#death');
+      d.innerHTML = `<div class="d-head">Night ${m.night}. <span style="color:${color(m.victim)}">${name(m.victim)}</span> was erased at ${m.hour} a.m.</div>
+        ${m.lastWordsLine ? `<div class="d-words">“${esc(m.lastWordsLine.replace(/^["“]|["”]$/g, ''))}”</div>` : ''}
+        ${m.lastWords ? `<span class="stamp">IT WAS NOT ${esc(name(m.lastWords).toUpperCase())}</span>` : ''}
+        ${m.blind === 0 ? `<div class="d-blind">At ${m.hour} a.m. IT blinded <b>your own eye</b>. It was aimed at <b style="color:${color(m.door.target)}">${esc(name(m.door.target))}</b>.</div>` : m.blind ? `<div class="d-blind">At ${m.hour} a.m. IT blinded <b style="color:${color(m.blind)}">${esc(name(m.blind))}</b>'s eye. That eye watches ${sees(m.blind).map((x) => `<b style="color:${color(x)}">${esc(name(x))}</b>`).join(' and ')}.</div>` : ''}
+        ${m.door && !m.door.blinded ? `<div class="d-door">Your eye: ${esc(doorLine(m))}</div>` : ''}`;
   }
 
   // ================= map =================
@@ -406,12 +441,14 @@
       if (dead) el('path', { d: 'M18 6 L40 30 L30 38 L60 64', stroke: '#5a2a32', 'stroke-width': 1.5, fill: 'none' }, g);
       if (interactive && !dead) g.addEventListener('click', () => selectEye(m));
     }
+    if (interactive && S.watch && alive(S.watch)) { const [wx, wy] = POS[S.watch]; el('path', { d: `M180 522 L${wx} ${wy + 34}`, class: 'eye-line door-line' }, lines); }
     if (interactive && S.sel) for (const p of svg.querySelectorAll(`.eye-line[data-w="${S.sel}"]`)) p.classList.add('hot');
   }
 
   // ================= the deck: pull a recording, replay old ones =================
   const key = (night, eye) => night + ':' + eye;
   function renderDeck() {
+    if (S.sel === 0) return renderDoorDeck();
     $('#who-name').innerHTML = S.sel ? `<span style="color:${color(S.sel)}">${esc(name(S.sel))}</span> <span class="persona">· eye on ${sees(S.sel).map((x) => `<span style="color:${color(x)}">${esc(name(x))}</span>`).join(' & ')}</span>` : 'Choose an eye on the map or the wall';
     const box = $('#tapes'); box.innerHTML = '';
     if (S.sel && alive(S.sel)) for (const d of [...S.deaths].reverse()) {
@@ -423,6 +460,32 @@
       else { b.className = 'tape pull'; b.innerHTML = `⏏ ${label}<small>pull · uses 1 recording</small>`; b.disabled = S.questionsLeft <= 0 || S.pending || S.phase !== 'morning'; b.onclick = () => pull(S.sel, d); }
       box.appendChild(b);
     }
+    if (S.sel && alive(S.sel) && S.phase === 'morning') {
+      const a = document.createElement('button'); a.className = 'tape aim' + (S.watch === S.sel ? ' on' : '');
+      a.innerHTML = S.watch === S.sel ? `◉ YOUR EYE IS ON ${esc(name(S.sel).toUpperCase())}<small>it records this machine all night</small>` : `◎ AIM YOUR EYE HERE<small>free · it records ${esc(name(S.sel))} all night</small>`;
+      a.disabled = S.watch === S.sel || S.pending; a.onclick = () => { clunk(); send({ type: 'watch', mind: S.sel }); };
+      box.appendChild(a);
+    }
+    renderCandles();
+  }
+  function renderDoorDeck() {
+    $('#who-name').innerHTML = `Your eye, by the door <span class="persona">· ${S.watch ? `aimed at <span style="color:${color(S.watch)}">${esc(name(S.watch))}</span> tonight` : 'not aimed: tap a machine, then “aim your eye here”'}</span>`;
+    const box = $('#tapes'); box.innerHTML = '';
+    for (const d of [...S.deaths].reverse()) {
+      if (!d.door) continue;
+      const b = document.createElement('button'); const label = `† ${esc(name(d.victim).toUpperCase())} · N${d.night} 0${d.hour}:00`;
+      if (d.door.blinded) { b.className = 'tape blinded'; b.innerHTML = `◌ ${label}<small>blinded by IT</small>`; b.disabled = true; }
+      else { b.className = 'tape play'; b.innerHTML = `▶ ${label}<small>on ${esc(name(d.door.target))} · free</small>`; b.onclick = () => playTape({ witness: 0, night: d.night, hour: d.hour, saw: { [d.door.target]: d.door.saw }, me: 'awake', line: doorLine(d) }); }
+      box.appendChild(b);
+    }
+    if (!box.children.length) box.innerHTML = '<span class="hint">No recordings yet. Aim it, then let the night come.</span>';
+    renderCandles();
+  }
+  function doorLine(d) {
+    const v = d.door.saw, m = d.door.target;
+    return d.door.blinded ? 'Static. IT got into your own eye.' : v === null ? `${name(m)}'s machine was already gone.` : !v.length ? `${name(m)}'s light was DARK at ${d.hour} a.m.: asleep, or IT.` : isFlicker(v) ? `${name(m)}'s light was FLICKERING at ${d.hour} a.m.: a bad bulb, or IT's puppet.` : v.length > 1 ? `Two colours in ${name(m)}'s machine: the murder, and the mask.` : `${name(m)}'s light glowed steady at ${d.hour} a.m.: it was home. Not IT.`;
+  }
+  function renderCandles() {
     const c = $('#candles'); c.innerHTML = '';
     for (let i = 0; i < (S.rules.questionsPerMorning || 3); i++) { const d = document.createElement('div'); d.className = 'candle' + (i >= S.questionsLeft ? ' out' : ''); c.appendChild(d); }
     $('#accuse-btn').disabled = S.pending || S.phase !== 'morning';
@@ -440,15 +503,20 @@
   function playTape(tp, first = false) {
     MON.mode = 'tape'; MON.tape = tp; MON.eye = tp.witness; MON.t0 = performance.now(); $('#sub').innerHTML = ''; clunk();
     if (tp.blinded) whisper(2.2);
-    setTimeout(() => { if (MON.tape !== tp) return; if (tp.line) $('#sub').innerHTML = `<b style="color:${color(tp.witness)}">${esc(name(tp.witness).toUpperCase())}</b>${esc(tp.line)}`; if (first) chime(); playVoice(tp.voice); }, 900);
+    setTimeout(() => { if (MON.tape !== tp) return; if (tp.line) $('#sub').innerHTML = `<b style="color:${color(tp.witness)}">${esc(name(tp.witness).toUpperCase())}</b>${esc(tp.line)}`; if (first) chime(); if (tp.voice) playVoice(tp.voice); }, 900);
   }
 
   // ================= suspects =================
-  function maskedAt(m, d) { return S.notes.filter((n) => n.night === d.night && n.saw && Array.isArray(n.saw[d.victim]) && n.saw[d.victim].slice(1).includes(m)); }
+  function maskedAt(m, d) {
+    const r = S.notes.filter((n) => n.night === d.night && n.saw && Array.isArray(n.saw[d.victim]) && n.saw[d.victim].slice(1).includes(m));
+    if (d.door && d.door.target === d.victim && Array.isArray(d.door.saw) && d.door.saw.slice(1).includes(m)) r.push({ witness: 0 });
+    return r;
+  }
   function statusAt(m, d) {
     if (d.lastWords === m) return { k: 'vision', t: `${name(d.victim)} saw IT up close: it was not ${name(m)}` };
     const reps = S.notes.filter((n) => n.night === d.night && n.saw && n.saw[m] !== undefined && n.witness !== m);
-    const lit = reps.filter((n) => n.saw[m] && n.saw[m].includes(m)), dark = reps.filter((n) => n.saw[m] && !n.saw[m].length);
+    if (d.door && !d.door.blinded && d.door.target === m) reps.push({ witness: 0, saw: { [m]: d.door.saw } });
+    const lit = reps.filter((n) => isSteady(n.saw[m], m)), dark = reps.filter((n) => n.saw[m] && !n.saw[m].length), flick = reps.filter((n) => isFlicker(n.saw[m]));
     const self = S.notes.find((n) => n.night === d.night && n.witness === m && !n.blinded);
     const who = (a) => a.map((n) => name(n.witness)).join(', ');
     if (lit.length && dark.length) return { k: 'clash', t: `${who(lit)} recorded it glowing, ${who(dark)} recorded it dark. One recording is forged` };
@@ -457,6 +525,7 @@
     const mk = maskedAt(m, d);
     if (mk.length) return { k: 'mask', t: `its colour was the mask inside ${name(d.victim)}'s machine (${who(mk)}'s recording). IT steals colours, never wears its own: not IT` };
     if (dark.length) return { k: 'dark', t: `dark on ${who(dark)}'s recording: asleep, or IT${self ? ` · says it was ${self.me}` : ''}` };
+    if (flick.length) return { k: 'flicker', t: `flickering on ${who(flick)}'s recording: a bad bulb, or IT's puppet light${self ? ` · says it was ${self.me}` : ''}` };
     if (self) return { k: 'claim', t: `says it was ${self.me} (only its word)` };
     return { k: 'unk' };
   }
@@ -465,9 +534,10 @@
     const book = $('#book'); book.innerHTML = '';
     if (!S.deaths.length) return;
     const victims = S.deaths.map((d) => d.victim);
-    const SHORT = { lit: '☀ home', dark: '☾ dark', vision: '👁 not it', clash: '⚡ lie', mask: '🎭 mask' };
+    const SHORT = { lit: '☀ home', dark: '☾ dark', vision: '👁 not it', clash: '⚡ lie', mask: '🎭 mask', flicker: '〰 flicker' };
     let html = '<table class="sb"><tr><th></th>' + S.deaths.map((d) => `<th>† <span style="color:${color(d.victim)}">${esc(name(d.victim))}</span><small>N${d.night} · ${d.hour} a.m.</small></th>`).join('') + '<th></th></tr>';
     const facts = [];
+    for (const d of S.deaths) if (d.blind === 0) facts.push(`Night ${d.night}: IT blinded <b>your eye</b>, which was aimed at <b style="color:${color(d.door.target)}">${esc(name(d.door.target))}</b>. Hiding it, or a decoy?`);
     for (const d of S.deaths) if (d.blind) facts.push(`Night ${d.night}: IT blinded <b style="color:${color(d.blind)}">${esc(name(d.blind))}</b>'s eye, which watches ${sees(d.blind).map((x) => `<b style="color:${color(x)}">${esc(name(x))}</b>`).join(' and ')}. Hiding one of them, or a decoy?`);
     for (let m = 1; m <= 7; m++) {
       if (victims.includes(m)) continue;
@@ -489,7 +559,7 @@
     $('#night-label').textContent = S.night ? 'NIGHT ' + S.night : '';
     $('#alive-label').textContent = S.night ? `${S.alive.length} MINDS REMAIN` : '';
     if (S.phase === 'morning' || S.phase === 'dusk') {
-      const k = JSON.stringify([S.alive, S.sel, S.night, S.notes.length]); if (k !== S.mapKey) { S.mapKey = k; drawMap($('#map'), { interactive: true }); }
+      const k = JSON.stringify([S.alive, S.sel, S.night, S.notes.length, S.watch]); if (k !== S.mapKey) { S.mapKey = k; drawMap($('#map'), { interactive: true }); }
       renderDeck(); renderBook(); renderWall();
     }
   }
@@ -530,7 +600,7 @@
       const erasedBy = (n) => S.erased.filter((e) => e.night < n).map((e) => e.mind);
       for (const nt of m.nights) {
         const p = nt.plan; const box = document.createElement('div'); box.className = 'rv-night';
-        box.innerHTML = `<div class="rv-plan"><b>Night ${nt.night}.</b> ${esc(name(m.killer))} slipped out at ${p.hour} a.m. wearing <span style="color:${color(p.mask)}">${esc(name(p.mask))}'s</span> colour and erased <span style="color:${color(p.victim)}">${esc(name(p.victim))}</span>.${p.blind ? ` It blinded <span style="color:${color(p.blind)}">${esc(name(p.blind))}</span>'s eye.` : ''} ${p.why && !/^fallback/.test(p.why) ? `<span class="why">Its reasoning: “${esc(p.why)}”</span>` : ''}</div>`;
+        box.innerHTML = `<div class="rv-plan"><b>Night ${nt.night}.</b> ${esc(name(m.killer))} slipped out at ${p.hour} a.m. wearing <span style="color:${color(p.mask)}">${esc(name(p.mask))}'s</span> colour and erased <span style="color:${color(p.victim)}">${esc(name(p.victim))}</span>.${p.blind ? ` It blinded <span style="color:${color(p.blind)}">${esc(name(p.blind))}</span>${p.blind === 0 ? '' : "'s eye"}.` : ''}${p.puppet ? ' It left a <b>puppet light</b> flickering in its machine.' : ''}${nt.bulbs && nt.bulbs.length ? ` Bad bulb: ${nt.bulbs.map((b) => `<span style="color:${color(b)}">${esc(name(b))}</span>`).join(', ')}.` : ''} ${p.why && !/^fallback/.test(p.why) ? `<span class="why">Its reasoning: “${esc(p.why)}”</span>` : ''}</div>`;
         const grids = document.createElement('div'); grids.className = 'rv-grids';
         const deadBefore = m.nights.filter((x) => x.night < nt.night).map((x) => x.plan.victim).concat(erasedBy(nt.night));
         let truth = '<tr><th></th>' + S.hours.map((h) => `<th class="${h === p.hour ? 'killhour' : ''}">${h}</th>`).join('') + '</tr>';
@@ -539,10 +609,12 @@
           truth += `<tr><td class="name" style="color:${color(x)}">${esc(name(x))}${x === m.killer ? ' ◆' : ''}</td>`;
           for (const h of S.hours) {
             let cls = 'c' + (h === p.hour ? ' killcol' : ''), inner = '';
-            if (x === m.killer) { if (h === p.hour) cls += ' dark'; else inner = `<i class="dot" style="--dc:${color(x)}"></i>`; }
+            const ring = `<i class="dot ring" style="--dc:${color(x)}"></i>`;
+            if (x === m.killer) { if (h === p.hour) { if (p.puppet) inner = ring; else cls += ' dark'; } else inner = `<i class="dot" style="--dc:${color(x)}"></i>`; }
             else if (x === p.victim && h > p.hour) cls += ' gone';
             else if (x === p.victim && h === p.hour) inner = `<i class="dot" style="--dc:${color(x)}"></i><i class="dot" style="--dc:${color(p.mask)}"></i>`;
             else if ((nt.naps[x] || []).includes(h)) cls += ' dark';
+            else if ((nt.bulbs || []).includes(x)) inner = ring;
             else inner = `<i class="dot" style="--dc:${color(x)}"></i>`;
             truth += `<td class="${cls}">${inner}</td>`;
           }
@@ -554,7 +626,7 @@
       const lies = document.createElement('p'); lies.className = 'nb-tip'; lies.textContent = `IT forged ${m.lies} recording${m.lies === 1 ? '' : 's'} for you.`; rv.appendChild(lies);
     }, m.result === 'won' ? 600 : 1400);
   }
-  $('#again').onclick = () => { Object.assign(S, { notes: [], deaths: [], erased: [], tapes: {}, mapKey: null, night: 0, sel: null, alive: [1, 2, 3, 4, 5, 6, 7], phase: 'starting' }); MON.mode = 'standby'; MON.eye = null; send({ type: 'start' }); };
+  $('#again').onclick = () => { Object.assign(S, { notes: [], deaths: [], erased: [], tapes: {}, mapKey: null, night: 0, sel: null, watch: null, gid: null, alive: [1, 2, 3, 4, 5, 6, 7], phase: 'starting' }); MON.mode = 'standby'; MON.eye = null; send({ type: 'start' }); };
 
   requestAnimationFrame(frame);
 })();

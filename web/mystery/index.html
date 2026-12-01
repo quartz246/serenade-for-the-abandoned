@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-build="mystery-20">
+<html lang="en" data-build="mystery-30">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -7,7 +7,7 @@
 <title>DAEMON — The Listening Station</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&family=Special+Elite&family=VT323&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="style.css?v=31">
 </head>
 <body>
 <div id="grain"></div><div id="vignette"></div>
@@ -27,11 +27,12 @@
       <li>One mind is <b>IT</b>. IT lies.</li>
       <li>Each night IT leaves its machine to erase a mind. <b>While it is away, its light is dark.</b></li>
       <li>It kills wearing a <b>stolen colour</b>, never its own. Two colours in one machine = a murder and a mask.</li>
-      <li>Innocents <b>sleep</b> one hour a night. Light dark, eye shut.</li>
+      <li>Innocents <b>sleep</b> one hour a night: light dark, eye shut. One innocent a night has a <b>bad bulb</b> that flickers.</li>
       <li>Every machine has a <b>camera eye</b> on two others. Each morning, pull <b>three recordings</b> of the moment of death.</li>
-      <li><b>Glowing</b> = home. <b>Dark</b> = asleep, or IT. IT is dark at every death.</li>
+      <li><b>Steady glow</b> = home. <b>Dark</b> = asleep, or IT. <b>Flicker</b> = bad bulb, or IT's <b>puppet light</b> (once a game).</li>
       <li>IT is in the wires: each night it can <b>blind one eye</b> to static. Ask why that one.</li>
-      <li>The dying see it, and name <b>one mind it was not</b>. When sure, <b>name IT</b>. Wrong, and an innocent dies.</li>
+      <li>You have <b>your own eye</b> by the door. Aim it at one machine each day. IT sees where you aim it.</li>
+      <li>The dying name <b>one mind it was not</b>. When sure, <b>name IT</b>. Wrong, and an innocent dies.</li>
     </ol>
     <button id="enter" class="big">Enter the station</button>
     <p id="title-err" class="err"></p>
@@ -94,6 +95,9 @@
   </div>
 </section>
 
+<!-- the line dropped -->
+<div id="lost" class="modal" hidden><div class="modal-box"><p id="lost-text"></p><button id="lost-again" class="big" hidden>Enter again</button></div></div>
+
 <!-- IT speaks -->
 <div id="it" class="it-layer" hidden><p id="it-text"></p></div>
 
@@ -118,6 +122,6 @@
 </section>
 
 <div id="flash"></div>
-<script src="app.js?v=22"></script>
+<script src="app.js?v=31"></script>
 </body>
 </html>

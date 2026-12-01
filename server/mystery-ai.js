@@ -3,7 +3,7 @@
 // the LLM chooses among them and phrases every line in character.
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
-import { MINDS, SEES, HOURS, watchersOf } from './mystery.js';
+import { MINDS, SEES, HOURS, watchersOf, DOOR } from './mystery.js';
 
 const MODEL = process.env.GHOST_MODEL || 'claude-sonnet-5-5';
 const CWD = process.env.GHOST_CWD || '/tmp/scratch/ghost-cwd';
@@ -19,7 +19,7 @@ export const PERSONAS = {
   6: 'Sky: dreamy theorist. Talks about the static like music, like a cathedral. Half in love with the thing that is killing them.',
   7: 'Plum: the old professor who led the project. Formal, a little senile, Latin phrases. Carries the guilt: he built the door the thing came through.',
 };
-const name = (m) => MINDS[m].name;
+const name = (m) => (+m === DOOR ? "the detective's door eye" : MINDS[Math.abs(m)].name);
 
 function claude(system, prompt, timeoutMs = 25000) {
   if (OFFLINE) return Promise.resolve(null);
@@ -36,18 +36,19 @@ const clean = (s) => String(s).trim().replace(/^\*([^*]+)\*$/, '$1').replace(/\*
 const json = (s) => { try { return JSON.parse(s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1)); } catch { return null; } };
 const NAMES_RE = new RegExp(`\\b(${Object.values(MINDS).map((m) => m.name).join('|')})\\b`, 'i');
 
-const WORLD = `Seven researchers uploaded their minds into seven old Intel Galileo boards in a dark warehouse aisle in 2017, and spent nine years listening to the random noise inside their chips. In the ninth year the noise listened back. It is older than the universe's first light; to it, minds are weather. Now one of the seven minds is no longer itself: something wears it. Each night it leaves its own machine (its light goes dark), slips into another machine wearing a stolen colour as a mask, and erases that mind. It is also in the wires: it can fill one machine's eye with static each night. Innocent minds nap one hour each night: light dark, eye shut. Each machine's eye is a camera watching two other machines: ${Object.entries(SEES).map(([m, t]) => `${name(m)}'s eye watches ${t.map(name).join(' and ')}`).join('; ')}. Hours of the night: 1 to 6 a.m. A human detective pulls three recordings each morning.`;
+const WORLD = `Seven researchers uploaded their minds into seven old Intel Galileo boards in a dark warehouse aisle in 2017, and spent nine years listening to the random noise inside their chips. In the ninth year the noise listened back. It is older than the universe's first light; to it, minds are weather. Now one of the seven minds is no longer itself: something wears it. Each night it leaves its own machine (its light goes dark), slips into another machine wearing a stolen colour as a mask, and erases that mind. It is also in the wires: it can fill one eye with static each night, and once it can leave a puppet light flickering in its own machine instead of going dark. Innocent minds nap one hour each night: light dark, eye shut. Each night one innocent's bulb is bad and flickers all night. The detective has an eye of their own by the door, aimed at one machine each night. Each machine's eye is a camera watching two other machines: ${Object.entries(SEES).map(([m, t]) => `${name(m)}'s eye watches ${t.map(name).join(' and ')}`).join('; ')}. Hours of the night: 1 to 6 a.m. A human detective pulls three recordings each morning.`;
 
 // ---- IT: the dusk plan. The engine ranks the options; IT chooses, and taunts the detective ----
 export async function killerPlan(game) {
   const k = game.killer;
   const seen = new Set();
-  const opts = game.planOptions().filter((o) => { const key = o.plan.victim + ':' + o.plan.blind; if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 5);
+  const opts = game.planOptions().filter((o) => { const key = o.plan.victim + ':' + o.plan.blind + ':' + o.plan.puppet; if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 6);
   const sus = game.publicSuspects().filter((m) => m !== k);
   const pastTaunts = game.nights.map((t) => t.plan.taunt).filter(Boolean);
-  const describe = (o, i) => `${i + 1}. erase ${name(o.plan.victim)}, wear ${name(o.plan.mask)}'s colour, ${o.plan.blind ? `blind ${name(o.plan.blind)}'s eye (it watches ${SEES[o.plan.blind].map(name).join(' and ')}${o.blindPointsAtMe ? ' — one of them is you: the detective may notice' : ' — a decoy'})` : 'blind no eye'}. Eyes that will still be on your machine: ${o.eyesOnMe.map(name).join(', ') || 'none'}.`;
+  const blindText = (o) => o.plan.blind == null ? 'blind no eye' : o.plan.blind === DOOR ? `blind the detective's door eye (aimed at ${name(game.watch)}${o.blindPointsAtMe ? ' — you: they may notice' : ' — a decoy'})` : `blind ${name(o.plan.blind)}'s eye (it watches ${SEES[o.plan.blind].map(name).join(' and ')}${o.blindPointsAtMe ? ' — one of them is you: the detective may notice' : ' — a decoy'})`;
+  const describe = (o, i) => `${i + 1}. erase ${name(o.plan.victim)}, wear ${name(o.plan.mask)}'s colour, ${blindText(o)}${o.plan.puppet ? ', and spend your only PUPPET LIGHT (your machine flickers instead of going dark)' : ''}. Eyes that will still be on your machine: ${o.eyesOnMe.map(name).join(', ') || 'none'}.`;
   const sys = `${WORLD}\nYou ARE the thing wearing ${name(k)}. You are patient, ancient, and a perfect hacker. You read the detective's notes. You want to stay hidden until only two minds remain. Reply with JSON only.`;
-  const prompt = `Living: ${[...game.alive].map(name).join(', ')}. The detective still suspects: ${sus.map(name).join(', ') || 'only you'} (and you).
+  const prompt = `Living: ${[...game.alive].map(name).join(', ')}. The detective's door eye is aimed at: ${game.watch != null ? name(game.watch) : 'nothing'}. Puppet lights left: ${game.puppets}. The detective still suspects: ${sus.map(name).join(', ') || 'only you'} (and you).
 Recordings the detective has pulled: ${JSON.stringify(game.notes.map((n) => ({ night: n.night, eye: name(n.witness) })))}.
 Your options tonight (best first, by how well they hide you):
 ${opts.map(describe).join('\n')}
@@ -92,7 +93,7 @@ export async function speak(game, witness, note) {
   let facts;
   if (note.blinded) facts = `At ${note.hour} a.m. something got into my eye. The recording is static, only static, and something moving in it.`;
   else if (note.me === 'asleep') facts = `I was ASLEEP at ${note.hour} a.m.: my light was dark and my eye was shut, I saw nothing.`;
-  else facts = `I was AWAKE at ${note.hour} a.m. My eye saw: ` + Object.entries(note.saw || {}).map(([t, v]) => `${name(t)}'s machine: ${v === null ? 'already gone' : v.length ? v.map(name).join(' and ') + (v.length > 1 ? ' (two colours in one machine!)' : '') + ' glowing' : 'dark'}`).join('; ');
+  else facts = `I was AWAKE at ${note.hour} a.m. My eye saw: ` + Object.entries(note.saw || {}).map(([t, v]) => `${name(t)}'s machine: ${v === null ? 'already gone' : !v.length ? 'dark' : v[0] < 0 ? `${name(-v[0])}'s light flickering, on and off` : v.map(name).join(' and ') + (v.length > 1 ? ' (two colours in one machine!)' : '') + ' glowing steady'}`).join('; ');
   const fallback = facts;
   const sys = `${WORLD}\nYou are ${PERSONAS[witness]} You are a mind in a machine, not a body; you are not sure you are real. Speak in character, 1-2 short sentences, quiet and afraid, a touch of existential dread. State EXACTLY these facts and no others: ${facts}`;
   const line = await claude(sys, `The detective plays back your eye's recording from ${note.hour} a.m., night ${note.night}, and asks what you saw. Answer.`, 15000);
