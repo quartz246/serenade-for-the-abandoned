@@ -159,3 +159,27 @@ td.c.clash { box-shadow: inset 0 0 0 2px var(--blood); animation: clash 1.4s inf
 .rv-night { background: var(--panel); border: 1px solid var(--line); padding: 12px; overflow-x: auto; }
 .rv-plan { font-size: 16px; margin-bottom: 8px; } .rv-plan .why { color: var(--dim); font-style: italic; }
 .rv-grids { display: flex; gap: 18px; flex-wrap: wrap; } .rv-grids > div > p { font-family: var(--type); font-size: 11px; color: #5d6b66; margin: 0 0 4px; letter-spacing: .1em; text-transform: uppercase; }
+
+/* simplified play (v3) */
+.ask-list { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 4px; }
+.ask-q { text-align: left; background: #0d1514; border: 1px solid #263634; padding: 9px 12px; border-radius: 2px; font-size: 16px; color: var(--bone); }
+.ask-q:hover:not(:disabled) { border-color: var(--rot); box-shadow: 0 0 14px rgba(95,227,184,.18); }
+.ask-q:disabled { opacity: .4; cursor: default; }
+.ask-q .when { font-family: var(--type); font-size: 11px; color: var(--dim); display: block; margin-top: 2px; }
+.nb-rule { margin: 0 0 10px; font-size: 15px; color: #b8b2a0; } .nb-rule b { color: var(--rot); font-weight: 400; }
+.sus { display: grid; grid-template-columns: 92px 1fr auto; gap: 8px; align-items: center; padding: 7px 8px; border-bottom: 1px solid #142220; }
+.sus .s-name { font-family: var(--sc); font-size: 17px; }
+.sus .s-marks { display: flex; gap: 6px; flex-wrap: wrap; }
+.mk { font-family: var(--type); font-size: 11.5px; padding: 2px 7px; border-radius: 2px; border: 1px solid #263634; color: var(--dim); white-space: nowrap; }
+.mk.lit { color: #ffe9a8; border-color: #6b5a2b; background: rgba(255, 210, 100, .08); }
+.mk.dark { color: #8d9a96; border-color: #34413d; background: #000; }
+.mk.asleep { color: #8d9a96; border-style: dashed; }
+.mk.vision { color: var(--gold); border-color: var(--gold); }
+.mk.clash { color: #ffb3bf; border-color: var(--blood); animation: clash 1.4s infinite; }
+.s-verdict { font-family: var(--type); font-size: 11px; letter-spacing: .12em; padding: 3px 8px; border-radius: 2px; }
+.s-verdict.cleared { color: #6f7d78; border: 1px solid #2a3634; text-decoration: line-through; }
+.s-verdict.suspect { color: #ff9aa8; border: 1px solid #6b2531; }
+.sus.is-cleared .s-name { opacity: .45; }
+.sus.gone { opacity: .35; } .sus.gone .s-name { text-decoration: line-through; }
+.death .d-sub { color: #b9a1a6; font-style: italic; font-size: 15px; margin-top: 6px; }
+.mk.mask { color: #e2b6ff; border-color: #6a3f86; background: rgba(160, 90, 220, .08); white-space: normal; }

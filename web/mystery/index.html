@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-build="mystery-2">
+<html lang="en" data-build="mystery-4">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -7,7 +7,7 @@
 <title>DAEMON — The Listening Station</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&family=Special+Elite&display=swap" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <div id="grain"></div><div id="fog"></div><div id="vignette"></div>
@@ -24,11 +24,13 @@
       <p class="dread">One of the seven is no longer itself.</p>
     </div>
     <ol class="rules">
-      <li>Each night <b>IT</b> leaves its machine — its light goes dark — slips into another wearing a <b>stolen colour</b>, and erases that mind.</li>
-      <li>Innocent minds also <b>sleep</b> for a while each night. Their lights go dark too.</li>
-      <li>Every machine has an <b>eye</b> that watches two others. Each morning you may ask <b>three questions</b>: <i>“What did your eye see at 3 a.m.?”</i></li>
-      <li>The innocent tell the truth. <b>IT lies.</b> The dying whisper one name that is <b>not</b> IT.</li>
-      <li>Name IT when you are sure. Name wrong, and you erase an innocent mind. When only two remain, <b>IT walks free.</b></li>
+      <li>One of the seven minds is <b>IT</b>.</li>
+      <li>Every night IT sneaks out of its machine to erase someone. <b>While it is away, its light is dark.</b></li>
+      <li>Some innocent minds <b>sleep</b> at night. Their lights are dark too.</li>
+      <li>Each machine has an <b>eye</b> that watches two others. Each morning, ask three minds: <i>“What did your eye see when they died?”</i></li>
+      <li>A light that was <b>glowing</b> at that moment means that mind was home. <b>IT is dark every time someone dies.</b></li>
+      <li>The dying see the thing for one second. They tell you <b>one mind it was not</b>.</li>
+      <li>IT lies. When you are sure, <b>name it</b>. Name the wrong mind and you erase an innocent.</li>
     </ol>
     <button id="enter" class="big">Enter the station</button>
     <p id="title-err" class="err"></p>
@@ -58,25 +60,18 @@
       <div class="panel death" id="death"></div>
 
       <div class="panel ask">
-        <h3>Question a mind</h3>
-        <div class="who"><span id="who-name">—</span> <span id="who-persona" class="persona"></span></div>
-        <div class="row">
-          <label>Night</label><div id="night-pick" class="chips"></div>
-        </div>
-        <div class="row">
-          <label>Hour</label><div id="hour-pick" class="chips"></div>
-        </div>
-        <div class="row actions">
-          <button id="ask-btn" class="big small">“What did your eye see?”</button>
-          <div id="candles" title="questions left"></div>
-        </div>
+        <h3>Ask a mind</h3>
+        <div class="who"><span id="who-name">Tap a machine on the map</span></div>
+        <div id="ask-list" class="ask-list"></div>
+        <div class="row actions"><span class="hint">Questions left this morning</span><div id="candles" title="questions left"></div></div>
         <div id="voices"></div>
       </div>
     </div>
 
     <div class="col right">
       <div class="panel notebook">
-        <h3>Notebook <span class="legend"><i class="dot sample"></i> mind seen · <i class="cell-dark"></i> dark · <i class="cell-two"></i> two minds · <i class="cell-clash"></i> contradiction</span></h3>
+        <h3>Suspects</h3>
+        <p class="nb-rule">IT is <b>dark</b> every time someone dies. Find the mind that is never seen glowing.</p>
         <div id="book"></div>
       </div>
       <div class="panel verdict">
@@ -116,6 +111,6 @@
 </section>
 
 <div id="flash"></div>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

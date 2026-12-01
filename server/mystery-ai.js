@@ -77,13 +77,13 @@ export async function speak(game, witness, note) {
     : Object.entries(note.saw).map(([t, v]) => `${name(t)}'s machine: ${v === null ? 'already gone' : v.length ? v.map(name).join(' and ') + (v.length > 1 ? ' (two colours in one machine!)' : '') : 'dark'}`).join('; ');
   const fallback = `${note.saw === null ? 'I... I was asleep then.' : 'At ' + note.hour + ' a.m. I saw: ' + facts + '.'}`;
   const sys = `${WORLD}\nYou are ${PERSONAS[witness]} Speak in character, 1-2 short sentences, scared. State EXACTLY these facts and no others: ${facts}`;
-  const line = await claude(sys, `The detective asks what your eye saw at ${note.hour} a.m. on night ${note.night}. Answer.`, 15000);
+  const line = await claude(sys, `The detective asks what your eye saw at the moment of the killing (${note.hour} a.m., night ${note.night}). Answer.`, 15000);
   return (line ? clean(line) : fallback).slice(0, 300) || fallback;
 }
 
 export async function lastWordsLine(victim, cleared) {
   const fallback = `It's... not ${name(cleared)}... it's not...`;
-  const line = await claude(`${WORLD}\nYou are ${PERSONAS[victim]} You are being erased. Say your last words in under 12 words, and they must make clear that ${name(cleared)} is NOT the thing.`, 'Your last words:', 12000);
+  const line = await claude(`${WORLD}\nYou are ${PERSONAS[victim]} You are being erased. In this last second you see the thing up close, and you know one thing for certain: it is NOT ${name(cleared)}. Say your last words in under 12 words; they must clearly say it was not ${name(cleared)}.`, 'Your last words:', 12000);
   return (line ? clean(line) : fallback).slice(0, 160) || fallback;
 }
 export { HOURS };

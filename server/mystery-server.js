@@ -62,7 +62,8 @@ wss.on('connection', (ws) => {
       } else if (!g || g.phase === 'over') {
         return;
       } else if (m.type === 'ask') {
-        const witness = +m.witness, hour = +m.hour, n = +m.night || g.night;
+        const witness = +m.witness, n = +m.night || g.night;
+        const hour = +m.hour || g.nights[n - 1]?.plan.hour;   // default: the hour of that night's killing
         const lie = witness === g.killer ? await killerLie(g, hour, n) : undefined;
         const note = g.ask(witness, hour, lie, n);
         if (note.error) return send({ type: 'error', text: note.error });
