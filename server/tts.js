@@ -16,7 +16,7 @@ const HAS_PIPER = existsSync(PIPER) && existsSync(PIPER_MODEL);
 const ON = (!!process.env.OPENAI_API_KEY || HAS_PIPER) && process.env.TTS !== 'off';
 let openaiOk = !!process.env.OPENAI_API_KEY;   // flips off after an auth failure; Piper takes over
 // Piper fallback: a different LibriTTS speaker per mind, and a speed per mind (length_scale > 1 = slower)
-const PIPER_VOICE = { 1: [92, 1.0], 2: [3, 0.92], 3: [27, 0.95], 4: [118, 1.25], 5: [216, 1.0], 6: [60, 1.15], 7: [163, 1.2], narrator: [44, 1.1] };
+const PIPER_VOICE = { it: [10, 1.35], 1: [92, 1.0], 2: [3, 0.92], 3: [27, 0.95], 4: [118, 1.25], 5: [216, 1.0], 6: [60, 1.15], 7: [163, 1.2], narrator: [44, 1.1] };
 function piper(text, who) {
   const [spk, len] = PIPER_VOICE[who] || PIPER_VOICE.narrator;
   return new Promise((resolve) => {
@@ -36,6 +36,7 @@ export const VOICES = {
   5: { voice: 'echo', how: 'Mint, a sarcastic engineer: dry, bitter, suspicious of everyone, low voice.' },
   6: { voice: 'fable', how: 'Sky, a dreamy theorist: distant, hypnotic, as if listening to music only they can hear.' },
   7: { voice: 'onyx', how: 'Plum, the old professor: slow, formal, a little confused, an old man\'s voice, occasional Latin.' },
+  it: { voice: 'ballad', how: 'IT: not human. Something ancient speaking through a dead researcher. Very slow, intimate, amused, almost tender, each word placed like a stone. No fear at all.', base: false },
   narrator: { voice: 'sage', how: 'A narrator reading a found document about a haunted station: low, calm, ominous, unhurried.' },
 };
 
@@ -55,7 +56,7 @@ export async function audioFor(id) {
   if (!job || !ON) return null;
   if (!openaiOk) { const w = await piper(job.text.slice(0, 600), job.who); if (w) writeFileSync(join(CACHE, id + '.wav'), w); return w; }
   const v = VOICES[job.who] || VOICES.narrator;
-  const instructions = `${BASE} ${v.how}${job.dying ? ' You are dying as you say this: your voice breaks apart, fading, the last breath of a mind being erased.' : ''}`;
+  const instructions = `${v.base === false ? '' : BASE + ' '}${v.how}${job.dying ? ' You are dying as you say this: your voice breaks apart, fading, the last breath of a mind being erased.' : ''}`;
   const r = await fetch('https://api.openai.com/v1/audio/speech', {
     method: 'POST',
     headers: { authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'content-type': 'application/json' },

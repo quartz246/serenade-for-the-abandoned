@@ -6,7 +6,7 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Mystery, MINDS, SEES, HOURS, RULES } from './mystery.js';
-import { killerPlan, killerLie, speak, lastWordsLine, PERSONAS } from './mystery-ai.js';
+import { killerPlan, killerLie, speak, lastWordsLine, itFinal, PERSONAS } from './mystery-ai.js';
 import { register, audioFor, ttsOn } from './tts.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -48,14 +48,16 @@ wss.on('connection', (ws) => {
     ev('night', { night: news.night, killer: g.killer, plan: g.tonight().plan, naps: g.tonight().naps, lastWords: news.lastWords, alive: news.alive });
     const words = news.lastWords ? await lastWordsLine(news.victim, news.lastWords) : null;
     const say = `Night ${news.night}. ${MINDS[news.victim].name} was erased at ${news.hour} in the morning.`;
-    send({ type: 'morning', ...news, lastWordsLine: words, narratorVoice: register('narrator', say), lastWordsVoice: register(news.victim, words, { dying: true }) });
+    const taunt = g.tonight().plan.taunt || null;
+    send({ type: 'morning', ...news, lastWordsLine: words, narratorVoice: register('narrator', say), lastWordsVoice: register(news.victim, words, { dying: true }), taunt, itVoice: register('it', taunt) });
     state();
-    if (g.phase === 'over') end();
+    if (g.phase === 'over') await end();
   }
-  function end() {
+  async function end() {
     const rev = g.reveal();
-    send({ type: 'end', result: g.result, ...rev });
-    appendFileSync(LOG, JSON.stringify({ at: Date.now(), result: g.result, nights: g.night, killer: rev.killer, questions: g.notes.length, lies: rev.lies, plans: rev.nights.map((n) => n.plan) }) + '\n');
+    const itWords = await itFinal(g, g.result);
+    send({ type: 'end', result: g.result, ...rev, itWords, itVoice: register('it', itWords) });
+    appendFileSync(LOG, JSON.stringify({ at: Date.now(), result: g.result, nights: g.night, killer: rev.killer, questions: g.notes.length, lies: rev.lies, plans: rev.nights.map((n) => n.plan), itWords }) + '\n');
     release();
   }
 
@@ -79,7 +81,7 @@ wss.on('connection', (ws) => {
         const note = g.ask(witness, hour, lie, n);
         if (note.error) return send({ type: 'error', text: note.error });
         const line = await speak(g, witness, note);
-        ev('ask', { witness, night: n, hour, isKiller: witness === g.killer, truth: g.trueSight(witness, hour, n), told: note.saw, me: note.me, line });
+        ev('ask', { witness, night: n, hour, isKiller: witness === g.killer, truth: g.trueSight(witness, hour, n), told: note.saw, me: note.me, blinded: note.blinded, line });
         send({ type: 'answer', ...note, line, voice: register(witness, line) });
         state();
       } else if (m.type === 'accuse') {
@@ -88,7 +90,7 @@ wss.on('connection', (ws) => {
         if (r.error) return send({ type: 'error', text: r.error });
         send({ type: 'accused', mind: +m.mind, ...r });
         state();
-        if (g.phase === 'over') end();
+        if (g.phase === 'over') await end();
       } else if (m.type === 'sleep') {
         g.endMorning();
         await night();

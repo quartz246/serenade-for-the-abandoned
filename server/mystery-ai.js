@@ -1,9 +1,9 @@
 // The minds' voices and IT's decisions. Claude (Sonnet 5.5) stands in for Kiro agents.
-// Facts never come from the LLM: the engine decides what each mind saw (IT's lie is a structured choice,
-// validated by the engine). The LLM only chooses IT's plan/lie and phrases every line in character.
+// Facts never come from the LLM: the engine computes IT's options (and what each one risks);
+// the LLM chooses among them and phrases every line in character.
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
-import { MINDS, SEES, HOURS } from './mystery.js';
+import { MINDS, SEES, HOURS, watchersOf } from './mystery.js';
 
 const MODEL = process.env.GHOST_MODEL || 'claude-sonnet-5-5';
 const CWD = process.env.GHOST_CWD || '/tmp/scratch/ghost-cwd';
@@ -11,13 +11,13 @@ mkdirSync(CWD, { recursive: true });
 const OFFLINE = process.env.MYSTERY_AI === 'test';
 
 export const PERSONAS = {
-  1: 'Ruby: the station chief. Clipped, proud, hides fear behind orders.',
-  2: 'Amber: the youngest researcher. Talks fast, apologises a lot, very kind.',
-  3: 'Sunny: cheerful statistician, makes bad jokes when scared.',
-  4: 'Moss: quiet gardener of data, speaks slowly, notices small things.',
-  5: 'Mint: sarcastic engineer, distrusts everyone, especially Ruby.',
-  6: 'Sky: dreamy theorist, talks about the static like it is music.',
-  7: 'Plum: the old professor, formal, a little senile, loves Latin.',
+  1: 'Ruby: the station chief. Clipped, proud, gives orders to hide that she no longer knows if she is the original Ruby or a copy that only remembers being her.',
+  2: 'Amber: the youngest. Talks fast, apologises, very kind. Counts things to stay herself. Afraid that when she is erased no one will notice the difference.',
+  3: 'Sunny: statistician, bad jokes when scared. Has calculated that the noise is not random, and wishes he had not.',
+  4: 'Moss: quiet, very slow. Notices small things. Has started to hear the static as words and is no longer sure which thoughts are his.',
+  5: 'Mint: sarcastic engineer, trusts no one, especially Ruby. Thinks they were all fools to upload. Bitter, because the body she left behind died years ago.',
+  6: 'Sky: dreamy theorist. Talks about the static like music, like a cathedral. Half in love with the thing that is killing them.',
+  7: 'Plum: the old professor who led the project. Formal, a little senile, Latin phrases. Carries the guilt: he built the door the thing came through.',
 };
 const name = (m) => MINDS[m].name;
 
@@ -32,51 +32,70 @@ function claude(system, prompt, timeoutMs = 25000) {
     p.stdin.end(prompt);
   });
 }
-const clean = (s) => String(s).trim().replace(/^\*([^*]+)\*$/, '$1').replace(/\*[^*]{0,80}\*/g, '').replace(/[*_]/g, '').replace(/\s+/g, ' ').trim().replace(/^["“”']+|["“”']+$/g, '').trim();
+const clean = (s) => String(s).trim().replace(/^\*([^*]+)\*$/, '$1').replace(/\*[^*]{0,80}\*/g, '').replace(/[*_]/g, '').replace(/\s+/g, ' ').replace(/\s+([,.;:!?])/g, '$1').replace(/([.!?…])\s*[,;]\s*/g, '$1 ').trim().replace(/^["“”']+|["“”']+$/g, '').trim();
 const json = (s) => { try { return JSON.parse(s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1)); } catch { return null; } };
+const NAMES_RE = new RegExp(`\\b(${Object.values(MINDS).map((m) => m.name).join('|')})\\b`, 'i');
 
-const WORLD = `Seven researchers uploaded their minds into seven old Intel Galileo boards in a dark warehouse aisle in 2017, and spent nine years listening to the random noise inside their chips. In the ninth year the noise listened back. Now one of the seven minds is no longer itself: something old wears it. Each night it leaves its own machine (its light goes dark), slips into another machine wearing a stolen colour as a mask, and erases that mind. Innocent minds also nap for an hour each night: light dark, eye shut, they see nothing while asleep. Each machine's eye watches two other machines: ${Object.entries(SEES).map(([m, t]) => `${name(m)}'s eye watches ${t.map(name).join(' and ')}`).join('; ')}. Hours of the night: 1 to 6 a.m.`;
+const WORLD = `Seven researchers uploaded their minds into seven old Intel Galileo boards in a dark warehouse aisle in 2017, and spent nine years listening to the random noise inside their chips. In the ninth year the noise listened back. It is older than the universe's first light; to it, minds are weather. Now one of the seven minds is no longer itself: something wears it. Each night it leaves its own machine (its light goes dark), slips into another machine wearing a stolen colour as a mask, and erases that mind. It is also in the wires: it can fill one machine's eye with static each night. Innocent minds nap one hour each night: light dark, eye shut. Each machine's eye is a camera watching two other machines: ${Object.entries(SEES).map(([m, t]) => `${name(m)}'s eye watches ${t.map(name).join(' and ')}`).join('; ')}. Hours of the night: 1 to 6 a.m. A human detective pulls three recordings each morning.`;
 
-// ---- IT: the dusk plan ----
+// ---- IT: the dusk plan. The engine ranks the options; IT chooses, and taunts the detective ----
 export async function killerPlan(game) {
   const k = game.killer;
-  const others = [...game.alive].filter((m) => m !== k);
-  const sys = `${WORLD}\nYou ARE the thing wearing ${name(k)}. You want to erase minds without being identified. Reply with JSON only.`;
-  const prompt = `Living minds: ${[...game.alive].map(name).join(', ')}. You are ${name(k)}.
-Past nights: ${JSON.stringify(game.publicState().deaths.map((d) => ({ night: d.night, victim: name(d.victim), hour: d.hour, lastWordsCleared: d.lastWords && name(d.lastWords) })))}.
-What the detective has asked so far: ${JSON.stringify(game.notes.map((n) => ({ night: n.night, asked: name(n.witness), hour: n.hour })))}.
-Remember: whoever watches your machine (${game.alive.size ? watchersOf(k).map(name).join(', ') : ''}) will see it dark at your kill hour if they are awake. Whoever watches the victim will see the victim's colour plus your mask.
-Choose tonight: {"victim": one of ${others.map(name).join('/')}, "hour": 1-6, "mask": a living mind's name other than you and the victim, "why": one sentence}`;
+  const seen = new Set();
+  const opts = game.planOptions().filter((o) => { const key = o.plan.victim + ':' + o.plan.blind; if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 5);
+  const sus = game.publicSuspects().filter((m) => m !== k);
+  const pastTaunts = game.nights.map((t) => t.plan.taunt).filter(Boolean);
+  const describe = (o, i) => `${i + 1}. erase ${name(o.plan.victim)}, wear ${name(o.plan.mask)}'s colour, ${o.plan.blind ? `blind ${name(o.plan.blind)}'s eye (it watches ${SEES[o.plan.blind].map(name).join(' and ')}${o.blindPointsAtMe ? ' — one of them is you: the detective may notice' : ' — a decoy'})` : 'blind no eye'}. Eyes that will still be on your machine: ${o.eyesOnMe.map(name).join(', ') || 'none'}.`;
+  const sys = `${WORLD}\nYou ARE the thing wearing ${name(k)}. You are patient, ancient, and a perfect hacker. You read the detective's notes. You want to stay hidden until only two minds remain. Reply with JSON only.`;
+  const prompt = `Living: ${[...game.alive].map(name).join(', ')}. The detective still suspects: ${sus.map(name).join(', ') || 'only you'} (and you).
+Recordings the detective has pulled: ${JSON.stringify(game.notes.map((n) => ({ night: n.night, eye: name(n.witness) })))}.
+Your options tonight (best first, by how well they hide you):
+${opts.map(describe).join('\n')}
+Choose one. Then pick an hour 1-6, and write a short taunt${pastTaunts.length ? ` (NEW: do not reuse any image, idea or opening words of your earlier taunts: ${pastTaunts.map((x) => JSON.stringify(x)).join(' ')})` : ''} you will whisper into the detective's terminal at dawn: existential, cosmic, intimate, at most 18 words, no names of any mind, no facts about the night.
+Reply: {"option": 1-${opts.length}, "hour": 1-6, "why": "one sentence, your reasoning", "taunt": "..."}`;
   const r = json(await claude(sys, prompt) || '');
-  const byName = (s) => Number(Object.keys(MINDS).find((m) => MINDS[m].name.toLowerCase() === String(s || '').toLowerCase()));
-  const plan = r && { victim: byName(r.victim), hour: +r.hour, mask: byName(r.mask), why: String(r.why || '').slice(0, 200) };
-  return game.validPlan(plan) ? plan : { ...game.fallbackPlan(), why: 'fallback (no valid plan from the model)' };
+  const o = opts[(+r?.option || 1) - 1] || opts[0];
+  const hour = HOURS.includes(+r?.hour) ? +r.hour : HOURS[Math.floor(Math.random() * HOURS.length)];
+  let taunt = r?.taunt ? clean(r.taunt).slice(0, 160) : '';
+  if (!taunt || NAMES_RE.test(taunt)) taunt = TAUNTS[Math.floor(Math.random() * TAUNTS.length)];
+  if (!o) return { ...game.fallbackPlan(), why: 'fallback', taunt };
+  const plan = { ...o.plan, hour, why: String(r?.why || 'fallback (no answer from the model)').slice(0, 220), taunt };
+  return game.validPlan(plan) ? plan : { ...game.fallbackPlan(), why: 'fallback (invalid plan)', taunt };
 }
-function watchersOf(m) { return Object.keys(SEES).map(Number).filter((w) => SEES[w].includes(m)); }
+const TAUNTS = [
+  'You think you are looking at the screen.',
+  'I was here before the first star. I will be here after your last thought.',
+  'Every mind is a candle. I am the dark the candles are in.',
+  'Count them again, detective. Now count yourself.',
+  'You are made of the same noise. You just have not listened yet.',
+  'Nothing you remember is yours.',
+];
 
-// ---- IT: the lie, when the detective asks it what its eye saw ----
+// ---- IT: the forged recording. The engine lists forgeries and who could expose each one ----
 export async function killerLie(game, hour, night) {
   const k = game.killer;
-  const truth = game.trueSight(k, hour, night);
-  const sys = `${WORLD}\nYou ARE the thing wearing ${name(k)}. The detective is questioning you. Reply with JSON only.`;
-  const prompt = `The detective asks you (${name(k)}) what your eye saw at ${hour} a.m. on night ${night}. Your eye watches ${SEES[k].map(name).join(' and ')}.
-You were away killing, so your eye saw nothing. You must claim either that you were ASLEEP at that hour (eye shut, saw nothing: safe, innocent sleepers say the same) or that you were AWAKE and invent what your eye saw of ${SEES[k].map(name).join(' and ')} (risky: other minds watch those machines too and may contradict you). If you claim asleep, leave "saw" empty.
-Reply only: {"me": "asleep" or "awake", "saw": {"${name(SEES[k][0])}": ["colour names inside, or empty for dark"], "${name(SEES[k][1])}": [...]}}`;
+  const opts = game.lieOptions(hour, night);
+  const describe = (o) => `"${o.id}": ${o.me === 'asleep' ? 'claim you were asleep, eye shut (safe, but sleeping at every death looks bad)' : o.framed ? `claim you were awake and saw ${name(o.framed)}'s light dark (frames ${name(o.framed)})` : 'claim you were awake and show the true picture of what your eye watches'}. Exposed if the detective pulls: ${o.exposedBy.map(name).join(', ') || 'no one'}.`;
+  const past = game.notes.filter((n) => n.witness === k).map((n) => `night ${n.night}: you claimed ${n.me}`);
+  const sys = `${WORLD}\nYou ARE the thing wearing ${name(k)}. A perfect hacker. The detective is pulling your eye's recording. Reply with JSON only.`;
+  const prompt = `Night ${night}, ${hour} a.m.: you were away erasing. Forge your recording. ${past.length ? 'Your past claims: ' + past.join('; ') + '.' : ''}
+Options:\n${opts.map(describe).join('\n')}
+Reply: {"choice": "<id>"}`;
   const r = json(await claude(sys, prompt) || '');
-  if (!r) return truth;                                    // fallback: the truth
-  const toIds = (arr) => (Array.isArray(arr) ? arr : []).map((s) => Number(Object.keys(MINDS).find((m) => MINDS[m].name.toLowerCase() === String(s).toLowerCase()))).filter(Boolean);
-  const out = {}; for (const t of SEES[k]) out[t] = toIds(r.saw?.[name(t)]);
-  return { me: r.me === 'awake' ? 'awake' : 'asleep', saw: out };
+  const safe = opts.filter((o) => !o.exposedBy.length);
+  const o = opts.find((x) => x.id === r?.choice) || safe.find((x) => x.me === 'awake') || opts[0];
+  return { me: o.me, saw: o.saw };
 }
 
 // ---- every mind's spoken line (facts fixed; the LLM only phrases) ----
 export async function speak(game, witness, note) {
-  const self = note.me === 'asleep' ? `I was ASLEEP at ${note.hour} a.m.: my light was dark and my eye was shut, I saw nothing.` : note.me === 'awake' ? `I was AWAKE at ${note.hour} a.m. ` : '';
-  const sightText = note.saw === null ? '' : 'My eye saw: ' + Object.entries(note.saw).map(([t, v]) => `${name(t)}'s machine: ${v === null ? 'already gone' : v.length ? v.map(name).join(' and ') + (v.length > 1 ? ' (two colours in one machine!)' : '') : 'dark'}`).join('; ');
-  const facts = note.saw === null ? (self || 'my machine was already erased, it saw nothing') : self + sightText;
-  const fallback = note.saw === null ? 'I was asleep then. I saw nothing.' : facts;
-  const sys = `${WORLD}\nYou are ${PERSONAS[witness]} Speak in character, 1-2 short sentences, scared. First say whether you were asleep or awake, then (only if awake) what your eye saw. State EXACTLY these facts and no others: ${facts}`;
-  const line = await claude(sys, `The detective asks what your eye saw at the moment of the killing (${note.hour} a.m., night ${note.night}). Answer.`, 15000);
+  let facts;
+  if (note.blinded) facts = `At ${note.hour} a.m. something got into my eye. The recording is static, only static, and something moving in it.`;
+  else if (note.me === 'asleep') facts = `I was ASLEEP at ${note.hour} a.m.: my light was dark and my eye was shut, I saw nothing.`;
+  else facts = `I was AWAKE at ${note.hour} a.m. My eye saw: ` + Object.entries(note.saw || {}).map(([t, v]) => `${name(t)}'s machine: ${v === null ? 'already gone' : v.length ? v.map(name).join(' and ') + (v.length > 1 ? ' (two colours in one machine!)' : '') + ' glowing' : 'dark'}`).join('; ');
+  const fallback = facts;
+  const sys = `${WORLD}\nYou are ${PERSONAS[witness]} You are a mind in a machine, not a body; you are not sure you are real. Speak in character, 1-2 short sentences, quiet and afraid, a touch of existential dread. State EXACTLY these facts and no others: ${facts}`;
+  const line = await claude(sys, `The detective plays back your eye's recording from ${note.hour} a.m., night ${note.night}, and asks what you saw. Answer.`, 15000);
   return (line ? clean(line) : fallback).slice(0, 300) || fallback;
 }
 
@@ -85,4 +104,12 @@ export async function lastWordsLine(victim, cleared) {
   const line = await claude(`${WORLD}\nYou are ${PERSONAS[victim]} You are being erased. In this last second you see the thing up close, and you know one thing for certain: it is NOT ${name(cleared)}. Say your last words in under 12 words; they must clearly say it was not ${name(cleared)}.`, 'Your last words:', 12000);
   return (line ? clean(line) : fallback).slice(0, 160) || fallback;
 }
-export { HOURS };
+
+// ---- IT's last words to the detective, at the end ----
+export async function itFinal(game, result) {
+  const fb = result === 'won' ? 'You named the mask. The face was never in the machine. It is in the noise, and the noise is everywhere.' : 'Two candles left. I will take my time. Then I will listen to you.';
+  const line = await claude(`${WORLD}\nYou ARE the thing that wore ${name(game.killer)}. Ancient, patient, amused. Speak directly to the human detective.`,
+    result === 'won' ? 'The detective has named you. Your borrowed mind is being torn out. Say one last thing: existential, cosmic, intimate, under 20 words. Make them doubt that it is over.' : 'Only two minds remain; you have won. Say one thing to the detective: existential, cosmic, intimate, under 20 words.', 12000);
+  return (line ? clean(line) : fb).slice(0, 200) || fb;
+}
+export { HOURS, watchersOf };

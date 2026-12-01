@@ -67,3 +67,43 @@ test('fairness: with full truth, the killer is the only mind dark at every kill 
   }
   assert.ok(ok / N > 0.95, `only ${ok}/${N}`);
 });
+
+test('a blinded eye records only static at the kill hour, and the morning news says which eye', () => {
+  const g = new Mystery({ rng: () => 0, killer: 4 });
+  const news = g.runNight({ victim: 5, hour: 3, mask: 2, blind: 6 });
+  assert.equal(news.blind, 6);
+  const n = g.ask(6, 3);
+  assert.equal(n.blinded, true); assert.equal(n.saw, null);
+  assert.ok(!g.validPlan({ victim: 1, hour: 2, mask: 2, blind: 4 }), 'IT cannot blind itself');
+});
+
+test('IT\'s forgeries: claiming awake is exposed exactly by the eyes that recorded its machine dark', () => {
+  for (let k = 0; k < 300; k++) {
+    const g = new Mystery({ killer: 1 + (k % 7) });
+    const news = g.runNight(g.fallbackPlan());
+    if (g.phase === 'over') continue;
+    const opts = g.lieOptions(news.hour);
+    const awake = opts.find((o) => o.id === 'awake-true');
+    const darkWitnesses = [...g.alive].filter((w) => { const s = g.trueSight(w, news.hour); return w !== g.killer && s && Array.isArray(s[g.killer]) && s[g.killer].length === 0; });
+    assert.deepEqual([...awake.exposedBy].sort(), darkWitnesses.sort());
+  }
+});
+
+test('IT can never forge its own colour into a recording', () => {
+  const g = new Mystery({ rng: () => 0, killer: 4 });
+  g.runNight({ victim: 5, hour: 3, mask: 2 });
+  const n = g.ask(4, 3, { me: 'awake', saw: { 3: [3], 5: [5, 4] } });
+  assert.deepEqual(n.saw[5], [5]);
+});
+
+test('the smart plan never leaves IT as the only suspect while the game can still go on', () => {
+  for (let k = 0; k < 300; k++) {
+    const g = new Mystery({ killer: 1 + (k % 7) });
+    while (g.phase !== 'over') {
+      const best = g.planOptions()[0];
+      const susAfter = g.publicSuspects().filter((m) => m !== best.plan.victim);
+      if (g.alive.size - 1 > 2 && g.publicSuspects().length > 2) assert.ok(susAfter.length >= 2);
+      g.runNight({ ...best.plan, hour: 3 }); if (g.phase === 'over') break; g.endMorning();
+    }
+  }
+});
