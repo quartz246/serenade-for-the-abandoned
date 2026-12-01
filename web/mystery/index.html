@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en" data-build="mystery-2">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%226%22 fill=%22%23061010%22 stroke=%22%235fe3b8%22/%3E%3Ccircle cx=%228%22 cy=%228%22 r=%222%22 fill=%22%23c4223a%22/%3E%3C/svg%3E">
+<title>DAEMON — The Listening Station</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&family=Special+Elite&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="style.css?v=2">
+</head>
+<body>
+<div id="grain"></div><div id="fog"></div><div id="vignette"></div>
+
+<!-- TITLE -->
+<section id="title" class="screen on">
+  <div class="title-wrap">
+    <p class="kicker">Recovered from a listening station · 2026</p>
+    <h1 class="glitch" data-text="DAEMON">DAEMON</h1>
+    <div class="story">
+      <p>In 2017, seven researchers uploaded their minds into seven small machines.</p>
+      <p>For nine years they listened to the noise inside their chips — the static under everything.</p>
+      <p>In the ninth year, <em>the noise listened back.</em></p>
+      <p class="dread">One of the seven is no longer itself.</p>
+    </div>
+    <ol class="rules">
+      <li>Each night <b>IT</b> leaves its machine — its light goes dark — slips into another wearing a <b>stolen colour</b>, and erases that mind.</li>
+      <li>Innocent minds also <b>sleep</b> for a while each night. Their lights go dark too.</li>
+      <li>Every machine has an <b>eye</b> that watches two others. Each morning you may ask <b>three questions</b>: <i>“What did your eye see at 3 a.m.?”</i></li>
+      <li>The innocent tell the truth. <b>IT lies.</b> The dying whisper one name that is <b>not</b> IT.</li>
+      <li>Name IT when you are sure. Name wrong, and you erase an innocent mind. When only two remain, <b>IT walks free.</b></li>
+    </ol>
+    <button id="enter" class="big">Enter the station</button>
+    <p id="title-err" class="err"></p>
+    <p class="fine">Prototype · seven simulated machines · the minds are Claude (Sonnet 5.5) standing in for Kiro agents · headphones recommended</p>
+  </div>
+</section>
+
+<!-- GAME -->
+<section id="game" class="screen">
+  <header class="bar">
+    <span class="brand">DAEMON</span>
+    <span id="night-label">Night —</span>
+    <span id="alive-label"></span>
+    <button id="mute" class="ghost-btn" title="sound">♪</button>
+  </header>
+
+  <div class="layout">
+    <div class="col left">
+      <div class="panel map-panel">
+        <h3>The aisle</h3>
+        <svg id="map" viewBox="0 0 360 540" aria-label="aisle map"></svg>
+        <p class="hint">Tap a machine to question it.</p>
+      </div>
+    </div>
+
+    <div class="col mid">
+      <div class="panel death" id="death"></div>
+
+      <div class="panel ask">
+        <h3>Question a mind</h3>
+        <div class="who"><span id="who-name">—</span> <span id="who-persona" class="persona"></span></div>
+        <div class="row">
+          <label>Night</label><div id="night-pick" class="chips"></div>
+        </div>
+        <div class="row">
+          <label>Hour</label><div id="hour-pick" class="chips"></div>
+        </div>
+        <div class="row actions">
+          <button id="ask-btn" class="big small">“What did your eye see?”</button>
+          <div id="candles" title="questions left"></div>
+        </div>
+        <div id="voices"></div>
+      </div>
+    </div>
+
+    <div class="col right">
+      <div class="panel notebook">
+        <h3>Notebook <span class="legend"><i class="dot sample"></i> mind seen · <i class="cell-dark"></i> dark · <i class="cell-two"></i> two minds · <i class="cell-clash"></i> contradiction</span></h3>
+        <div id="book"></div>
+      </div>
+      <div class="panel verdict">
+        <button id="accuse-btn" class="big danger">Name IT</button>
+        <button id="sleep-btn" class="big quiet">Let the night come</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- NIGHT -->
+<section id="night" class="screen">
+  <div class="night-wrap">
+    <p id="night-title">Night</p>
+    <svg id="night-map" viewBox="0 0 360 540"></svg>
+    <p id="night-whisper" class="whisper"></p>
+  </div>
+</section>
+
+<!-- ACCUSE CONFIRM -->
+<div id="confirm" class="modal" hidden>
+  <div class="modal-box">
+    <p>Speak its name. If you are wrong, an innocent mind is erased.</p>
+    <div id="confirm-list" class="chips"></div>
+    <button id="confirm-cancel" class="ghost-btn">Not yet</button>
+  </div>
+</div>
+
+<!-- END -->
+<section id="end" class="screen">
+  <div class="end-wrap">
+    <h2 id="end-title"></h2>
+    <p id="end-sub"></p>
+    <div id="reveal"></div>
+    <button id="again" class="big">Enter again</button>
+  </div>
+</section>
+
+<div id="flash"></div>
+<script src="app.js?v=3"></script>
+</body>
+</html>
