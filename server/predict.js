@@ -14,6 +14,7 @@ export const RULES = {
   callMs: 10000,     // a call must come true within 10 s
   rebootMs: 66000,   // measured on a real Galileo Gen 1 (Nov 30); used when a board is rebooted
   nextRoundMs: 8000,
+  loudFloor: 0.6,    // flat-room reflection floor (qfn default until measured); 0 = free field
 };
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
@@ -112,7 +113,7 @@ export class Room extends EventEmitter {
       board: this.ghost, host: this.map.host, history: [...this.history],
       allowed: this.allowedFrom(this.ghost), words: this.spell.length, minSpell: this.rules.minSpell,
       watchedBy: this.witnesses(this.ghost), silentFor: Math.round((now - this.lastTokenAt) / 100) / 10,
-      pendingCalls: [...this.calls.values()].map((c) => c.board), note,
+      note,   // rule 3: the ghost gets NO room state (no crowd calls, no other boards' counters); watchedBy is the public static map
     };
   }
 
@@ -208,11 +209,13 @@ export class Room extends EventEmitter {
   }
 
   // ---- sound places: loudness at each board's mic. Ranking only, no triangulation (qfn). ----
-  loudness(src) {
+  // L = a/(1+d^2) + b, d in layout grid units (row spacing = 1; NOT metres, NOT measured).
+  // b = reflection floor. Default is the FLAT-ROOM case (qfn) until Dec 1 measures a real room.
+  loudness(src, floor = this.rules.loudFloor) {
     const pos = {}; this.map.rows.forEach((row, y) => row.forEach((b, x) => (pos[b] = [row.length === 1 ? 0.5 : x, y])));
     const raw = Object.keys(pos).map((b) => {
       const [dx, dy] = [pos[b][0] - pos[src][0], pos[b][1] - pos[src][1]];
-      return [+b, 1 / (1 + dx * dx + dy * dy) * (0.85 + 0.3 * this.rng())];   // room reflections: +-15 % (not measured)
+      return [+b, (1 / (1 + dx * dx + dy * dy) + floor) * (0.85 + 0.3 * this.rng())];   // +-15 % jitter (not measured)
     }).sort((a, b) => b[1] - a[1]);
     return Object.fromEntries(raw.map(([b, v], i) => [b, { level: Math.round(v * 100) / 100, rank: i + 1 }]));
   }

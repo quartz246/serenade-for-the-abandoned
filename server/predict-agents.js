@@ -40,7 +40,7 @@ export const GHOST_SYSTEM = `You are the ghost in a game called DAEMON. You live
   middle G4 G5
   front  G2 G3
   HOST   G1
-You start at the back. You win the round by reaching G1. A crowd of players watches through the boards' cameras. Every few seconds they try to CALL which board you will enter next; every correct call is a point for them. Your real goal: reach G1 while making their calls wrong.
+You start at the back. You win the round by reaching G1. A crowd of players watches through the boards' cameras. Every few seconds they try to CALL which board you will enter next; every correct call is a point for them. You cannot see their calls. Your real goal: reach G1 while making their calls wrong.
 
 What is true:
 - You move by writing. Every word you write flashes the light on the board you are on, and every player hears it.
@@ -56,7 +56,6 @@ function viewText(v) {
     `You are on G${v.board}. Path: ${v.history.map((b) => 'G' + b).join(' > ')}. HOST is G${v.host}.`,
     `Allowed jumps from here: ${v.allowed.map((b) => 'G' + b).join(' or ')}.`,
     `Words on this board: ${v.words} (need ${v.minSpell} to jump). Cameras watching your board: ${v.watchedBy.length ? v.watchedBy.map((b) => 'G' + b).join(', ') : 'none'}.`,
-    v.pendingCalls.length ? `Players currently calling: ${v.pendingCalls.map((b) => 'G' + b).join(', ')}.` : 'No player is calling right now.',
     'Write your next 6 to 14 words now.',
   ].filter(Boolean).join('\n');
 }
@@ -71,7 +70,7 @@ export class LlmGhost {
   kill() { if (this.proc) { try { this.proc.kill('SIGKILL'); } catch {} this.proc = null; } }
   think(v) {
     if (this.room.phase !== 'night') return;
-    this.memory.push(`on G${v.board}${v.note ? ' (' + v.note + ')' : ''}; calls: ${v.pendingCalls.join(',') || 'none'}`);
+    this.memory.push(`on G${v.board}${v.note ? ' (' + v.note + ')' : ''}`);
     this.memory = this.memory.slice(-8);
     const args = ['-p', '--model', MODEL, '--output-format', 'stream-json', '--include-partial-messages', '--verbose',
       '--tools', '', '--no-session-persistence', '--setting-sources', 'local', '--system-prompt', GHOST_SYSTEM];
