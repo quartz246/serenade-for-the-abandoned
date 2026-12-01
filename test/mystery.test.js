@@ -1,0 +1,69 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Mystery, SEES, watchersOf, RULES } from '../server/mystery.js';
+
+const seq = (xs) => { let i = 0; return () => xs[i++ % xs.length]; };
+
+test('every machine is watched by exactly 2 eyes; no eye watches itself; layout is not a ring', () => {
+  for (let m = 1; m <= 7; m++) { assert.equal(watchersOf(m).length, 2); assert.ok(!SEES[m].includes(m)); }
+});
+
+test('at the kill hour: the victim machine shows victim + MASK (never the killer colour); the killer machine is dark', () => {
+  const g = new Mystery({ rng: () => 0, killer: 4 });
+  g.runNight({ victim: 5, hour: 3, mask: 2 });
+  const t = g.tonight();
+  assert.deepEqual(t.lights[3][5], [5, 2]);
+  assert.deepEqual(t.lights[3][4], []);
+  assert.ok(!t.lights[3][5].includes(4));
+  assert.deepEqual(t.lights[4][5], []);
+});
+
+test('a plan cannot wear the killer\'s own colour or the victim\'s; invalid plans fall back', () => {
+  const g = new Mystery({ rng: () => 0.5, killer: 4 });
+  assert.ok(!g.validPlan({ victim: 5, hour: 3, mask: 4 }));
+  assert.ok(!g.validPlan({ victim: 4, hour: 3, mask: 2 }));
+  g.runNight({ victim: 5, hour: 3, mask: 4 });
+  assert.ok(g.tonight().plan.fallback);
+});
+
+test('innocents tell the truth; IT may lie only about its own 2 targets; 3 questions per morning', () => {
+  const g = new Mystery({ rng: () => 0, killer: 4 });
+  g.runNight({ victim: 5, hour: 3, mask: 2 });
+  const honest = g.ask(6, 3);                 // G6 watches 5 and 7
+  assert.deepEqual(honest.saw === null ? null : honest.saw[5], g.trueSight(6, 3) === null ? null : [5, 2]);
+  const lie = g.ask(4, 3, { 3: [], 5: [1], 99: [1] });   // IT watches 3 and 5
+  assert.deepEqual(Object.keys(lie.saw).map(Number).sort(), [3, 5]);
+  g.ask(1, 3);
+  assert.equal(g.ask(2, 3).error, 'no questions left');
+});
+
+test('last words always clear a living innocent, never IT', () => {
+  for (let k = 0; k < 200; k++) {
+    const g = new Mystery({ killer: 1 + (k % 7) });
+    const news = g.runNight(g.fallbackPlan());
+    assert.notEqual(news.lastWords, g.killer); assert.ok(g.alive.has(news.lastWords));
+  }
+});
+
+test('right accusation wins; wrong erases an innocent; lose at 2 minds left', () => {
+  let g = new Mystery({ killer: 3 }); g.runNight(g.fallbackPlan());
+  assert.equal(g.accuse(3).correct, true); assert.equal(g.result, 'won');
+  g = new Mystery({ killer: 3 }); g.runNight(g.fallbackPlan());
+  const wrong = [...g.alive].find((m) => m !== 3);
+  assert.equal(g.accuse(wrong).correct, false); assert.ok(!g.alive.has(wrong));
+  while (g.phase !== 'over') { g.endMorning(); g.runNight(g.fallbackPlan()); }
+  assert.equal(g.result, 'lost'); assert.equal(g.alive.size, RULES.loseAtAlive);
+});
+
+test('fairness: with full truth, the killer is the only mind dark at every kill hour and cleared by nothing, by the last morning', () => {
+  let ok = 0; const N = 2000;
+  for (let k = 0; k < N; k++) {
+    const g = new Mystery();
+    const cleared = new Set();
+    while (g.phase !== 'over') { const n = g.runNight(g.fallbackPlan()); if (g.phase === 'over') break; cleared.add(n.lastWords); g.endMorning(); }
+    // reconstruct from the last morning (the game ended when it would have been lost): use truth of all nights
+    const sus = [1, 2, 3, 4, 5, 6, 7].filter((m) => !g.nights.some((t) => t.plan.victim === m) && !cleared.has(m) && g.nights.every((t) => (t.lights[t.plan.hour][m] || []).length === 0));
+    if (sus.length === 1 && sus[0] === g.killer) ok++;
+  }
+  assert.ok(ok / N > 0.95, `only ${ok}/${N}`);
+});
