@@ -427,7 +427,6 @@
       const [x1, y1] = POS[w], [x2, y2] = POS[t]; const mx = (x1 + x2) / 2 + (y1 === y2 ? 0 : (x1 < 180 ? 28 : -28)), my = (y1 + y2) / 2 + (y1 === y2 ? -30 : 0);
       el('path', { d: `M${x1} ${y1} Q${mx} ${my} ${x2} ${y2}`, class: 'eye-line' + (+w === blindEye ? ' blinded' : ''), 'data-w': w }, lines);
     }
-    const cleared = interactive ? clearedSet() : new Set();
     for (let m = 1; m <= 7; m++) {
       const [x, y] = POS[m]; const dead = !alive(m) && S.night > 0;
       const g = el('g', { class: 'm-box' + (dead ? ' dead' : '') + (S.sel === m && interactive ? ' sel' : ''), transform: `translate(${x - 55} ${y - 34})` }, svg);
@@ -439,8 +438,7 @@
       const t = el('text', { x: 10, y: 24, class: 'm-name' }, g); t.textContent = name(m);
       const id = el('text', { x: 10, y: 40, class: 'm-id' }, g); id.textContent = 'G' + m + (dead ? ' · ERASED' : '');
       if (!dead && m === blindEye) { const c = el('text', { x: 36, y: 40, class: 'blind-mark' }, g); c.textContent = 'BLINDED'; }
-      else if (!dead && cleared.has(m)) { const c = el('text', { x: 36, y: 40, class: 'cleared-mark' }, g); c.textContent = 'NOT IT'; }
-      else if (!dead && S.myMarks[m]) { const c = el('text', { x: 36, y: 40, class: 'mine-mark' }, g); c.textContent = 'NOT IT · YOU'; }
+      else if (!dead && interactive && S.myMarks[m]) { const c = el('text', { x: 36, y: 40, class: 'mine-mark' }, g); c.textContent = 'NOT IT'; }
       if (dead) el('path', { d: 'M18 6 L40 30 L30 38 L60 64', stroke: '#5a2a32', 'stroke-width': 1.5, fill: 'none' }, g);
       if (interactive && !dead) g.addEventListener('click', () => selectEye(m));
     }
@@ -532,30 +530,28 @@
     if (self) return { k: 'claim', t: `says it was ${self.me} (only its word)` };
     return { k: 'unk' };
   }
-  function clearedSet() { const c = new Set(); for (let m = 1; m <= 7; m++) if (S.deaths.some((d) => ['lit', 'vision', 'mask'].includes(statusAt(m, d).k))) c.add(m); return c; }
   function renderBook() {
     const book = $('#book'); book.innerHTML = '';
     if (!S.deaths.length) return;
     const victims = S.deaths.map((d) => d.victim);
-    const SHORT = { lit: '☀ home', dark: '☾ dark', vision: '👁 not it', clash: '⚡ lie', mask: '🎭 mask', flicker: '〰 flicker' };
+    const SHORT = { lit: '☀ home', dark: '☾ dark', vision: '🗣 last words', clash: '⚡ lie', mask: '🎭 mask', flicker: '〰 flicker' };
     let html = '<table class="sb"><tr><th></th>' + S.deaths.map((d) => `<th>† <span style="color:${color(d.victim)}">${esc(name(d.victim))}</span><small>N${d.night} · ${d.hour} a.m.</small></th>`).join('') + '<th></th></tr>';
     const facts = [];
     for (const d of S.deaths) if (d.blind === 0) facts.push(`Night ${d.night}: IT blinded <b>your eye</b>, which was aimed at <b style="color:${color(d.door.target)}">${esc(name(d.door.target))}</b>. Hiding it, or a decoy?`);
     for (const d of S.deaths) if (d.blind) facts.push(`Night ${d.night}: IT blinded <b style="color:${color(d.blind)}">${esc(name(d.blind))}</b>'s eye, which watches ${sees(d.blind).map((x) => `<b style="color:${color(x)}">${esc(name(x))}</b>`).join(' and ')}. Hiding one of them, or a decoy?`);
     for (let m = 1; m <= 7; m++) {
       if (victims.includes(m)) continue;
-      const gone = !alive(m); let cleared = false;
+      const gone = !alive(m);
       const cells = S.deaths.map((d) => {
         const st = statusAt(m, d);
-        if (['lit', 'vision', 'mask'].includes(st.k)) cleared = true;
         if (st.k === 'unk') return '<td><span class="nil">·</span></td>';
         facts.push(`<b style="color:${color(m)}">${esc(name(m))}</b> at ${esc(name(d.victim))}'s death: ${esc(st.t)}.`);
         return `<td><span class="mk ${st.k}">${st.k === 'claim' ? '💬 ' + (st.t.includes('awake') ? 'awake?' : 'asleep?') : SHORT[st.k]}</span></td>`;
       }).join('');
-      const mine = !gone && !cleared && S.myMarks[m];
-      const verdict = gone ? 'ERASED' : cleared ? 'NOT IT' : mine ? 'NOT IT · YOU' : 'SUSPECT';
-      const toggle = gone || cleared ? '' : `<button class="mark-btn${mine ? ' on' : ''}" data-m="${m}" title="${mine ? 'Put back on the suspect list' : 'I think this one is innocent'}">${mine ? '↺ suspect' : '✓ not it'}</button>`;
-      html += `<tr class="${cleared || gone || mine ? 'is-cleared' : ''}${mine ? ' mine' : ''}"><td class="s-name" style="color:${color(m)}">${esc(name(m))}</td>${cells}<td><span class="s-verdict ${gone || cleared || mine ? 'cleared' : 'suspect'}">${verdict}</span></td><td>${toggle}</td></tr>`;
+      const mine = !gone && S.myMarks[m];
+      const verdict = gone ? 'ERASED' : mine ? 'NOT IT' : 'SUSPECT';
+      const toggle = gone ? '' : `<button class="mark-btn${mine ? ' on' : ''}" data-m="${m}" title="${mine ? 'Put back on the suspect list' : 'I think this one is innocent'}">${mine ? '↺ suspect' : '✓ not it'}</button>`;
+      html += `<tr class="${gone || mine ? 'is-cleared' : ''}${mine ? ' mine' : ''}"><td class="s-name" style="color:${color(m)}">${esc(name(m))}</td>${cells}<td><span class="s-verdict ${gone || mine ? 'cleared' : 'suspect'}">${verdict}</span></td><td>${toggle}</td></tr>`;
     }
     book.onclick = (e) => { const b = e.target.closest('.mark-btn'); if (!b) return; const m = +b.dataset.m; S.myMarks[m] = !S.myMarks[m]; saveMarks(); S.mapKey = null; renderAll(); };
     book.innerHTML = html + '</table>' + (facts.length ? `<ul class="facts">${facts.map((f) => `<li>${f}</li>`).join('')}</ul>` : '<p class="nb-tip">Pull recordings. What the eyes saw fills this in.</p>');
