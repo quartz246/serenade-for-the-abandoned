@@ -102,3 +102,17 @@ test('locate: resolved instantly, one per 5 s per seat', () => {
   assert.equal(r.locate(s, 99, 5000).result, 'miss');
   assert.deepEqual(r.stats.locate, { hits: 1, calls: 2 });
 });
+
+test('CANARY: hidden room state never reaches the ghost prompt', async () => {
+  const { buildPrompt, GHOST_SYSTEM } = await import('../server/predict-agents.js');
+  const r = new Room({ rng: () => 0 }); r.startRound(0);
+  r.calls.set(r.seats[0].seat, { board: '__ZQX__', at: 0, legal: 2, kind: 'agent' });   // crowd's pending call
+  for (const b of Object.values(r.boards)) if (b.id !== r.ghost) { b.seen = -98765; b.counter = -98765; b.loudRank = '__LOUDCANARY__'; }
+  r.stats.human.hits = -424242;
+  const v = r.ghostView(0, 'canary run');
+  const text = GHOST_SYSTEM + '\n' + buildPrompt(['on G' + v.board], v);
+  for (const c of ['__ZQX__', '-98765', '__LOUDCANARY__', '-424242']) assert.ok(!text.includes(c), `leaked ${c}`);
+  // and the view object itself carries none of it
+  const raw = JSON.stringify(v);
+  for (const c of ['__ZQX__', '-98765', '__LOUDCANARY__', '-424242']) assert.ok(!raw.includes(c), `view leaked ${c}`);
+});
