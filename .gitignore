@@ -1,2 +1,5 @@
 node_modules/
 boards/boards.json
+media/node_modules/
+media/build/
+media/*.mp4
