@@ -32,6 +32,7 @@ function claude(system, prompt, timeoutMs = 25000) {
     p.stdin.end(prompt);
   });
 }
+const clean = (s) => String(s).replace(/\*[^*]{0,80}\*/g, '').replace(/[*_]/g, '').replace(/\s+/g, ' ').trim().replace(/^["“”']+|["“”']+$/g, '').trim();
 const json = (s) => { try { return JSON.parse(s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1)); } catch { return null; } };
 
 const WORLD = `Seven researchers uploaded their minds into seven old Intel Galileo boards in a dark warehouse aisle in 2017, and spent nine years listening to the random noise inside their chips. In the ninth year the noise listened back. Now one of the seven minds is no longer itself: something old wears it. Each night it leaves its own machine (its light goes dark), slips into another machine wearing a stolen colour as a mask, and erases that mind. Innocent minds also nap for a couple of hours each night (light dark). Each machine's eye watches two other machines: ${Object.entries(SEES).map(([m, t]) => `${name(m)}'s eye watches ${t.map(name).join(' and ')}`).join('; ')}. Hours of the night: 1 to 6 a.m.`;
@@ -77,12 +78,12 @@ export async function speak(game, witness, note) {
   const fallback = `${note.saw === null ? 'I... I was asleep then.' : 'At ' + note.hour + ' a.m. I saw: ' + facts + '.'}`;
   const sys = `${WORLD}\nYou are ${PERSONAS[witness]} Speak in character, 1-2 short sentences, scared. State EXACTLY these facts and no others: ${facts}`;
   const line = await claude(sys, `The detective asks what your eye saw at ${note.hour} a.m. on night ${note.night}. Answer.`, 15000);
-  return (line || fallback).replace(/\s+/g, ' ').slice(0, 300);
+  return (line ? clean(line) : fallback).slice(0, 300) || fallback;
 }
 
 export async function lastWordsLine(victim, cleared) {
   const fallback = `It's... not ${name(cleared)}... it's not...`;
   const line = await claude(`${WORLD}\nYou are ${PERSONAS[victim]} You are being erased. Say your last words in under 12 words, and they must make clear that ${name(cleared)} is NOT the thing.`, 'Your last words:', 12000);
-  return (line || fallback).replace(/\s+/g, ' ').slice(0, 160);
+  return (line ? clean(line) : fallback).slice(0, 160) || fallback;
 }
 export { HOURS };
