@@ -198,3 +198,9 @@ table.nb th, table.nb td { padding: 3px 7px; text-align: center; border: 1px sol
 table.nb th.killhour { color: var(--blood); } table.nb td.killcol { background: rgba(196,34,58,.08); }
 table.nb td.name { text-align: left; } table.nb td.dark { background: #050606; } table.nb td.gone { background: repeating-linear-gradient(45deg, #120a0b 0 4px, #050606 4px 8px); }
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--dc); box-shadow: 0 0 6px var(--dc); margin: 0 1px; }
+
+.mark-btn { background: none; border: 1px solid #2a3c38; color: var(--dim); font-family: var(--vt); font-size: 14px; padding: 1px 7px; border-radius: 2px; white-space: nowrap; }
+.mark-btn:hover { border-color: var(--rot2); color: var(--bone); }
+.mark-btn.on { border-color: var(--gold); color: var(--gold); }
+tr.mine .s-verdict { color: var(--gold); }
+.mine-mark { fill: var(--gold); font-family: var(--vt); font-size: 12px; }

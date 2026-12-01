@@ -7,7 +7,7 @@
   const S = {
     minds: {}, sees: {}, hours: [1, 2, 3, 4, 5, 6], rules: {},
     alive: [1, 2, 3, 4, 5, 6, 7], night: 0, notes: [], deaths: [], questionsLeft: 0, phase: 'title',
-    sel: null, erased: [], pending: false, ws: null, tapes: {},
+    sel: null, erased: [], pending: false, ws: null, tapes: {}, myMarks: {},
   };
   const name = (m) => (+m === 0 ? 'Your eye' : S.minds[m]?.name || 'G' + m);
   const color = (m) => (+m === 0 ? '#d9d2bf' : S.minds[m]?.color || '#888');
@@ -21,6 +21,8 @@
   const NS = 'http://www.w3.org/2000/svg';
   const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (parent) parent.appendChild(e); return e; };
   const latest = () => S.deaths[S.deaths.length - 1];
+  const saveMarks = () => { try { if (S.gid) sessionStorage.setItem('daemon-marks-' + S.gid, JSON.stringify(S.myMarks)); } catch {} };
+  const loadMarks = () => { try { S.myMarks = JSON.parse(sessionStorage.getItem('daemon-marks-' + S.gid) || '{}'); } catch { S.myMarks = {}; } };
 
   // ================= audio: a room, a choir that is not quite a choir, the static =================
   const A = { ctx: null, master: null, verb: null, muted: false, hiss: null };
@@ -340,7 +342,7 @@
   // back on the line: restore the game exactly where it was
   function resumed(m) {
     $('#lost').hidden = true; clearInterval(nightTimer); clearInterval(termTimer);
-    S.gid = m.gid; Object.assign(S, { alive: m.alive, night: m.night, notes: m.notes, deaths: m.deaths, questionsLeft: m.questionsLeft, watch: m.watch, phase: m.phase === 'dusk' ? 'morning' : m.phase, pending: false });
+    S.gid = m.gid; loadMarks(); Object.assign(S, { alive: m.alive, night: m.night, notes: m.notes, deaths: m.deaths, questionsLeft: m.questionsLeft, watch: m.watch, phase: m.phase === 'dusk' ? 'morning' : m.phase, pending: false });
     for (const a of m.answers || []) S.tapes[a.night + ':' + a.witness] = a;
     if (m.phase === 'dusk') { S.phase = 'night'; send({ type: 'sleep' }); }
     if (S.phase === 'morning') { show('#game'); if (m.morning) deathCard(m.morning); $('#sub').textContent = 'Back on the line. Your game is where you left it.'; }
@@ -438,6 +440,7 @@
       const id = el('text', { x: 10, y: 40, class: 'm-id' }, g); id.textContent = 'G' + m + (dead ? ' · ERASED' : '');
       if (!dead && m === blindEye) { const c = el('text', { x: 36, y: 40, class: 'blind-mark' }, g); c.textContent = 'BLINDED'; }
       else if (!dead && cleared.has(m)) { const c = el('text', { x: 36, y: 40, class: 'cleared-mark' }, g); c.textContent = 'NOT IT'; }
+      else if (!dead && S.myMarks[m]) { const c = el('text', { x: 36, y: 40, class: 'mine-mark' }, g); c.textContent = 'NOT IT · YOU'; }
       if (dead) el('path', { d: 'M18 6 L40 30 L30 38 L60 64', stroke: '#5a2a32', 'stroke-width': 1.5, fill: 'none' }, g);
       if (interactive && !dead) g.addEventListener('click', () => selectEye(m));
     }
@@ -549,9 +552,12 @@
         facts.push(`<b style="color:${color(m)}">${esc(name(m))}</b> at ${esc(name(d.victim))}'s death: ${esc(st.t)}.`);
         return `<td><span class="mk ${st.k}">${st.k === 'claim' ? '💬 ' + (st.t.includes('awake') ? 'awake?' : 'asleep?') : SHORT[st.k]}</span></td>`;
       }).join('');
-      const verdict = gone ? 'ERASED' : cleared ? 'NOT IT' : 'SUSPECT';
-      html += `<tr class="${cleared || gone ? 'is-cleared' : ''}"><td class="s-name" style="color:${color(m)}">${esc(name(m))}</td>${cells}<td><span class="s-verdict ${gone || cleared ? 'cleared' : 'suspect'}">${verdict}</span></td></tr>`;
+      const mine = !gone && !cleared && S.myMarks[m];
+      const verdict = gone ? 'ERASED' : cleared ? 'NOT IT' : mine ? 'NOT IT · YOU' : 'SUSPECT';
+      const toggle = gone || cleared ? '' : `<button class="mark-btn${mine ? ' on' : ''}" data-m="${m}" title="${mine ? 'Put back on the suspect list' : 'I think this one is innocent'}">${mine ? '↺ suspect' : '✓ not it'}</button>`;
+      html += `<tr class="${cleared || gone || mine ? 'is-cleared' : ''}${mine ? ' mine' : ''}"><td class="s-name" style="color:${color(m)}">${esc(name(m))}</td>${cells}<td><span class="s-verdict ${gone || cleared || mine ? 'cleared' : 'suspect'}">${verdict}</span></td><td>${toggle}</td></tr>`;
     }
+    book.onclick = (e) => { const b = e.target.closest('.mark-btn'); if (!b) return; const m = +b.dataset.m; S.myMarks[m] = !S.myMarks[m]; saveMarks(); S.mapKey = null; renderAll(); };
     book.innerHTML = html + '</table>' + (facts.length ? `<ul class="facts">${facts.map((f) => `<li>${f}</li>`).join('')}</ul>` : '<p class="nb-tip">Pull recordings. What the eyes saw fills this in.</p>');
   }
 
@@ -559,7 +565,7 @@
     $('#night-label').textContent = S.night ? 'NIGHT ' + S.night : '';
     $('#alive-label').textContent = S.night ? `${S.alive.length} MINDS REMAIN` : '';
     if (S.phase === 'morning' || S.phase === 'dusk') {
-      const k = JSON.stringify([S.alive, S.sel, S.night, S.notes.length, S.watch]); if (k !== S.mapKey) { S.mapKey = k; drawMap($('#map'), { interactive: true }); }
+      const k = JSON.stringify([S.alive, S.sel, S.night, S.notes.length, S.watch, S.myMarks]); if (k !== S.mapKey) { S.mapKey = k; drawMap($('#map'), { interactive: true }); }
       renderDeck(); renderBook(); renderWall();
     }
   }
@@ -626,7 +632,7 @@
       const lies = document.createElement('p'); lies.className = 'nb-tip'; lies.textContent = `IT forged ${m.lies} recording${m.lies === 1 ? '' : 's'} for you.`; rv.appendChild(lies);
     }, m.result === 'won' ? 600 : 1400);
   }
-  $('#again').onclick = () => { Object.assign(S, { notes: [], deaths: [], erased: [], tapes: {}, mapKey: null, night: 0, sel: null, watch: null, gid: null, alive: [1, 2, 3, 4, 5, 6, 7], phase: 'starting' }); MON.mode = 'standby'; MON.eye = null; send({ type: 'start' }); };
+  $('#again').onclick = () => { Object.assign(S, { notes: [], deaths: [], erased: [], tapes: {}, myMarks: {}, mapKey: null, night: 0, sel: null, watch: null, gid: null, alive: [1, 2, 3, 4, 5, 6, 7], phase: 'starting' }); MON.mode = 'standby'; MON.eye = null; send({ type: 'start' }); };
 
   requestAnimationFrame(frame);
 })();
