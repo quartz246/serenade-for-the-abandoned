@@ -15,6 +15,7 @@ const WEB = join(ROOT, 'web/predict/');
 const LOG = join(ROOT, 'data/predictions.jsonl');
 mkdirSync(join(ROOT, 'data'), { recursive: true });
 const PORT = +process.env.PORT || 8190;
+const BUILD = (await readFile(join(WEB, 'index.html'), 'utf8')).match(/data-build="([^"]+)"/)?.[1] || 'unstamped';
 
 const room = new Room({ watch: process.env.WATCH || 'facing-approach', level: +process.env.LEVEL || 1 });
 new SeatAgents(room);
@@ -31,9 +32,9 @@ room.on('roundEnd', (e) => all({ type: 'roundEnd', ...e }));
 room.on('flicker', (f) => { for (const [ws, c] of clients) if (c.seat && room.sees(c.seat).includes(f.board)) send(ws, { type: 'flicker', ...f }); });
 room.on('call', (c) => all({ type: 'call', seat: c.seat }));
 room.on('loud', ({ at, loud }) => { for (const [ws, c] of clients) if (c.seat) send(ws, { type: 'loud', at, mine: loud[c.seat].level, rank: loud[c.seat].rank }); });
-room.on('located', (r) => appendFileSync(LOG, JSON.stringify(r) + '\n'));
+room.on('located', (r) => appendFileSync(LOG, JSON.stringify({ ...r, build: BUILD }) + '\n'));
 room.on('result', (r) => {
-  appendFileSync(LOG, JSON.stringify(r) + '\n');
+  appendFileSync(LOG, JSON.stringify({ ...r, build: BUILD }) + '\n');
   for (const [ws, c] of clients) send(ws, c.seat === r.seat ? { type: 'result', ...r } : { type: 'result', seat: r.seat, kind: r.kind, result: r.result });
   room.emitState(Date.now());
 });
@@ -75,4 +76,4 @@ wss.on('connection', (ws) => {
   });
   ws.on('close', () => { const c = clients.get(ws); clients.delete(ws); if (c?.seat) room.leave(c.seat); room.emitState(Date.now()); });
 });
-server.listen(PORT, '127.0.0.1', () => console.log(`DAEMON predict on 127.0.0.1:${PORT} ghost=${process.env.GHOST || 'claude'} watch=${room.watchName}`));
+server.listen(PORT, '127.0.0.1', () => console.log(`DAEMON predict build=${BUILD} on 127.0.0.1:${PORT} ghost=${process.env.GHOST || 'claude'} watch=${room.watchName}`));
