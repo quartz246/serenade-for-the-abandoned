@@ -239,10 +239,12 @@
     if (d.lastWords === m) return { k: 'vision', t: `${name(d.victim)}'s vision: not it` };
     const reps = S.notes.filter((n) => n.night === d.night && n.saw && n.saw[m] !== undefined && n.witness !== m);
     const lit = reps.filter((n) => n.saw[m] && n.saw[m].includes(m)), dark = reps.filter((n) => n.saw[m] && !n.saw[m].includes(m));
+    const self = S.notes.find((n) => n.night === d.night && n.witness === m && n.me);
     if (lit.length && dark.length) return { k: 'clash', t: `${lit.map((n) => name(n.witness)).join('/')} saw it glowing, ${dark.map((n) => name(n.witness)).join('/')} saw it dark — someone lies` };
-    if (lit.length) return { k: 'lit', t: `glowing (${lit.map((n) => name(n.witness)).join(', ')} saw)` };
-    if (dark.length) return { k: 'dark', t: `dark (${dark.map((n) => name(n.witness)).join(', ')} saw)` };
-    if (S.notes.some((n) => n.night === d.night && n.witness === m && n.saw === null)) return { k: 'asleep', t: 'says it was asleep' };
+    if (dark.length && self && self.me === 'awake') return { k: 'clash', t: `says it was awake, but ${dark.map((n) => name(n.witness)).join('/')} saw its light dark — caught lying` };
+    if (lit.length) return { k: 'lit', t: `glowing (${lit.map((n) => name(n.witness)).join(', ')} saw) — it was home` };
+    if (dark.length) return { k: 'dark', t: `dark (${dark.map((n) => name(n.witness)).join(', ')} saw) — asleep, or IT${self ? ` · says it was ${self.me}` : ''}` };
+    if (self) return { k: 'claim', t: `says it was ${self.me} (only its word)` };
     return { k: 'unk', t: 'no one has told you' };
   }
   function renderBook() {
@@ -260,7 +262,7 @@
       const cleared = marks.some((x) => x.k === 'lit' || x.k === 'vision');
       const row = document.createElement('div'); row.className = 'sus' + (cleared ? ' is-cleared' : '') + (gone ? ' gone' : '');
       row.innerHTML = `<div class="s-name" style="color:${color(m)}">${esc(name(m))}</div>
-        <div class="s-marks">${marks.map((x) => `<span class="mk ${x.k}" title="${esc(x.t)}">${{ lit: '☀', dark: '☾', asleep: 'z', vision: '👁', clash: '⚡', unk: '?', mask: '🎭' }[x.k]} ${esc(name(x.d.victim))}: ${esc(x.t)}</span>`).join('')}</div>
+        <div class="s-marks">${marks.map((x) => `<span class="mk ${x.k}" title="${esc(x.t)}">${{ lit: '☀', dark: '☾', asleep: 'z', vision: '👁', clash: '⚡', unk: '?', mask: '🎭', claim: '💬' }[x.k]} ${esc(name(x.d.victim))}: ${esc(x.t)}</span>`).join('')}</div>
         <div class="s-verdict ${gone ? 'cleared' : cleared ? 'cleared' : 'suspect'}">${gone ? 'ERASED' : cleared ? 'CLEARED' : 'SUSPECT'}</div>`;
       book.appendChild(row);
     }

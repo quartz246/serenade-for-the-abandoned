@@ -79,7 +79,7 @@ wss.on('connection', (ws) => {
         const note = g.ask(witness, hour, lie, n);
         if (note.error) return send({ type: 'error', text: note.error });
         const line = await speak(g, witness, note);
-        ev('ask', { witness, night: n, hour, isKiller: witness === g.killer, truth: g.trueSight(witness, hour, n), told: note.saw, line });
+        ev('ask', { witness, night: n, hour, isKiller: witness === g.killer, truth: g.trueSight(witness, hour, n), told: note.saw, me: note.me, line });
         send({ type: 'answer', ...note, line, voice: register(witness, line) });
         state();
       } else if (m.type === 'accuse') {

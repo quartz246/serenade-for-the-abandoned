@@ -105,8 +105,15 @@ export class Mystery {
     this.questionsLeft--;
     let saw = this.trueSight(witness, hour, night);
     let lied = false;
-    if (witness === this.killer) { saw = this.sanitizeLie(witness, lie, saw); lied = JSON.stringify(saw) !== JSON.stringify(this.trueSight(witness, hour, night)); }
-    const note = { night, witness, hour, saw, asleep: saw === null };
+    const t = this.nights[night - 1];
+    // where the mind itself was at that hour: innocents truthfully; IT claims whatever it likes
+    let me = (t.naps[witness] || []).includes(hour) ? 'asleep' : 'awake';
+    if (witness === this.killer) {
+      saw = this.sanitizeLie(witness, lie && lie.saw !== undefined ? lie.saw : lie, saw);
+      me = lie && (lie.me === 'awake' || lie.me === 'asleep') ? lie.me : 'asleep';
+      lied = JSON.stringify(saw) !== JSON.stringify(this.trueSight(witness, hour, night)) || me === 'awake';
+    }
+    const note = { night, witness, hour, saw, me, asleep: saw === null };
     this.notes.push(note);
     this._lies = (this._lies || 0) + (lied ? 1 : 0);
     return note;

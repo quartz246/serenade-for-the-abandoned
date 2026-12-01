@@ -183,3 +183,4 @@ td.c.clash { box-shadow: inset 0 0 0 2px var(--blood); animation: clash 1.4s inf
 .sus.gone { opacity: .35; } .sus.gone .s-name { text-decoration: line-through; }
 .death .d-sub { color: #b9a1a6; font-style: italic; font-size: 15px; margin-top: 6px; }
 .mk.mask { color: #e2b6ff; border-color: #6a3f86; background: rgba(160, 90, 220, .08); white-space: normal; }
+.mk.claim { color: #b8c4c0; border-style: dotted; }

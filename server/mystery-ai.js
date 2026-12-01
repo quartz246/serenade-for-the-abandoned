@@ -61,21 +61,22 @@ export async function killerLie(game, hour, night) {
   const sys = `${WORLD}\nYou ARE the thing wearing ${name(k)}. The detective is questioning you. Reply with JSON only.`;
   const prompt = `The detective asks you (${name(k)}) what your eye saw at ${hour} a.m. on night ${night}. Your eye watches ${SEES[k].map(name).join(' and ')}.
 Your eye kept recording while you were away. What it really recorded: ${JSON.stringify(Object.fromEntries(Object.entries(truth || {}).map(([t, v]) => [name(t), v && v.length ? v.map(name) : 'dark'])))}.
-You cannot say you were asleep: everyone knows the eyes keep recording. Other minds also watch those machines and may contradict you. Report what protects you: the truth, or a lie.
-Reply only: {"saw": {"${name(SEES[k][0])}": ["colour names inside, or empty for dark"], "${name(SEES[k][1])}": [...]}}`;
+Everyone knows the eyes keep recording even while a mind sleeps, so saying you slept does not excuse your eye. You must also say where YOU were at that hour: "asleep" or "awake" (you were really away killing; innocent sleepers are dark too, so "asleep" is the safe claim, but if someone saw your light glowing... it wasn't). Other minds also watch those machines and may contradict you. Report what protects you: the truth, or a lie.
+Reply only: {"me": "asleep" or "awake", "saw": {"${name(SEES[k][0])}": ["colour names inside, or empty for dark"], "${name(SEES[k][1])}": [...]}}`;
   const r = json(await claude(sys, prompt) || '');
   if (!r) return truth;                                    // fallback: the truth
   const toIds = (arr) => (Array.isArray(arr) ? arr : []).map((s) => Number(Object.keys(MINDS).find((m) => MINDS[m].name.toLowerCase() === String(s).toLowerCase()))).filter(Boolean);
   const out = {}; for (const t of SEES[k]) out[t] = toIds(r.saw?.[name(t)]);
-  return out;
+  return { me: r.me === 'awake' ? 'awake' : 'asleep', saw: out };
 }
 
 // ---- every mind's spoken line (facts fixed; the LLM only phrases) ----
 export async function speak(game, witness, note) {
-  const facts = note.saw === null ? 'my machine was already erased, it recorded nothing'
-    : Object.entries(note.saw).map(([t, v]) => `${name(t)}'s machine: ${v === null ? 'already gone' : v.length ? v.map(name).join(' and ') + (v.length > 1 ? ' (two colours in one machine!)' : '') : 'dark'}`).join('; ');
+  const self = note.me === 'asleep' ? `I was ASLEEP at ${note.hour} a.m. (my light was dark), but my eye kept recording. ` : note.me === 'awake' ? `I was AWAKE at ${note.hour} a.m. ` : '';
+  const facts = self + (note.saw === null ? 'my machine was already erased, it recorded nothing'
+    : 'My eye recorded: ' + Object.entries(note.saw).map(([t, v]) => `${name(t)}'s machine: ${v === null ? 'already gone' : v.length ? v.map(name).join(' and ') + (v.length > 1 ? ' (two colours in one machine!)' : '') : 'dark'}`).join('; '));
   const fallback = `${note.saw === null ? 'My eye... it recorded nothing.' : 'At ' + note.hour + ' a.m. my eye recorded: ' + facts + '.'}`;
-  const sys = `${WORLD}\nYou are ${PERSONAS[witness]} Speak in character, 1-2 short sentences, scared. You are replaying what your eye recorded (it records even while you sleep). State EXACTLY these facts and no others: ${facts}`;
+  const sys = `${WORLD}\nYou are ${PERSONAS[witness]} Speak in character, 1-2 short sentences, scared. You are replaying what your eye recorded (it records even while you sleep). First say whether you were asleep or awake, then what your eye recorded. State EXACTLY these facts and no others: ${facts}`;
   const line = await claude(sys, `The detective asks what your eye saw at the moment of the killing (${note.hour} a.m., night ${note.night}). Answer.`, 15000);
   return (line ? clean(line) : fallback).slice(0, 300) || fallback;
 }
