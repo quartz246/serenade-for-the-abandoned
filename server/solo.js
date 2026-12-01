@@ -1,11 +1,13 @@
 // DAEMON single player. Deterministic engine: time only enters through step(now).
-// Rules (owner, Nov 30): the host is fixed per level and the ghost must pass all 6 other boards to reach it.
-// The board you watch from glows green; if the ghost's route jumps onto your green board, it has you.
-// You cannot watch from the host's camera (that seat would always win).
+// Rules (owner, Nov 30): the FUNNEL. No loop. Boards face the host G1 (see funnel.js).
+// A level = which camera-visible jumps are open; the ghost goes from the back row to the host.
+// The board you watch from glows green; if the ghost's path jumps onto your green board, it has you.
+// The host and back-row cameras are locked (those seats would win every level).
 // Kept: writing is light, 10 s silence drags it back, it sees only through its own board's camera,
 // one gun (real reboot), 20 words per jump, at most one word per 0.4 s.
 import { EventEmitter } from 'node:events';
-import { N, COLORS, sees, legalNext, soloLevel, SOLO_LEVELS } from './graph.js';
+import { N, COLORS } from './graph.js';
+import { HOST, LOCKED, SEATS, sees, legalNext, level as funnelLevel, LEVELS } from './funnel.js';
 
 export const SOLO_RULES = {
   tokenMs: 400,      // at most one word per 0.4 s
@@ -17,7 +19,6 @@ export const SOLO_RULES = {
   waitMs: 1000,      // the ghost's WAIT word: 1 s of darkness (still counts toward silence)
 };
 
-const wrap = (i) => ((i - 1 + N * 10) % N) + 1;
 export const WORD_RE = /^(?:[A-Za-z]{1,14}|G[1-7])$/;
 
 export class Solo extends EventEmitter {
@@ -26,10 +27,11 @@ export class Solo extends EventEmitter {
     this.rules = { ...SOLO_RULES, ...rules };
     this.rng = rng;
     this.phase = 'ready';
-    const L = soloLevel(level);
-    this.level = SOLO_LEVELS.indexOf(SOLO_LEVELS.find((x) => x.set === L.set && x.host === L.host)) + 1;
-    this.host = L.host;
-    this.open = L.routes;         // the routes this level allows (the ghost may switch between them)
+    this.level = Math.max(1, Math.min(LEVELS.length, level));
+    const L = funnelLevel(this.level);
+    this.host = HOST;
+    this.openJumps = L.open;      // [[from, to], ...] drawn on the map
+    this.open = L.routes;         // every route those jumps allow (the ghost may switch between them)
     this.startCam = startCam;
     this.cam = null;              // board you watch from = your green light
     this.switching = null;        // { to, at } while the camera warms up
@@ -41,9 +43,9 @@ export class Solo extends EventEmitter {
     const route = this.open[Math.floor(this.rng() * this.open.length)];
     this.ghost = route[0];
     // your first camera: not the host, not the ghost's board, and out of sight both ways if possible
-    const ok = (w) => w !== this.host && w !== this.ghost;
-    const hidden = [1, 2, 3, 4, 5, 6, 7].filter((w) => ok(w) && !sees(w).includes(this.ghost) && !sees(this.ghost).includes(w));
-    const pool = hidden.length ? hidden : [1, 2, 3, 4, 5, 6, 7].filter(ok);
+    const ok = (w) => SEATS.includes(w) && w !== this.ghost;
+    const hidden = SEATS.filter((w) => ok(w) && !sees(w).includes(this.ghost) && !sees(this.ghost).includes(w));
+    const pool = hidden.length ? hidden : SEATS.filter(ok);
     this.cam = this.startCam && ok(this.startCam) ? this.startCam : pool[Math.floor(this.rng() * pool.length)];
     this.history = [this.ghost];
     this.path = [this.ghost];
@@ -170,7 +172,7 @@ export class Solo extends EventEmitter {
 
   // ---- the player ----
   switchTo(board, now) {
-    if (this.phase !== 'night' || board < 1 || board > N || board === this.host || board === this.cam && !this.switching) return;
+    if (this.phase !== 'night' || board < 1 || board > N || LOCKED.includes(board) || board === this.cam && !this.switching) return;
     this.switching = { to: board, at: now + this.rules.switchMs };
     this.viewChanged(now); // your green goes out while the camera warms up
     this.emitState(now);
@@ -199,7 +201,8 @@ export class Solo extends EventEmitter {
   state(now) {
     return {
       type: 'state', phase: this.phase, now,
-      level: this.level, maxLevel: SOLO_LEVELS.length, host: this.host,
+      level: this.level, maxLevel: LEVELS.length, host: this.host, locked: LOCKED,
+      openJumps: this.openJumps, routes: this.open.length,
       cam: this.cam, switching: this.switching ? { to: this.switching.to, at: this.switching.at } : null,
       sees: this.playerSees(), dark: [...this.dark.keys()],
       gun: { charge: this.gunCharge(now), ready: this.gunCharge(now) >= 1 },

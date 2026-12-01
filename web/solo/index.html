@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#050605">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=1796100000">
 </head>
 <body data-screen="title" data-phase="none">
 <div class="grain" aria-hidden="true"></div>
@@ -28,18 +28,18 @@
     <p class="tag">It can see your camera. You can't see behind you.</p>
     <ol class="rules">
       <li><span>Every word it writes flashes the board it is on. You hear every word.</span></li>
-      <li><span>Your camera sees the next two boards. The board you watch from glows <b class="g">green</b>: that is you.</span></li>
-      <li><span>It must pass through every board to reach the <b class="hst">HOST</b>. If its path jumps onto your green board, it has you.</span></li>
-      <li><span>It can only see your green from one or two boards behind you. You can never both see each other.</span></li>
+      <li><span>It starts at the back of the aisle and must reach the <b class="hst">HOST</b> at the front.</span></li>
+      <li><span>Your camera sees two boards toward the host. The board you watch from glows <b class="g">green</b>: that is you.</span></li>
+      <li><span>If its path jumps onto your green board, it has you.</span></li>
       <li><span>One shot. Hit its board and it dies. Miss and that board is dark for a minute while your gun reloads.</span></li>
     </ol>
     <div class="row">
       <div class="level" role="group" aria-label="Night">
         <span class="lbl">NIGHT</span>
         <button id="lvMinus" class="step" type="button" aria-label="Earlier night">&minus;</button>
-        <output id="lvOut">01</output>
+        <input id="lvOut" type="number" min="1" max="315" value="1" inputmode="numeric" aria-label="Night number">
         <button id="lvPlus" class="step" type="button" aria-label="Later night">+</button>
-        <span class="dim small">/ 15</span>
+        <span class="dim small" id="lvMax">/ 315</span>
       </div>
       <button id="beginBtn" class="btn primary" type="button">BEGIN THE NIGHT</button>
     </div>
@@ -74,7 +74,7 @@
   <aside class="panel">
     <section class="card mapcard">
       <h2><span>AISLE MAP</span><span id="mapState" class="state">YOU ON G-</span></h2>
-      <svg id="map" class="map" viewBox="0 8 360 236" role="group" aria-label="The aisle from above: seven boards on two racks. Click a board to watch from it."></svg>
+      <svg id="map" class="map" viewBox="0 0 320 350" role="group" aria-label="The aisle from above, narrowing to the host. Click a seat to watch from it."></svg>
       <div class="sub" id="mapHint">Click a board to watch from it. The green ring is you.</div>
     </section>
 
@@ -120,6 +120,6 @@
 
 <div id="caughtFx" class="caughtfx" hidden aria-hidden="true"><div class="cf-txt" data-text="FOUND YOU">FOUND YOU</div></div>
 <div id="mockBadge" class="mockbadge" hidden>MOCK SERVER &middot; X reveal ghost &middot; E end</div>
-<script src="app.js"></script>
+<script src="app.js?v=1796100000"></script>
 </body>
 </html>

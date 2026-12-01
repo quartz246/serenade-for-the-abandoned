@@ -13,8 +13,10 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const pad = (n, w = 2) => String(n).padStart(w, '0');
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const wrap = (i) => ((i - 1 + N * 10) % N) + 1;
-  const seesOf = (b) => [wrap(b + 1), wrap(b + 2)];
+  // The funnel (owner, Nov 30): fixed cameras, every board faces the host G1. No loop.
+  const SEES = { 1: [2, 3], 2: [1, 3], 3: [1, 2], 4: [2, 3], 5: [2, 3], 6: [4, 5], 7: [4, 5] };
+  const DEFAULT_LOCKED = [1, 6, 7];
+  const seesOf = (b) => SEES[b] || [];
   function hexRgb(hex) {
     const h = String(hex || '#ffffff').replace('#', '');
     const f = h.length === 3 ? h.split('').map((c) => c + c).join('') : h.padEnd(6, 'f');
@@ -52,8 +54,10 @@
   const darkSet = () => new Set((G.st && G.st.dark) || []);
   const isSwitching = () => !!(G.st && G.st.switching);
   const ownDark = () => darkSet().has(myCam());
-  const hostId = () => (G.st && G.st.host) || 0;
-  const maxLevel = () => (G.st && G.st.maxLevel) || 15;
+  const hostId = () => (G.st && G.st.host) || 1;
+  const maxLevel = () => (G.st && G.st.maxLevel) || G.maxLevel || 315;
+  const lockedSet = () => new Set((G.st && G.st.locked) || DEFAULT_LOCKED);
+  const routesLabel = () => { const k = G.st && G.st.routes; return k ? `${k} route${k === 1 ? '' : 's'} tonight` : 'routes unknown'; };
   const nightLabel = () => `NIGHT ${(G.st && G.st.level) || G.level} / ${maxLevel()}`;
   // the 2 boards the feed shows (layout); empty `sees` from the server means blind right now
   const viewBoards = () => (myCam() ? seesOf(myCam()) : []);
@@ -421,41 +425,31 @@
     },
   };
 
-  /* ---------------- floor map: the aisle, top-down ----------------
-     Two racks face each other across the aisle. Top row G2 G3 G4 G5 (left→right),
-     bottom row G6 G7 G1 (right→left): a racetrack G1 → G2 … G5 → G6 → G7 → G1. */
+  /* ---------------- floor map: the funnel, top-down ----------------
+     Back of the aisle at the top, host at the bottom. No loop: nothing leads from the host back up.
+       back   G6  G7   (locked)
+       middle G4  G5
+       front  G2  G3
+       host     G1     (locked) */
   const SVGNS = 'http://www.w3.org/2000/svg';
-  const MAP_POS = { 2: [60, 66], 3: [140, 66], 4: [220, 66], 5: [300, 66], 6: [300, 180], 7: [180, 180], 1: [60, 180] };
-  const isTop = (i) => i >= 2 && i <= 5;
+  const MAP_POS = { 6: [100, 52], 7: [220, 52], 4: [100, 140], 5: [220, 140], 2: [100, 228], 3: [220, 228], 1: [160, 306] };
   const Map7 = {
-    el: null, nodes: {}, cone: null, center: null,
+    el: null, nodes: {}, cone: null, jumps: null, jumpKey: '',
     pos(i) { return MAP_POS[i]; },
     mk(tag, attrs, parent) { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; },
     init() {
       const s = (this.el = $('#map'));
-      // racks (shelving) behind each row, and the aisle floor between them
-      // racks run behind each row of boards; the aisle floor is between them
-      this.mk('rect', { class: 'rack', x: 16, y: 50, width: 328, height: 32 }, s);
-      this.mk('rect', { class: 'rack', x: 16, y: 164, width: 328, height: 32 }, s);
-      for (let x = 16; x <= 344; x += 41) { this.mk('line', { class: 'rack-l', x1: x, y1: 50, x2: x, y2: 82 }, s); this.mk('line', { class: 'rack-l', x1: x, y1: 164, x2: x, y2: 196 }, s); }
-      this.mk('rect', { class: 'aisle', x: 16, y: 82, width: 328, height: 82 }, s);
-      this.mk('line', { class: 'aisle-c', x1: 26, y1: 123, x2: 334, y2: 123 }, s);
-      // travel path G1→G2→…→G7→G1 with chevrons at each link midpoint
-      const order = [1, 2, 3, 4, 5, 6, 7];
-      const pts = order.concat([1]).map((b) => this.pos(b).join(',')).join(' ');
-      this.mk('polyline', { class: 'track', points: pts }, s);
-      for (let k = 0; k < order.length; k++) {
-        const [x1, y1] = this.pos(order[k]), [x2, y2] = this.pos(order[(k + 1) % order.length]);
-        const deg = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
-        this.mk('path', { class: 'arrow', d: 'M-4,-4.5 L4,0 L-4,4.5 Z', transform: `translate(${(x1 + x2) / 2},${(y1 + y2) / 2}) rotate(${deg.toFixed(1)})` }, s);
-      }
+      const defs = this.mk('defs', {}, s);
+      const mkr = this.mk('marker', { id: 'jhead', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
+      this.mk('path', { d: 'M0,0 L10,5 L0,10 Z', class: 'jhead' }, mkr);
+      // two open walls narrowing to the host: a funnel, never a closed shape
+      this.mk('polyline', { class: 'wall', points: '34,14 34,248 128,334' }, s);
+      this.mk('polyline', { class: 'wall', points: '286,14 286,248 192,334' }, s);
+      [['BACK', 52], ['MIDDLE', 140], ['FRONT', 228]].forEach(([t, y]) => { const e = this.mk('text', { class: 'row', x: 160, y: y + 4 }, s); e.textContent = t; });
+      this.jumps = this.mk('g', { class: 'jumps' }, s);
       this.cone = this.mk('polygon', { class: 'cone', points: '' }, s);
-      const c1 = this.mk('text', { class: 'center', x: 180, y: 119 }, s);
-      const c2 = this.mk('text', { class: 'center', x: 180, y: 134 }, s);
-      this.center = [c1, c2];
       for (let i = 1; i <= N; i++) {
         const [x, y] = this.pos(i);
-        const top = isTop(i);
         const g = this.mk('g', { class: 'node', 'data-board': i, tabindex: 0, role: 'button', 'aria-label': `G${i}` }, s);
         g.style.setProperty('--c', boardColor(i));
         this.mk('circle', { class: 'hit', cx: x, cy: y, r: 30 }, g);
@@ -465,25 +459,41 @@
         this.mk('path', { class: 'x', d: `M${x - 9},${y - 9} L${x + 9},${y + 9} M${x + 9},${y - 9} L${x - 9},${y + 9}` }, g);
         this.mk('path', { class: 'cross', d: `M${x - 26},${y} L${x - 12},${y} M${x + 12},${y} L${x + 26},${y} M${x},${y - 26} L${x},${y - 12} M${x},${y + 12} L${x},${y + 26}` }, g);
         const lbl = this.mk('text', { class: 'lbl', x, y }, g); lbl.textContent = 'G' + i;
-        // status tag on the rack side, HOST tag on the aisle side
-        const tag = this.mk('text', { class: 'tag', x, y: top ? y - 34 : y + 40 }, g);
-        const htag = this.mk('text', { class: 'htag', x, y: top ? y + 37 : y - 31 }, g); htag.textContent = 'HOST';
+        const tag = this.mk('text', { class: 'tag', x, y: y + 35 }, g);
+        const htag = this.mk('text', { class: 'htag', x: x + 34, y: y + 4 }, g); htag.textContent = 'HOST';
         this.nodes[i] = { g, glow, tag };
       }
     },
     recolor() { for (let i = 1; i <= N; i++) if (this.nodes[i]) this.nodes[i].g.style.setProperty('--c', boardColor(i)); },
+    drawJumps() {
+      const open = (G.st && G.st.openJumps) || [];
+      const key = JSON.stringify(open);
+      if (key === this.jumpKey) return;
+      this.jumpKey = key;
+      this.jumps.textContent = '';
+      for (const [a, b] of open) {
+        const [x1, y1] = this.pos(a), [x2, y2] = this.pos(b);
+        const d = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / d, uy = (y2 - y1) / d;
+        // G2<->G3 sideways jumps bow a little so both directions would stay readable
+        const side = a === 2 || a === 3 ? (b === 1 ? 0 : (a === 2 ? -10 : 10)) : 0;
+        const sx = x1 + ux * 23, sy = y1 + uy * 23, ex = x2 - ux * 24, ey = y2 - uy * 24;
+        if (side) this.mk('path', { class: 'jump', d: `M${sx},${sy + side} Q${(sx + ex) / 2},${(sy + ey) / 2 + side * 2.2} ${ex},${ey + side}`, 'marker-end': 'url(#jhead)' }, this.jumps);
+        else this.mk('line', { class: 'jump', x1: sx, y1: sy, x2: ex, y2: ey, 'marker-end': 'url(#jhead)' }, this.jumps);
+      }
+    },
     render() {
       const cam = myCam(), dark = darkSet(), sw = G.st && G.st.switching, sees = cam ? seesOf(cam) : [];
-      const host = hostId();
-      const behind = cam ? [wrap(cam - 1), wrap(cam - 2)] : [];
+      const host = hostId(), locked = lockedSet();
+      const watchers = cam ? [1, 2, 3, 4, 5, 6, 7].filter((b) => b !== cam && seesOf(b).includes(cam)) : [];
       const now = performance.now();
+      this.drawJumps();
       for (let i = 1; i <= N; i++) {
         const n = this.nodes[i];
-        const me = i === cam && !sw && !dark.has(i);
-        n.g.classList.toggle('me', me);
+        n.g.classList.toggle('me', i === cam && !sw && !dark.has(i));
         n.g.classList.toggle('seen', !sw && !dark.has(cam) && sees.includes(i));
         n.g.classList.toggle('dark', dark.has(i));
         n.g.classList.toggle('host', i === host);
+        n.g.classList.toggle('locked', locked.has(i));
         n.g.classList.toggle('target', !!(sw && sw.to === i));
         let tag = '';
         if (dark.has(i)) {
@@ -492,21 +502,20 @@
         } else if (sw && sw.to === i) tag = 'WARMING';
         else if (i === cam) tag = sw ? 'LEAVING' : 'YOU';
         else if (!sw && sees.includes(i)) tag = 'IN VIEW';
-        else if (i === host) tag = 'LOCKED';
-        else if (!sw && behind.includes(i)) tag = 'BEHIND';
+        else if (!sw && watchers.includes(i)) tag = 'CAN SEE YOU';
+        else if (locked.has(i)) tag = 'LOCKED';
         n.tag.textContent = tag;
-        const act = G.aim ? 'shoot' : i === host ? 'host camera locked' : 'watch from here';
+        n.g.classList.toggle('watcher', tag === 'CAN SEE YOU');
+        const act = G.aim ? 'shoot' : locked.has(i) ? 'camera locked' : 'watch from here';
         n.g.setAttribute('aria-label', `G${i}${i === host ? ', host' : ''}${tag ? ', ' + tag.toLowerCase() : ''}, ${act}`);
       }
-      if (cam && !sw && !dark.has(cam)) {
-        const pts = [this.pos(cam), this.pos(sees[0]), this.pos(sees[1])].map((p) => p.join(',')).join(' ');
-        this.cone.setAttribute('points', pts);
+      if (cam && !sw && !dark.has(cam) && sees.length === 2) {
+        this.cone.setAttribute('points', [this.pos(cam), this.pos(sees[0]), this.pos(sees[1])].map((p) => p.join(',')).join(' '));
       } else this.cone.setAttribute('points', '');
-      this.center[0].textContent = sw ? `→ CAM G${sw.to}` : cam ? `CAM G${cam} sees G${sees[0]} G${sees[1]}` : '';
-      this.center[1].textContent = sw ? 'static' : dark.has(cam) ? 'no signal' : host ? `host G${host} · camera locked` : '';
       this.el.classList.toggle('aim', G.aim);
       $('#mapState').textContent = sw ? `SWITCHING → G${sw.to}` : cam ? `YOU ON G${cam}` : 'YOU ON G-';
       $('#mapState').style.color = sw ? 'var(--amber)' : cam ? 'var(--you)' : '';
+      if (!G.aim) $('#mapHint').textContent = `${routesLabel()} · faint arrows are tonight's open jumps. Click a seat (G2–G5) to watch from it.`;
     },
     frame(now) {   // map nodes echo the flashes the feed shows
       for (let i = 1; i <= N; i++) {
@@ -609,7 +618,7 @@
     ticks.length = 0; lastTick = 0;
     Cam.reset();
     $('#log').innerHTML = ''; logCount = 0;
-    sysLog(`${nightLabel().toLowerCase()} starts · you watch from G${G.st.cam}${G.st.host ? ` · host is G${G.st.host}` : ''}`);
+    sysLog(`${nightLabel().toLowerCase()} starts · you watch from G${G.st.cam} · ${routesLabel()}`);
     Snd.setDrone(0.5);
   }
 
@@ -683,7 +692,10 @@
     tb.disabled = G.starting || G.conn !== 'up';
     tb.textContent = G.starting ? 'WAKING THE BOARDS…' : G.conn !== 'up' ? 'NO LINK' : 'BEGIN THE NIGHT';
     $('#titleMsg').textContent = G.msg;
-    $('#lvOut').textContent = pad(G.level);
+    const lvIn = $('#lvOut');
+    lvIn.max = String(maxLevel());
+    if (document.activeElement !== lvIn) lvIn.value = String(G.level);
+    $('#lvMax').textContent = `/ ${maxLevel()}`;
     $('#lvMinus').disabled = G.level <= 1;
     $('#lvPlus').disabled = G.level >= maxLevel();
     $('#hdrInfo').textContent = scr === 'night' && myCam() ? `${nightLabel()} · CAM G${myCam()} · ${nightClock()}` : '';
@@ -749,7 +761,7 @@
     $('#endSys').textContent = `NIGHT ${lv} / ${maxL} · END OF TAPE · ${pad(Math.floor((e.seconds || 0) / 60))}:${pad((e.seconds || 0) % 60)}`;
     const sub = {
       won: lv >= maxL ? `You shot G${last} with it inside. You survived all ${maxL} nights.` : `You shot G${last} with it inside. ${e.seconds || 0} s.`,
-      lost: `It passed through every board and reached the host, G${host || last}. ${e.seconds || 0} s.`,
+      lost: `It came down the aisle and reached the host, G${host || last}. ${e.seconds || 0} s.`,
       caught: `It jumped onto your green light on G${last}. ${e.seconds || 0} s.`,
       dawn: `The night ran out. It is still in there, on G${last}.`,
     };
@@ -842,7 +854,7 @@
     if (phase() !== 'night' || G.end) return;
     const sw = G.st.switching;
     if ((b === myCam() && !sw) || (sw && sw.to === b)) return;
-    if (b === hostId()) { sysLog(`G${b} is the host: its camera is locked`); return; }
+    if (lockedSet().has(b)) { sysLog(`G${b}'s camera is locked${b === hostId() ? ' (host)' : ''}`); return; }
     Net.send({ type: 'switch', board: b });
   }
   function shoot(b) {
@@ -866,6 +878,8 @@
     $('#nextBtn').addEventListener('click', () => begin(G.level + 1));
     $('#lvMinus').addEventListener('click', () => { G.level = clamp(G.level - 1, 1, maxLevel()); renderAll(); });
     $('#lvPlus').addEventListener('click', () => { G.level = clamp(G.level + 1, 1, maxLevel()); renderAll(); });
+    $('#lvOut').addEventListener('change', (ev) => { G.level = clamp(parseInt(ev.target.value, 10) || 1, 1, maxLevel()); ev.target.value = String(G.level); renderAll(); });
+    $('#lvOut').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); ev.target.blur(); begin(G.level); } });
     $('#aimBtn').addEventListener('click', () => setAim(!G.aim));
     $('#map').addEventListener('click', (ev) => {
       const n = ev.target.closest('.node'); if (!n) return;
@@ -920,8 +934,48 @@
     const R = { tokenMs: 400, minSpell: 20, silenceMs: 10000, switchMs: 1500, rechargeMs: 60000, rebootMs: 66000, waitMs: 1000 };
     const FILL = ['wake', 'bind', 'hush', 'veil', 'mend', 'hollow', 'under', 'cold', 'seal', 'ember', 'hide', 'thread', 'knot', 'still', 'deep', 'near'];
     const rnd = (n) => Math.floor(Math.random() * n);
-    const MAXL = 15;
-    const hostFor = (lv) => wrap(1 + (lv - 1) * 3);   // a fixed host per night (mock only; the server has its own table)
+    // funnel levels, ported from server/funnel.js: every open-jump set on a route to the host,
+    // no G2<->G3 back-and-forth, and no seat that wins by camping; easy -> hard
+    const HOST = 1, LOCKED = DEFAULT_LOCKED, SEATS = [2, 3, 4, 5], FAR = [6, 7];
+    const EDGES = [6, 7, 4, 5, 2, 3].flatMap((a) => SEES[a].map((b) => [a, b]));
+    function routesOf(open) {
+      const adj = {}, out = [];
+      for (const [a, b] of open) (adj[a] = adj[a] || []).push(b);
+      const walk = (p) => {
+        const c = p[p.length - 1];
+        if (c === HOST) { out.push([...p]); return; }
+        for (const n of adj[c] || []) if (!p.includes(n)) { p.push(n); walk(p); p.pop(); }
+      };
+      for (const st of FAR) walk([st]);
+      return out;
+    }
+    function campOutcome(w, r) {
+      for (let k = 0; k < r.length; k++) {
+        const b = r[k];
+        if (seesOf(w).includes(b)) return 'win';
+        if (b === w && k > 0) return 'caught';
+        if (b === HOST) return 'lost';
+      }
+      return 'lost';
+    }
+    const LEVELS = (() => {
+      const out = [];
+      for (let m = 1; m < 1 << EDGES.length; m++) {
+        const open = EDGES.filter((_, i) => m & (1 << i));
+        if (open.some(([a, b]) => a === 2 && b === 3) && open.some(([a, b]) => a === 3 && b === 2)) continue;
+        const routes = routesOf(open);
+        if (!routes.length) continue;
+        const used = new Set(routes.flatMap((r) => r.slice(1).map((b, i) => r[i] + '>' + b)));
+        if (open.some(([a, b]) => !used.has(a + '>' + b))) continue;
+        if (SEATS.some((w) => routes.every((r) => campOutcome(w, r) === 'win'))) continue;
+        out.push({ mask: m, open, routes });
+      }
+      out.sort((a, b) => a.routes.length - b.routes.length || a.open.length - b.open.length || a.mask - b.mask);
+      return out;
+    })();
+    const MAXL = LEVELS.length;
+    G.maxLevel = MAXL;
+    const legalNext = (history, routes) => [...new Set(routes.filter((r) => history.every((b, i) => r[i] === b) && r.length > history.length).map((r) => r[history.length]))];
     let W = null, timer = null, lastKey = '';
 
     function green() { return W.switching || W.dark.has(W.cam) ? null : W.cam; }
@@ -929,7 +983,7 @@
     function gunCharge(now) { return W.gunAt === null ? 1 : Math.min(1, (now - W.gunAt) / R.rechargeMs); }
     function state(now) {
       return {
-        type: 'state', phase: W.phase, now, level: W.level, maxLevel: MAXL, host: W.host, cam: W.cam,
+        type: 'state', phase: W.phase, now, level: W.level, maxLevel: MAXL, host: HOST, locked: LOCKED, openJumps: W.lv.open, routes: W.lv.routes.length, cam: W.cam,
         switching: W.switching ? { ...W.switching } : null,
         sees: playerSees(), dark: [...W.dark.keys()],
         gun: { charge: gunCharge(now), ready: gunCharge(now) >= 1 },
@@ -949,11 +1003,14 @@
       pushState(now, true);
       clearInterval(timer); timer = null;
     }
-    // scripted ghost: follows the route +1 each jump toward the host, pounces when the next board is green
+    // scripted ghost: follows tonight's open jumps down to the host, pounces when a legal next board is green
     function plan(now) {
-      const next = wrap(W.ghost + 1);
+      const nexts = legalNext(W.history, W.lv.routes).filter((b) => !W.dark.has(b));
       const n = W.spell.length;
-      if (n >= R.minSpell && !W.dark.has(next) && (next === green() || n >= W.jumpAt)) { W.queue.push('JUMP', 'G' + next); return; }
+      const g = green();
+      if (n >= R.minSpell && nexts.length && (nexts.includes(g) || n >= W.jumpAt)) {
+        W.queue.push('JUMP', 'G' + (nexts.includes(g) ? g : nexts[rnd(nexts.length)])); return;
+      }
       if (Math.random() < 0.02) { W.silentUntil = now + 10500; return; }   // sometimes it stalls and gets dragged back
       const k = 3 + rnd(5);
       for (let i = 0; i < k; i++) {
@@ -971,13 +1028,13 @@
       if (m && n >= 2 && W.spell[n - 2] === 'JUMP') tryJump(+m[1], now);
     }
     function tryJump(t, now) {
-      if (W.spell.length < R.minSpell || !seesOf(W.ghost).includes(t) || W.dark.has(t)) return;
+      if (W.spell.length < R.minSpell || !legalNext(W.history, W.lv.routes).includes(t) || W.dark.has(t)) return;
       W.spells.push({ board: W.ghost, text: W.spell.join(' ') });
       W.spell = []; W.queue = []; W.jumpAt = R.minSpell + rnd(16);
       const caught = t === green();
       W.ghost = t; W.path.push(t);
       if (caught) return end('caught', now);
-      if (t === W.host) return end('lost', now);
+      if (t === HOST) return end('lost', now);
       W.history.push(t);
       ev('moved', 'Something moved.');
     }
@@ -1008,12 +1065,13 @@
         const now = Date.now();
         if (m.type === 'start') {
           const level = clamp(+m.level || 1, 1, MAXL);
-          const host = hostFor(level), ghost = wrap(host + 1);
-          const ok = (w) => w !== host && w !== ghost;
-          const hidden = [1, 2, 3, 4, 5, 6, 7].filter((w) => ok(w) && !seesOf(w).includes(ghost) && !seesOf(ghost).includes(w));
-          const pool = hidden.length ? hidden : [1, 2, 3, 4, 5, 6, 7].filter(ok);
+          const lv = LEVELS[level - 1];
+          const ghost = lv.routes[rnd(lv.routes.length)][0];
+          const ok = (w) => SEATS.includes(w) && w !== ghost;
+          const hidden = SEATS.filter((w) => ok(w) && !seesOf(w).includes(ghost) && !seesOf(ghost).includes(w));
+          const pool = hidden.length ? hidden : SEATS.filter(ok);
           const cam = pool[rnd(pool.length)];
-          W = { phase: 'night', level, host, cam, switching: null, dark: new Map(), gunAt: null, ghost, history: [ghost], path: [ghost],
+          W = { phase: 'night', level, lv, cam, switching: null, dark: new Map(), gunAt: null, ghost, history: [ghost], path: [ghost],
             spell: [], spells: [], queue: [], lastWordAt: now, nextAt: now + 1200, startedAt: now, silentUntil: 0, jumpAt: R.minSpell + rnd(16) };
           lastKey = '';
           pushState(now, true);
@@ -1023,7 +1081,7 @@
           /* ignore */
         } else if (m.type === 'switch') {
           const b = +m.board;
-          if (b < 1 || b > N || b === W.host || (b === W.cam && !W.switching)) return;
+          if (b < 1 || b > N || LOCKED.includes(b) || (b === W.cam && !W.switching)) return;
           W.switching = { to: b, at: now + R.switchMs };
           pushState(now);
         } else if (m.type === 'shoot') {
@@ -1037,7 +1095,7 @@
           pushState(now);
         }
       },
-      devReveal() { if (W) ev('sys', `[mock] ghost on G${W.ghost}, ${W.spell.length} words, host G${W.host}`); },
+      devReveal() { if (W) ev('sys', `[mock] ghost on G${W.ghost}, ${W.spell.length} words, next ${legalNext(W.history, W.lv.routes).map((b) => 'G' + b).join('/')}`); },
       devEnd() { if (W && W.phase === 'night') end('dawn', Date.now()); },
     };
   }

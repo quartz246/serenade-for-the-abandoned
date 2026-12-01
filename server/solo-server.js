@@ -24,7 +24,7 @@ const server = http.createServer(async (req, res) => {
   if (!p.startsWith(WEB)) { res.writeHead(403); return res.end(); }
   try {
     const body = await readFile(p);
-    res.writeHead(200, { 'content-type': (types[extname(p)] || 'application/octet-stream') + '; charset=utf-8', 'cache-control': 'no-cache' });
+    res.writeHead(200, { 'content-type': (types[extname(p)] || 'application/octet-stream') + '; charset=utf-8', 'cache-control': 'no-store, max-age=0' });
     res.end(body);
   } catch { res.writeHead(404); res.end('not found'); }
 });
