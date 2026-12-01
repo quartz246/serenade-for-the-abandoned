@@ -3,7 +3,8 @@
 //    and calls the board name it saw written most since the ghost last moved. Not the product agent.
 //  - LlmGhost: Claude CLI (Sonnet 5.5) standing in for the Kiro ghost, writing through the same token meter.
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, appendFileSync } from 'node:fs';
+const PROMPT_LOG = new URL('../data/ghost_prompts.jsonl', import.meta.url);
 
 export class SeatAgents {
   constructor(room, rng = Math.random) {
@@ -50,6 +51,8 @@ What is true:
 
 Output ONLY words separated by spaces. No punctuation, no numbers, no explanation.`;
 
+export function buildPrompt(memory, v) { return `Recent memory:\n${memory.join('\n')}\n\nNow:\n${viewText(v)}`; }
+
 function viewText(v) {
   return [
     v.note,
@@ -94,7 +97,9 @@ export class LlmGhost {
       this.proc = null;
       if (this.room.phase === 'night' && this.room.queue.length < 4) setTimeout(() => this.room.phase === 'night' && !this.proc && this.think(this.room.ghostView(Date.now())), 50);
     });
-    p.stdin.end(`Recent memory:\n${this.memory.join('\n')}\n\nNow:\n${viewText(v)}`);
+    const prompt = buildPrompt(this.memory, v);
+    try { appendFileSync(PROMPT_LOG, JSON.stringify({ at: Date.now(), round: this.room.round, prompt }) + '\n'); } catch {}
+    p.stdin.end(prompt);
   }
 }
 
