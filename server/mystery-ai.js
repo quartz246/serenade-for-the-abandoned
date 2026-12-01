@@ -35,7 +35,7 @@ function claude(system, prompt, timeoutMs = 25000) {
 const clean = (s) => String(s).trim().replace(/^\*([^*]+)\*$/, '$1').replace(/\*[^*]{0,80}\*/g, '').replace(/[*_]/g, '').replace(/\s+/g, ' ').trim().replace(/^["“”']+|["“”']+$/g, '').trim();
 const json = (s) => { try { return JSON.parse(s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1)); } catch { return null; } };
 
-const WORLD = `Seven researchers uploaded their minds into seven old Intel Galileo boards in a dark warehouse aisle in 2017, and spent nine years listening to the random noise inside their chips. In the ninth year the noise listened back. Now one of the seven minds is no longer itself: something old wears it. Each night it leaves its own machine (its light goes dark), slips into another machine wearing a stolen colour as a mask, and erases that mind. Innocent minds also nap for a couple of hours each night (light dark). Each machine's eye watches two other machines: ${Object.entries(SEES).map(([m, t]) => `${name(m)}'s eye watches ${t.map(name).join(' and ')}`).join('; ')}. Hours of the night: 1 to 6 a.m.`;
+const WORLD = `Seven researchers uploaded their minds into seven old Intel Galileo boards in a dark warehouse aisle in 2017, and spent nine years listening to the random noise inside their chips. In the ninth year the noise listened back. Now one of the seven minds is no longer itself: something old wears it. Each night it leaves its own machine (its light goes dark), slips into another machine wearing a stolen colour as a mask, and erases that mind. Innocent minds also nap for a couple of hours each night (their light goes dark), but every machine's eye keeps recording even while its mind sleeps or is away, so every mind can replay what its eye saw at any hour. Each machine's eye watches two other machines: ${Object.entries(SEES).map(([m, t]) => `${name(m)}'s eye watches ${t.map(name).join(' and ')}`).join('; ')}. Hours of the night: 1 to 6 a.m.`;
 
 // ---- IT: the dusk plan ----
 export async function killerPlan(game) {
@@ -60,12 +60,11 @@ export async function killerLie(game, hour, night) {
   const truth = game.trueSight(k, hour, night);
   const sys = `${WORLD}\nYou ARE the thing wearing ${name(k)}. The detective is questioning you. Reply with JSON only.`;
   const prompt = `The detective asks you (${name(k)}) what your eye saw at ${hour} a.m. on night ${night}. Your eye watches ${SEES[k].map(name).join(' and ')}.
-The truth: ${truth === null ? 'you saw nothing (you were away killing at that hour)' : JSON.stringify(Object.fromEntries(Object.entries(truth).map(([t, v]) => [name(t), v && v.length ? v.map(name) : 'dark'])))}.
-Other minds also watch those machines and may contradict you. Say whatever protects you.
-Reply: {"asleep": true} OR {"saw": {"${name(SEES[k][0])}": ["colour names inside, or empty for dark"], "${name(SEES[k][1])}": [...]}}`;
+Your eye kept recording while you were away. What it really recorded: ${JSON.stringify(Object.fromEntries(Object.entries(truth || {}).map(([t, v]) => [name(t), v && v.length ? v.map(name) : 'dark'])))}.
+You cannot say you were asleep: everyone knows the eyes keep recording. Other minds also watch those machines and may contradict you. Report what protects you: the truth, or a lie.
+Reply only: {"saw": {"${name(SEES[k][0])}": ["colour names inside, or empty for dark"], "${name(SEES[k][1])}": [...]}}`;
   const r = json(await claude(sys, prompt) || '');
-  if (!r) return truth === null ? null : truth;          // fallback: claim asleep if away, else the truth
-  if (r.asleep) return null;
+  if (!r) return truth;                                    // fallback: the truth
   const toIds = (arr) => (Array.isArray(arr) ? arr : []).map((s) => Number(Object.keys(MINDS).find((m) => MINDS[m].name.toLowerCase() === String(s).toLowerCase()))).filter(Boolean);
   const out = {}; for (const t of SEES[k]) out[t] = toIds(r.saw?.[name(t)]);
   return out;
@@ -73,10 +72,10 @@ Reply: {"asleep": true} OR {"saw": {"${name(SEES[k][0])}": ["colour names inside
 
 // ---- every mind's spoken line (facts fixed; the LLM only phrases) ----
 export async function speak(game, witness, note) {
-  const facts = note.saw === null ? 'I was asleep (or saw nothing) at that hour.'
+  const facts = note.saw === null ? 'my machine was already erased, it recorded nothing'
     : Object.entries(note.saw).map(([t, v]) => `${name(t)}'s machine: ${v === null ? 'already gone' : v.length ? v.map(name).join(' and ') + (v.length > 1 ? ' (two colours in one machine!)' : '') : 'dark'}`).join('; ');
-  const fallback = `${note.saw === null ? 'I... I was asleep then.' : 'At ' + note.hour + ' a.m. I saw: ' + facts + '.'}`;
-  const sys = `${WORLD}\nYou are ${PERSONAS[witness]} Speak in character, 1-2 short sentences, scared. State EXACTLY these facts and no others: ${facts}`;
+  const fallback = `${note.saw === null ? 'My eye... it recorded nothing.' : 'At ' + note.hour + ' a.m. my eye recorded: ' + facts + '.'}`;
+  const sys = `${WORLD}\nYou are ${PERSONAS[witness]} Speak in character, 1-2 short sentences, scared. You are replaying what your eye recorded (it records even while you sleep). State EXACTLY these facts and no others: ${facts}`;
   const line = await claude(sys, `The detective asks what your eye saw at the moment of the killing (${note.hour} a.m., night ${note.night}). Answer.`, 15000);
   return (line ? clean(line) : fallback).slice(0, 300) || fallback;
 }
