@@ -9,7 +9,8 @@
 - [x] 7. Board relay on fleet1, WireGuard-only (`tools/board-relay.js`).
 - [x] 8. Live page `/serenade/` with the waltz and live parts in WebAudio.
 - [x] 9. MCP server for Kiro (`server/mcp-serenade.js`).
-- [ ] 10. Deploy the kit's boardd to G1..G7 (G1 still runs organ.js; needs the owner's go) (needs them powered: `tools/deploy-boards.sh 2 3 4 5 6 7`).
+- [x] 10a. Kit boardd on G1 (owner: "allowed", Dec 2). systemd 216 has no `disable --now`; deploy script fixed.
+- [ ] 10b. boardd on G2..G7 when powered (`tools/deploy-boards.sh 2 3 4 5 6 7`). (needs them powered: `tools/deploy-boards.sh 2 3 4 5 6 7`).
 - [ ] 11. VL53L0X driver on the boards; wire sensor 1 at the wind key (G2), sensor 2 at the dancers (G3).
 - [ ] 12. USB speaker on G4 (voice) when the OTG adapters arrive (Dec 3): the box's voice from the real board.
 - [ ] 13. Film the real run for the Devpost video.

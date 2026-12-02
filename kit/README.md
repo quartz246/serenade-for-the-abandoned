@@ -77,7 +77,7 @@ Add it to Kiro with `kit/mcp.json` (or the `.kiro/settings/mcp.json` in this rep
 | Claim | Status |
 |---|---|
 | Steps 0–3 (capsule, discover, flash, lock) | measured on 6 boards with the scripts these came from (`tools/gflash.sh`, `tools/lockssh.sh`). The kit versions add argument checks and auto-detect the LAN; that generalized form has not yet been run on a board. |
-| `boardd.js` on a real Galileo | not checked. Board 1 still runs its predecessor `organ.js` (same strip code and SPI frame, measured at 182 frames/s raw); the switch waits for the owner's go. |
+| `boardd.js` on a real Galileo | measured on board 1 (Dec 2, ~01:00 MST): installed with `install.sh` via a jump host, starts at boot, drives the strip over SPI at ~15 frames/s; a `fill` request read back as 150 lit pixels from `/pixels`. Strip power was unplugged, so not yet seen by eye with the kit version. |
 | `boardd.js` renderer, fleet API, MCP server | 7 tests pass, on simulated boards |
 | VL53L0X driver | not checked (no sensor wired yet). It reports "nothing wired" cleanly when no sensor is present (measured). |
 | Loading `POWER.md` as a Kiro Power | not checked |

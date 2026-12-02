@@ -33,7 +33,7 @@ App #2 (`kit/examples/vitals.js`, about 40 lines) shows every board's temperatur
 |---|---|
 | 6 of 7 Galileo Gen 1 boards updated from 2013 firmware (732) to 1.1.0, booting Linux from SD, SSH | measured |
 | Board G1 drives a 150-LED SK9822 strip over SPI (DI→IO11, CI→IO13), 182 frames/s raw | measured |
-| Board program (`organ.js`, now `kit/board/boardd.js`) running as a service on G1, live-controlled by the hub | measured for organ.js; boardd.js not yet on a board |
+| Kit board program (`kit/board/boardd.js`) running as a service on G1, live-controlled by the hub | measured (Dec 2): G1 answers through the relay and its strip program draws what the hub sends |
 | Each board's note and part written live by a language model (Claude standing in for Kiro agents) | measured |
 | G2..G7 running the board program | not yet (they were powered off overnight) |
 | Wind-key / dancer distance sensors (VL53L0X) | driver written, not tested (not wired) |
