@@ -16,4 +16,5 @@ fileMatchPattern: ["board/**", "tools/*.sh", "tools/board-relay.js", "boards/**"
   global brightness capped at 4/31 (≈0.5 A, inferred).
 - Network: boards sit on 192.168.1.x behind fleet1. The hub reaches them through `tools/board-relay.js` on
   fleet1 (bound to its WireGuard address only, forwards only to listed boards).
-- Distance sensors: VL53L0X modules, I2C (VIN, GND, SCL, SDA). One per board (same I2C address). Not yet wired.
+- Distance sensors: VL53L0X modules, I2C (VIN, GND, SCL, SDA). One per board (same I2C address): G2 at the wind key, G3 at the dancers. Not yet wired.
+- Ears (G6): hears the waltz digitally (tempo + how many boards sing) until a microphone is wired (the USB speaker has one; not checked on a Galileo).

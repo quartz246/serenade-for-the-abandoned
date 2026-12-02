@@ -10,7 +10,7 @@ Each requirement names the test or measurement that holds it.
 
 ## Waking
 5. WHEN the spring rises above a board's sleep level plus the hysteresis, THE SYSTEM SHALL make that board eligible to wake. *(test: hysteresis)*
-6. THE SYSTEM SHALL wake eligible boards one at a time in chain order (heart, pulse, voice, lights, memory, eyes, skin); a board SHALL NOT wake before every eligible board ahead of it in the chain is awake. *(heart-server.js wakeNext)*
+6. THE SYSTEM SHALL wake eligible boards one at a time in chain order (heart, pulse, voice, lights, memory, eyes, ears); a board SHALL NOT wake before every eligible board ahead of it in the chain is awake. *(heart-server.js wakeNext)*
 7. WHEN a board wakes, its agent SHALL write one note to the next board in the chain about what its own organ senses, and one part of 24 steps; the note SHALL be spoken in the box's voice and written to the journal. *(serenade-ai.js; data/serenade_log.jsonl)*
 8. IF the agent does not answer in 20 s or answers out of format, THEN THE SYSTEM SHALL use the fallback note or a generated fallback part, so the chain never stalls. *(serenade-ai.js validPart / FALLBACK)*
 9. WHEN the 7th board wakes, THE SYSTEM SHALL say the `full` line once.

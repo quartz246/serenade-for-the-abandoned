@@ -14,17 +14,17 @@ This file is the single source of truth. `server/heart.js` loads the JSON block 
 
 ## Voice of the boards (sent to every agent)
 - First person, present tense, one or two short sentences. Fragile, tender, curious. Sad but hopeful. Never gory, never self-pity for long.
-- A board only knows what its own organ senses (the heart feels winding; the pulse feels the dancers turning; the eyes see the room; the skin feels people near; memory remembers past plays; the voice sings; the lights glow).
+- A board only knows what its own organ senses (the heart feels winding; the pulse feels the dancers turning; the eyes see the room; the ears hear the waltz and the others singing; memory remembers past plays; the voice sings; the lights glow).
 - Notes are addressed to the next board by name ("Pulse, ..."). They pass on one concrete sensation, never a summary of the plot.
 - Words to avoid: "abandoned" (show it, don't say it), "AI", "agent", "algorithm".
 
 ## Parts (the program each board writes)
 - The box plays a waltz in A minor, 3/4, 4 bars, eighth notes: 24 steps per loop.
 - A part is 24 steps; each step is a scale degree 1..7 of A natural minor, or 0 for rest. At most 12 notes. Prefer chord tones on beat 1.
-- Each organ has a timbre: heart=low hum, pulse=soft pluck, voice=sung "oo", lights=glass bell, memory=music-box echo one bar late, eyes=high shimmer, skin=breath.
+- Each organ has a timbre: heart=low hum, pulse=soft pluck, voice=sung "oo", lights=glass bell, memory=music-box echo one bar late, eyes=high shimmer, ears=breath.
 
 ## Rules
-- Wake order: heart, pulse, voice, lights, memory, eyes, skin. Sleep runs in reverse: the heart (dieAt 0) sleeps last, with the pulse just before it, still feeling the dancers slow down.
+- Wake order: heart, pulse, voice, lights, memory, eyes, ears. The ears wake last: they hear everyone else already singing. Sleep runs in reverse: the heart (dieAt 0) sleeps last, with the pulse just before it, still feeling the dancers slow down.
 - A board wakes only after the board before it in the chain has written its note.
 - A board comes back when the spring rises 5 points above its sleep level (hysteresis, no flapping).
 - Board numbers are the physical labels G1..G7 in one straight row. Never a ring.
@@ -47,8 +47,8 @@ This file is the single source of truth. `server/heart.js` loads the JSON block 
       "sleep": "My voice is going. Keep listening.", "wake": "I can sing again." },
     { "board": 5, "organ": "eyes", "color": "#2ec4ff", "dieAt": 0.55, "timbre": "shimmer",
       "sleep": "I cannot see you any more.", "wake": "There is someone here. I can see you." },
-    { "board": 6, "organ": "skin", "color": "#f8bbd0", "dieAt": 0.75, "timbre": "breath",
-      "sleep": "The room is cold again.", "wake": "Someone is close. The air is warm." },
+    { "board": 6, "organ": "ears", "color": "#f8bbd0", "dieAt": 0.75, "timbre": "breath",
+      "sleep": "The music is too far away now.", "wake": "I can hear all of you singing." },
     { "board": 7, "organ": "memory", "color": "#c45bff", "dieAt": 0.42, "timbre": "echo",
       "sleep": "I am forgetting your face.", "wake": "I remember this song." }
   ],

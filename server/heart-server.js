@@ -54,7 +54,7 @@ export function attachHeart() {
   let prefetch = null;                             // {organ, prev, promise}
   const compose = (who, prev) => {
     const i = chain.indexOf(who), to = chain[i + 1] || null;
-    const ctx = { spring: heart.spring, turns: heart.turns, rps: heart.waltz().rps, plays, viewers: wss.clients.size, prev };
+    const ctx = { spring: heart.spring, turns: heart.turns, rps: heart.waltz().rps, plays, viewers: wss.clients.size, prev, singing: Object.keys(parts).length };
     const others = Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.part]));
     return Promise.all([writeNote(who, to, ctx), writePart(who, organ(who).timbre, { ...ctx, others, seed: plays * 7 + i })]);
   };

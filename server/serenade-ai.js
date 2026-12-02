@@ -31,7 +31,7 @@ const SENSE = {
   lights: () => 'you feel your 21 little lights warming up, one by one',
   memory: (c) => `you remember ${c.plays > 1 ? `${c.plays - 1} earlier plays of this song` : 'nothing yet: this is the first time anyone has wound the box'}`,
   eyes: (c) => c.viewers > 0 ? `you see ${c.viewers === 1 ? 'one person' : c.viewers + ' people'} watching` : 'you see an empty room',
-  skin: (c) => c.viewers > 0 ? 'you feel the warmth of someone standing close' : 'you feel cold air and dust',
+  ears: (c) => `you hear the waltz${c.rps ? `, ${c.rps < 0.4 ? 'slow and drifting' : 'steady'}` : ''}, and ${c.singing || 'no'} other board${c.singing === 1 ? '' : 's'} singing along`,
 };
 const FALLBACK = {
   heart: (to) => `${to}, someone came back. The key is turning. I am warm.`,
@@ -40,7 +40,7 @@ const FALLBACK = {
   lights: (to) => `${to}, my lights are warm. I had forgotten warm.`,
   memory: (to) => `${to}, I remember this song. Someone played it here before.`,
   eyes: (to) => `${to}, I can see them. Someone leaning close. They are smiling, I think.`,
-  skin: () => 'I am the last. The room is warm. Someone is still here.',
+  ears: () => 'I am the last to wake. I can hear all of you singing. Someone is still winding.',
 };
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
