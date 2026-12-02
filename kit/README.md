@@ -26,7 +26,7 @@ KIT_SIM=1 node kit/host/runner.js kit/recipes/fridge-door.json    # a recipe on 
 
 ## Bring your own board back (about 15 minutes, most of it waiting)
 
-This was proven on 6 Galileo Gen 1 boards on Dec 1–2 2026. You need:
+This was proven on 7 Galileo Gen 1 boards on Dec 1–2 2026; board 7 went through these exact scripts end to end. You need:
 - the board;
 - its 5 V supply;
 - a micro-SD card with Intel's iot-devkit image;
@@ -100,8 +100,8 @@ Add it to Kiro with `kit/mcp.json` (or the `.kiro/settings/mcp.json` in this rep
 ## What is measured (Dec 2 2026)
 | Claim | Status |
 |---|---|
-| Steps 0–3 (capsule, discover, flash, lock) | measured on 6 boards with the scripts these came from (`tools/gflash.sh`, `tools/lockssh.sh`). The kit versions add argument checks and auto-detect the LAN; that generalized form has not yet been run on a board. |
-| `boardd.js` on a real Galileo | measured on board 1 (Dec 2, ~01:00 MST): installed with `install.sh` via a jump host, starts at boot, drives the strip over SPI at ~15 frames/s; a `fill` request read back as 150 lit pixels from `/pixels`. Strip power was unplugged, so not yet seen by eye with the kit version. |
+| Steps 0–3 (capsule, discover, flash, lock) | measured on 6 boards with the scripts these came from (`tools/gflash.sh`, `tools/lockssh.sh`), then on board 7 (Dec 2, 09:40–09:52 PST) with the kit scripts themselves: discover found it, flash.sh took firmware 732 → 1.1.0 (`0x01010000`, root on SD) in 4 min, lock-ssh.sh made logins key-only, install.sh started boardd. Running them found and fixed 3 bugs: the LAN guess picked a VPN address (the board could not fetch the capsule; the md5 check stopped it before anything was written), DONE was printed before SSH answered, and a re-run after lock-ssh logged in without the key yet said "named". The factory board also never asked for a network address; flash.sh now asks it over USB (KIT_TTY) — that step was run by hand on board 7, not yet through the script. |
+| `boardd.js` on a real Galileo | measured on boards 1 and 7. Board 1 (Dec 2, ~01:00 MST): installed with `install.sh` via a jump host, starts at boot, drives the strip over SPI at ~15 frames/s; a `fill` request read back as 150 lit pixels from `/pixels`. Strip power was unplugged, so not yet seen by eye with the kit version. |
 | `boardd.js` renderer, fleet API, MCP server (14 tools), recipes, runner | 14 tests pass, on simulated boards |
 | VL53L0X driver | not checked (no sensor wired yet). It reports "nothing wired" cleanly when no sensor is present (measured). |
 | Loading `POWER.md` as a Kiro Power | not checked |

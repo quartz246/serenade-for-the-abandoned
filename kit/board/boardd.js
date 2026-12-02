@@ -77,7 +77,7 @@ function tempC() {
 function create(opt) {
   opt = opt || {};
   var NAME = opt.name || os.hostname(), PORT = +(opt.port || 8300), N = +(opt.leds || 150), MAXBR = +(opt.maxbr || 4), FPS = +(opt.fps || 30);
-  var strip = null, sensor = null, sensorErr = null, lights = null, frames = 0, last = [], started = Date.now();
+  var strip = null, sensor = null, sensorErr = null, lights = null, frames = 0, last = [];
   if (opt.strip === 'sim') strip = { leds: N, sim: true, write: function () {} };
   else if (opt.strip) { try { strip = sk9822.open(N, MAXBR); } catch (e) { console.log('no strip:', e.message); } }
   if (opt.sensor) {
@@ -90,7 +90,7 @@ function create(opt) {
   var server = http.createServer(function (req, res) {
     var url = req.url.split('?')[0];
     if (req.method === 'GET' && url === '/status')
-      return send(res, 200, { name: NAME, kit: 'resurrect/1', sim: !!(strip && strip.sim) || !!opt.sim, uptime: Math.round((Date.now() - started) / 1000), load: os.loadavg()[0], tempC: opt.sim ? 40 + (PORT % 7) : tempC(),
+      return send(res, 200, { name: NAME, kit: 'resurrect/1', sim: !!(strip && strip.sim) || !!opt.sim, uptime: Math.round(process.uptime()), load: os.loadavg()[0], tempC: opt.sim ? 40 + (PORT % 7) : tempC(),
         strip: strip ? { leds: N, frames: frames, maxbr: MAXBR } : null, sensor: sensor ? sensor : sensorErr ? { error: sensorErr } : null,
         lights: !lights || lights.off ? 'off' : lights.pixels ? 'pixels' : lights.fill ? 'fill' : 'segments:' + lights.segments.filter(function (s) { return s.on; }).length + '/' + lights.segments.length });
     if (req.method === 'GET' && (url === '/sense' || url === '/sensor')) return send(res, 200, sensor || { mm: null });
