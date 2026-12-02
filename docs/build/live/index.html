@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Heart Sensor Live</title>
+<style>
+:root{--bg:#f6f3ee;--panel:#fffdf9;--ink:#1d1b20;--muted:#6a6470;--line:#e2dcd3;--accent:#c0304f;--grid:#e9e3da;--ok:#1f7a4d;--warn:#a26200;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#141318;--panel:#1d1c22;--ink:#eeeaf2;--muted:#a29cab;--line:#2f2d36;--accent:#ff5d7d;--grid:#2a2830;--ok:#6fd59f;--warn:#f0c46a;--bad:#ff8a80}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#141318;--panel:#1d1c22;--ink:#eeeaf2;--muted:#a29cab;--line:#2f2d36;--accent:#ff5d7d;--grid:#2a2830;--ok:#6fd59f;--warn:#f0c46a;--bad:#ff8a80}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding-inline:16px;padding-block:22px 40px}
+h1{font:600 1.5rem/1.2 Georgia,serif;margin:0 0 4px}
+.sub{color:var(--muted);font-size:14px;margin:0 0 16px}
+.top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.big{font:700 clamp(3.4rem,14vw,6.5rem)/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.big small{font-size:.32em;font-weight:600;color:var(--muted);margin-left:6px}
+.what{font-size:1.15rem;font-weight:600;margin-top:6px;min-height:1.6em}
+.bar{height:14px;border-radius:7px;background:var(--grid);overflow:hidden;margin-top:12px}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .12s linear}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;font-size:14px}
+.stats b{display:block;font-size:1.25rem;font-variant-numeric:tabular-nums}
+.stats span{color:var(--muted)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle;background:var(--muted)}
+.chartbox{margin-top:14px}
+canvas{width:100%;height:300px;display:block}
+.legend{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;margin-top:6px;gap:8px;flex-wrap:wrap}
+.tips{margin-top:14px;font-size:14px;color:var(--muted)}
+.tips li{margin:3px 0}
+@media (max-width:640px){.top{grid-template-columns:minmax(0,1fr)}canvas{height:240px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>G2 Heart · live distance</h1>
+  <p class="sub">VL53L0X on board2, read about 30 times a second. Keep this open next to the box and watch it react.</p>
+  <div class="top">
+    <div class="panel">
+      <div class="big" id="mm">–<small>cm</small></div>
+      <div class="what" id="what">waiting for the sensor…</div>
+      <div class="bar" title="closer = fuller"><i id="near"></i></div>
+    </div>
+    <div class="panel stats">
+      <div><span>Link</span><b id="link"><i class="dot"></i>–</b></div>
+      <div><span>Readings / s</span><b id="rate">–</b></div>
+      <div><span>Last 5 s range</span><b id="range">–</b></div>
+      <div><span>Movement (5 s)</span><b id="move">–</b></div>
+    </div>
+  </div>
+  <div class="panel chartbox">
+    <canvas id="c"></canvas>
+    <div class="legend"><span>last 30 seconds →</span><span>closer is lower · dashed line = 3 cm blind spot</span></div>
+  </div>
+  <ul class="tips">
+    <li>Hand 5–10 cm in front of the eye should drop the line to 5–10 cm at once. If nothing moves, the eye is facing the other way.</li>
+    <li>Winding: each turn of the arm through the beam should show as a dip. Slow steady turns are easiest to see.</li>
+    <li>It can’t measure closer than about 3 cm, and above about 1.2 m it reads nothing.</li>
+  </ul>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const c = $('c'), ctx = c.getContext('2d');
+let data = null, failures = 0;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+async function poll() {
+  try {
+    const r = await fetch('g2.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    data = await r.json(); failures = 0;
+  } catch (e) { failures++; }
+  render(); setTimeout(poll, 200);
+}
+function render() {
+  const fresh = data && data.latest && (data.now - data.latest[0] < 1500) && failures < 5;
+  const age = data && data.latest ? Math.max(0, Math.round((Date.now() - data.latest[0]) / 1000)) : null;
+  $('link').innerHTML = `<i class="dot" style="background:${fresh ? css('--ok') : css('--bad')}"></i>${fresh ? 'live' : (data ? (data.status === 'live' ? 'stale' : data.status) : 'no data')}`;
+  $('rate').textContent = data ? data.rate : '–';
+  if (!data || !data.mm.length) { draw(); return; }
+  const mm = data.latest[1], cm = mm / 10;
+  $('mm').innerHTML = (mm >= 8000 ? '–' : cm.toFixed(1)) + '<small>cm</small>';
+  const last5 = data.mm.slice(-150), lo = Math.min(...last5), hi = Math.max(...last5);
+  $('range').textContent = `${(lo / 10).toFixed(1)}–${(hi / 10).toFixed(1)} cm`;
+  const moving = hi - lo > 25;
+  $('move').textContent = moving ? 'yes' : 'still';
+  $('what').textContent = !fresh ? `no new reading for ${age ?? '?'} s` : mm < 30 ? 'too close (under 3 cm)' : mm < 120 ? 'something is close' : mm >= 8000 ? 'nothing in range' : moving ? 'something is moving' : 'still';
+  $('near').style.width = Math.max(0, Math.min(100, (400 - mm) / 4)) + '%';
+  draw();
+}
+function draw() {
+  const dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  const L = 40, R = 8, T = 8, B = 20, pw = w - L - R, ph = h - T - B;
+  const span = 30000, now = data ? data.now : Date.now();
+  let vals = data ? data.mm.filter(v => v < 8000) : [];
+  const top = Math.max(300, Math.ceil(Math.max(...vals, 0) / 100) * 100);
+  const y = v => T + ph * (1 - v / top);
+  ctx.font = '12px system-ui'; ctx.fillStyle = css('--muted'); ctx.strokeStyle = css('--grid'); ctx.lineWidth = 1;
+  for (let v = 0; v <= top; v += top <= 400 ? 50 : 100) { ctx.beginPath(); ctx.moveTo(L, y(v)); ctx.lineTo(w - R, y(v)); ctx.stroke(); ctx.fillText((v / 10) + ' cm', 2, y(v) + 4); }
+  ctx.setLineDash([4, 4]); ctx.strokeStyle = css('--warn'); ctx.beginPath(); ctx.moveTo(L, y(30)); ctx.lineTo(w - R, y(30)); ctx.stroke(); ctx.setLineDash([]);
+  if (!data || !data.mm.length) return;
+  ctx.strokeStyle = css('--accent'); ctx.lineWidth = 2; ctx.beginPath();
+  let pen = false;
+  for (let i = 0; i < data.mm.length; i++) {
+    const t = data.t0 + data.at[i], age = now - t; if (age > span) continue;
+    const v = data.mm[i]; if (v >= 8000) { pen = false; continue; }
+    const x = L + pw * (1 - age / span), yy = y(Math.min(v, top));
+    pen ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); pen = true;
+  }
+  ctx.stroke();
+}
+addEventListener('resize', draw);
+poll();
+</script>
+</body>
+</html>
