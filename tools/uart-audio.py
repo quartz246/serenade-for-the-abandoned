@@ -3,6 +3,7 @@
 #   python3 tools/uart-audio.py OUT.bin [baud]      (writes an original 8-bar A-minor music-box waltz)
 import sys, numpy as np
 out = sys.argv[1]; BAUD = int(sys.argv[2]) if len(sys.argv) > 2 else 115200
+LOUD = float(sys.argv[3]) if len(sys.argv) > 3 else 1.0   # >1: compress so notes ring louder (tanh drive)
 SR = BAUD  # one sample per bit
 def hz(n): return 440.0 * 2 ** ((n - 69) / 12)
 N = dict(E2=40, A2=45, C3=48, D3=50, E3=52, E4=64, Gs4=68, A4=69, B4=71, C5=72, D5=74, E5=76, F5=77, G5=79, A5=81)
@@ -20,10 +21,12 @@ def bell(start, note, amp, decay):
     env = np.exp(-tt * decay) * np.minimum(1, tt / 0.004)
     y[i0:i0 + n] += amp * env * (np.sin(2 * np.pi * f * tt) + 0.35 * np.sin(2 * np.pi * 2 * f * tt) + 0.12 * np.sin(2 * np.pi * 3.01 * f * tt))
 for i, n in enumerate(MEL):
-    if n: bell(i * STEP, n, 0.55, 3.2)
+    if n: bell(i * STEP, n, 0.55, 3.2 / max(1.0, LOUD ** 0.5))
 for b, n in enumerate(BASS):
     bell(b * 6 * STEP, n, 0.45, 2.0)
-y /= np.max(np.abs(y)) * 1.05
+y /= np.max(np.abs(y))
+if LOUD > 1: y = np.tanh(LOUD * y) / np.tanh(LOUD)
+y *= 0.9
 # second-order sigma-delta to bits, honouring the fixed start (0) and stop (1) bit of every 10-bit frame
 L = len(y) - len(y) % 10
 bits = np.empty(L, dtype=np.uint8)
