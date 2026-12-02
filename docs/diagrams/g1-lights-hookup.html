@@ -1,0 +1,99 @@
+<html><body style="margin:0;background:#fff;font-family:Arial,Helvetica,sans-serif">
+<svg width="1800" height="1000" viewBox="0 0 1800 1000" xmlns="http://www.w3.org/2000/svg">
+<text x="40" y="60" font-size="40" font-weight="bold">Board1 hookup: strip -> matching plug -> bare ends -> jumpers -> board</text>
+<text x="40" y="100" font-size="24" fill="#555">Left to right. Do the same for green, yellow, black. Red bare end gets taped, goes nowhere.</text>
+
+<!-- column headers -->
+<g font-size="24" font-weight="bold" fill="#333" text-anchor="middle">
+ <text x="130" y="170">1. LED strip</text>
+ <text x="370" y="170">2. strip plug</text>
+ <text x="540" y="170">3. matching plug</text>
+ <text x="790" y="170">4. bare copper ends</text>
+ <text x="1060" y="170">5. join</text>
+ <text x="1290" y="170">6. male-male jumper</text>
+ <text x="1610" y="170">7. board1 hole</text>
+</g>
+
+<!-- strip -->
+<rect x="40" y="200" width="200" height="560" fill="#f4f4f4" stroke="#999" stroke-width="2"/>
+<g fill="#ffeaa0" stroke="#bb9" stroke-width="2"><rect x="110" y="240" width="60" height="60"/><rect x="110" y="400" width="60" height="60"/><rect x="110" y="560" width="60" height="60"/></g>
+<g fill="#888" font-size="40" text-anchor="middle"><text x="140" y="370">&#8593;</text><text x="140" y="530">&#8593;</text><text x="140" y="690">&#8593;</text></g>
+<text x="140" y="790" font-size="20" text-anchor="middle" fill="#555">arrows point AWAY</text>
+<text x="140" y="815" font-size="20" text-anchor="middle" fill="#555">from this end = INPUT</text>
+
+<!-- strip wires to plug -->
+<g stroke-width="7" fill="none">
+ <path d="M240 330 C 290 330, 290 330, 330 330" stroke="#d22"/>
+ <path d="M240 450 C 290 450, 290 450, 330 450" stroke="#2a2"/>
+ <path d="M240 570 C 290 570, 290 570, 330 570" stroke="#db0"/>
+ <path d="M240 690 C 290 690, 290 690, 330 690" stroke="#111"/>
+</g>
+<!-- strip plug (pins) -->
+<rect x="330" y="290" width="80" height="440" rx="8" fill="#ddd" stroke="#333" stroke-width="3"/>
+<g fill="#c9a227"><rect x="410" y="324" width="30" height="12"/><rect x="410" y="444" width="30" height="12"/><rect x="410" y="564" width="30" height="12"/><rect x="410" y="684" width="30" height="12"/></g>
+<text x="370" y="770" font-size="20" text-anchor="middle" fill="#555">has PINS</text>
+<!-- matching plug (holes) clicked on -->
+<rect x="440" y="290" width="200" height="440" rx="8" fill="#eee" stroke="#333" stroke-width="3"/>
+<g fill="#333"><rect x="440" y="322" width="18" height="16"/><rect x="440" y="442" width="18" height="16"/><rect x="440" y="562" width="18" height="16"/><rect x="440" y="682" width="18" height="16"/></g>
+<text x="540" y="770" font-size="20" text-anchor="middle" fill="#555">clicked onto it</text>
+<text x="540" y="795" font-size="20" text-anchor="middle" fill="#555">(from the bag)</text>
+
+<!-- tails -->
+<g stroke-width="7" fill="none">
+ <path d="M640 330 L 860 330" stroke="#d22"/>
+ <path d="M640 450 L 860 450" stroke="#2a2"/>
+ <path d="M640 570 L 860 570" stroke="#db0"/>
+ <path d="M640 690 L 860 690" stroke="#111"/>
+</g>
+<g stroke="#c87533" stroke-width="5"><line x1="860" y1="330" x2="900" y2="330"/><line x1="860" y1="450" x2="900" y2="450"/><line x1="860" y1="570" x2="900" y2="570"/><line x1="860" y1="690" x2="900" y2="690"/></g>
+<text x="760" y="805" font-size="20" text-anchor="middle" fill="#555">colours may differ:</text>
+<text x="760" y="830" font-size="20" text-anchor="middle" fill="#555">follow each wire through the plug</text>
+
+<!-- red taped -->
+<rect x="890" y="310" width="90" height="40" rx="6" fill="#333"/><text x="935" y="337" font-size="20" fill="#fff" text-anchor="middle">TAPE</text>
+<text x="1000" y="338" font-size="26" fill="#d22" font-weight="bold">RED: tape it, connect NOTHING</text>
+
+<!-- wagos -->
+<g>
+ <rect x="990" y="420" width="140" height="60" rx="6" fill="#f0a020" stroke="#333" stroke-width="2"/>
+ <rect x="990" y="540" width="140" height="60" rx="6" fill="#f0a020" stroke="#333" stroke-width="2"/>
+ <rect x="990" y="660" width="140" height="60" rx="6" fill="#f0a020" stroke="#333" stroke-width="2"/>
+ <g font-size="18" text-anchor="middle" fill="#222"><text x="1060" y="456">Wago</text><text x="1060" y="576">Wago</text><text x="1060" y="696">Wago</text></g>
+</g>
+<g stroke="#c87533" stroke-width="5"><line x1="900" y1="450" x2="990" y2="450"/><line x1="900" y1="570" x2="990" y2="570"/><line x1="900" y1="690" x2="990" y2="690"/></g>
+<text x="1060" y="770" font-size="20" text-anchor="middle" fill="#555">Wago lever nut</text>
+<text x="1060" y="795" font-size="20" text-anchor="middle" fill="#555">or twist + tape</text>
+
+<!-- jumpers -->
+<g>
+ <rect x="1130" y="446" width="30" height="8" fill="#c9a227"/><rect x="1160" y="436" width="50" height="28" rx="3" fill="#222"/>
+ <rect x="1130" y="566" width="30" height="8" fill="#c9a227"/><rect x="1160" y="556" width="50" height="28" rx="3" fill="#222"/>
+ <rect x="1130" y="686" width="30" height="8" fill="#c9a227"/><rect x="1160" y="676" width="50" height="28" rx="3" fill="#222"/>
+</g>
+<g stroke-width="6" fill="none">
+ <path d="M1210 450 C 1300 450, 1350 420, 1400 420" stroke="#2a2"/>
+ <path d="M1210 570 C 1300 570, 1350 520, 1400 520" stroke="#db0"/>
+ <path d="M1210 690 C 1300 690, 1350 680, 1400 680" stroke="#111"/>
+</g>
+<g><rect x="1400" y="406" width="50" height="28" rx="3" fill="#222"/><rect x="1450" y="416" width="30" height="8" fill="#c9a227"/>
+ <rect x="1400" y="506" width="50" height="28" rx="3" fill="#222"/><rect x="1450" y="516" width="30" height="8" fill="#c9a227"/>
+ <rect x="1400" y="666" width="50" height="28" rx="3" fill="#222"/><rect x="1450" y="676" width="30" height="8" fill="#c9a227"/></g>
+
+<!-- board -->
+<rect x="1480" y="290" width="290" height="440" rx="14" fill="#1d3f8f"/>
+<text x="1625" y="330" font-size="24" fill="#fff" text-anchor="middle" font-weight="bold">board1</text>
+<g font-size="26" fill="#fff" font-weight="bold">
+ <rect x="1484" y="406" width="26" height="28" fill="#000" stroke="#fff"/><text x="1520" y="430">hole ~11</text>
+ <rect x="1484" y="506" width="26" height="28" fill="#000" stroke="#fff"/><text x="1520" y="530">hole 13</text>
+ <rect x="1484" y="666" width="26" height="28" fill="#000" stroke="#fff"/><text x="1520" y="690">GND</text>
+</g>
+<g font-size="18" fill="#cde"><text x="1520" y="455">top header</text><text x="1520" y="555">top header</text><text x="1520" y="715">bottom header</text></g>
+
+<g font-size="24" font-weight="bold">
+ <text x="40" y="900" fill="#2a2">GREEN = data -> ~11</text>
+ <text x="420" y="900" fill="#b90">YELLOW = clock -> 13</text>
+ <text x="820" y="900" fill="#111">BLACK = ground -> GND</text>
+ <text x="1220" y="900" fill="#d22">RED = taped, nowhere</text>
+</g>
+<text x="40" y="950" font-size="20" fill="#555">Exact hole spots on the real board: kiro.viaboxwarehouse.com/wiring.png</text>
+</svg></body></html>

@@ -1,0 +1,48 @@
+<html><body style="margin:0;background:#fff;font-family:Arial,Helvetica,sans-serif">
+<svg width="1600" height="1100" viewBox="0 0 1600 1100" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <g id="male"><rect x="0" y="-14" width="70" height="28" rx="3" fill="#222"/><rect x="70" y="-3" width="34" height="6" fill="#c9a227"/></g>
+ <g id="female"><rect x="0" y="-14" width="70" height="28" rx="3" fill="#222"/><rect x="62" y="-6" width="8" height="12" fill="#888"/></g>
+</defs>
+<text x="40" y="60" font-size="40" font-weight="bold">Jumper wires: what they look like</text>
+<text x="40" y="100" font-size="24" fill="#555">Thin wires, 10-20 cm, usually a flat rainbow ribbon you peel apart. Each end is a PIN or a SOCKET.</text>
+
+<!-- male-to-female -->
+<g transform="translate(120,190)"><use href="#male" transform="scale(-1,1) translate(-70,0)"/><path d="M70 0 C 300 -40, 500 40, 760 0" stroke="#e33" stroke-width="7" fill="none"/><use href="#female" transform="translate(760,0) scale(-1,1) translate(-70,0)"/>
+ <text x="900" y="8" font-size="28" font-weight="bold">MALE-to-FEMALE</text><text x="900" y="42" font-size="22" fill="#555">pin on one end, socket on the other</text></g>
+<!-- male-to-male -->
+<g transform="translate(120,330)"><use href="#male" transform="scale(-1,1) translate(-70,0)"/><path d="M70 0 C 300 40, 500 -40, 760 0" stroke="#2a7" stroke-width="7" fill="none"/><use href="#male" transform="translate(760,0)"/>
+ <text x="900" y="8" font-size="28" font-weight="bold">MALE-to-MALE</text><text x="900" y="42" font-size="22" fill="#555">pins on both ends</text></g>
+<!-- female-to-female -->
+<g transform="translate(120,470)"><use href="#female" transform="scale(-1,1) translate(-70,0)"/><path d="M70 0 C 300 -40, 500 40, 760 0" stroke="#36c" stroke-width="7" fill="none"/><use href="#female" transform="translate(760,0)"/>
+ <text x="900" y="8" font-size="28" font-weight="bold">FEMALE-to-FEMALE</text><text x="900" y="42" font-size="22" fill="#555">sockets on both ends (not this one for board1)</text></g>
+
+<text x="155" y="232" font-size="22" text-anchor="middle" fill="#333">PIN (male)</text><text x="915" y="232" font-size="22" text-anchor="middle" fill="#333">SOCKET (female)</text><text x="155" y="372" font-size="22" text-anchor="middle" fill="#333">PIN (male)</text><text x="915" y="372" font-size="22" text-anchor="middle" fill="#333">PIN (male)</text><text x="155" y="512" font-size="22" text-anchor="middle" fill="#333">SOCKET (female)</text><text x="915" y="512" font-size="22" text-anchor="middle" fill="#333">SOCKET (female)</text><line x1="40" y1="580" x2="1560" y2="580" stroke="#ccc" stroke-width="2"/>
+<text x="40" y="630" font-size="34" font-weight="bold">Board1 hookup (3 jumpers, red stays taped)</text>
+
+<!-- strip plug -->
+<rect x="80" y="690" width="170" height="300" rx="10" fill="#f2f2f2" stroke="#444" stroke-width="3"/>
+<text x="165" y="680" font-size="22" text-anchor="middle">strip plug</text>
+<g font-size="22" font-weight="bold">
+ <circle cx="230" cy="740" r="12" fill="#d22"/><text x="100" y="748">RED 5V</text>
+ <circle cx="230" cy="810" r="12" fill="#2a2"/><text x="100" y="818">GREEN</text>
+ <circle cx="230" cy="880" r="12" fill="#db0"/><text x="100" y="888">YELLOW</text>
+ <circle cx="230" cy="950" r="12" fill="#111"/><text x="100" y="958">BLACK</text>
+</g>
+<!-- red taped -->
+<path d="M242 740 L 380 740" stroke="#d22" stroke-width="7"/><rect x="380" y="725" width="60" height="30" fill="#333"/><text x="460" y="748" font-size="24" fill="#d22" font-weight="bold">TAPE IT. Do NOT connect to the board.</text>
+<!-- wires -->
+<path d="M242 810 C 600 810, 800 760, 1140 760" stroke="#2a2" stroke-width="7" fill="none"/>
+<path d="M242 880 C 600 880, 800 830, 1140 830" stroke="#db0" stroke-width="7" fill="none"/>
+<path d="M242 950 C 600 950, 800 930, 1140 930" stroke="#111" stroke-width="7" fill="none"/>
+<text x="620" y="905" font-size="22" fill="#555">jumper wires</text>
+<!-- board -->
+<rect x="1140" y="690" width="400" height="300" rx="14" fill="#1d3f8f"/>
+<text x="1340" y="725" font-size="24" fill="#fff" text-anchor="middle" font-weight="bold">board1 (Galileo)</text>
+<g font-size="26" fill="#fff" font-weight="bold">
+ <rect x="1150" y="745" width="30" height="30" fill="#000" stroke="#fff"/><text x="1195" y="770">top header hole ~11</text>
+ <rect x="1150" y="815" width="30" height="30" fill="#000" stroke="#fff"/><text x="1195" y="840">top header hole 13</text>
+ <rect x="1150" y="915" width="30" height="30" fill="#000" stroke="#fff"/><text x="1195" y="940">bottom header GND</text>
+</g>
+<text x="40" y="1050" font-size="22" fill="#555">Hole positions on the real board: kiro.viaboxwarehouse.com/wiring.png  (green ~11 = data, yellow 13 = clock, black GND = ground)</text>
+</svg></body></html>
