@@ -66,7 +66,7 @@ canvas{width:100%;height:300px;display:block}
   </div>
   <div class="panel seesbox">
     <h2>What the sensor sees</h2>
-    <p class="note">Side view, drawn to scale from the live numbers. The sensor has one eye with a 25° cone. It reports a single distance for whatever fills that cone, plus how much light came back.</p>
+    <p class="note">Side view, to scale from the live numbers. The sensor has one eye with a 25° cone and reports <b>one</b> distance: an average over everything its infrared light bounces off. Clear glass lets most of that light through, so with the glass box in the beam the number is a mix of the glass (weak) and whatever is behind it. The bar marks where that average lands, not a solid wall.</p>
     <div class="sees">
       <svg id="side" viewBox="0 0 600 260" role="img" aria-label="Side view of the sensor beam and the surface it hits"></svg>
       <div class="facts">
@@ -74,6 +74,7 @@ canvas{width:100%;height:300px;display:block}
         <div>Return signal <b id="sig">–</b><div class="meter"><i id="sigbar"></i></div></div>
         <div>Background light <b id="amb">–</b></div>
         <div>Smoothed distance <b id="med">–</b></div>
+        <label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" id="glass" checked> glass box in the beam at <input type="number" id="gd" value="10" min="3" max="100" style="width:4em"> cm</label>
       </div>
     </div>
     <div class="read" id="read">–</div>
@@ -162,10 +163,15 @@ function sees() {
   g += `<rect x="${X0}" y="${CY - 120}" width="${30 * k}" height="240" fill="${warn}" opacity=".12"/><text x="${X0 + 4}" y="${CY - 106}" font-size="10" fill="${mut}">blind</text>`;
   g += `<polygon points="${X0},${CY} ${dx},${CY - half} ${dx},${CY + half}" fill="${acc}" opacity="${0.10 + 0.25 * strong}"/>`;
   g += `<line x1="${X0}" y1="${CY}" x2="${dx}" y2="${CY - half}" stroke="${acc}" stroke-dasharray="3 3"/><line x1="${X0}" y1="${CY}" x2="${dx}" y2="${CY + half}" stroke="${acc}" stroke-dasharray="3 3"/>`;
+  const glassOn = $('glass').checked, gmm = (+$('gd').value || 10) * 10, gx = X0 + gmm * k;
+  if (glassOn && gmm < scaleMax) {
+    const gh = gmm * Math.tan(HALF) * k + 26;
+    g += `<rect x="${gx - 3}" y="${CY - gh}" width="6" height="${2 * gh}" fill="#9fd3ff" opacity=".55" stroke="#5aa9e6"/><text x="${gx}" y="${CY - gh - 6}" font-size="11" fill="${mut}" text-anchor="middle">glass (light passes)</text>`;
+  }
   if (!none) {
     g += `<rect x="${dx}" y="${CY - Math.max(half, 6) - 18}" width="10" height="${2 * Math.max(half, 6) + 36}" fill="${ink}" opacity="${0.25 + 0.7 * strong}" rx="2"/>`;
     g += `<line x1="${dx + 18}" y1="${CY - half}" x2="${dx + 18}" y2="${CY + half}" stroke="${mut}"/><text x="${Math.min(dx + 24, X1 - 2)}" y="${CY + 4}" font-size="12" fill="${ink}" text-anchor="${dx + 90 > X1 ? 'end' : 'start'}">${(2 * d * Math.tan(HALF) / 10).toFixed(1)} cm spot</text>`;
-    g += `<text x="${(X0 + dx) / 2}" y="${CY - half - 10 < 14 ? CY + half + 18 : CY - half - 8}" font-size="13" fill="${ink}" text-anchor="middle" font-weight="600">${(d / 10).toFixed(1)} cm</text>`;
+    g += `<text x="${(X0 + dx) / 2}" y="${CY - half - 10 < 14 ? CY + half + 18 : CY - half - 8}" font-size="13" fill="${ink}" text-anchor="middle" font-weight="600">${(d / 10).toFixed(1)} cm ${glassOn && gmm < d ? '(average)' : ''}</text>`;
   } else g += `<text x="${(X0 + X1) / 2}" y="${CY - 40}" font-size="14" fill="${ink}" text-anchor="middle">nothing within range</text>`;
   g += `<rect x="${X0 - 46}" y="${CY - 22}" width="40" height="44" rx="5" fill="#ff4d6d"/><rect x="${X0 - 10}" y="${CY - 7}" width="10" height="14" rx="2" fill="#111"/><text x="${X0 - 26}" y="${CY + 40}" font-size="11" fill="${mut}" text-anchor="middle">sensor</text>`;
   svg.innerHTML = g;
@@ -176,6 +182,7 @@ function sees() {
   // plain reading (rough guide; thresholds inferred, not calibrated on this sensor)
   $('read').textContent = none ? 'Nothing in front of it within about 1.2 m.' :
     d < 30 ? 'Too close: under 3 cm the reading is not reliable.' :
+    $('glass').checked && (+$('gd').value || 10) * 10 < d - 20 ? `The reading (${(d / 10).toFixed(1)} cm) is past the glass at ${$('gd').value} cm: the light goes through it, and the number blends the glass with what is behind. Movement behind the glass still moves the number.` :
     sig >= 8 ? `Strong echo: a solid surface fills most of the ${(2 * d * Math.tan(HALF) / 10).toFixed(1)} cm spot.` :
     sig >= 2 ? 'Medium echo: the target is far, dark, small, or only partly in the beam.' :
     'Weak echo: something thin, dark or at the edge of the beam. The distance is a blend of near and far.';
