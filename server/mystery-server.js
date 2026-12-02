@@ -17,7 +17,7 @@ mkdirSync(join(ROOT, 'data'), { recursive: true });
 const PORT = +process.env.PORT || 8190;
 const MAX_GAMES = +process.env.MAX_GAMES || 4;
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp4': 'video/mp4' };
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/status') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(status())); }
@@ -28,7 +28,17 @@ const server = http.createServer(async (req, res) => {
   }
   const p = normalize(join(WEB, url.pathname === '/' ? 'index.html' : url.pathname));
   if (!p.startsWith(WEB)) { res.writeHead(403); return res.end(); }
-  try { const body = await readFile(p); res.writeHead(200, { 'content-type': (types[extname(p)] || 'application/octet-stream') + '; charset=utf-8', 'cache-control': 'no-store, max-age=0' }); res.end(body); }
+  try {
+    const body = await readFile(p), ct = types[extname(p)] || 'application/octet-stream';
+    const rg = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    if (rg && ct.startsWith('video/')) {   // phones (Safari) only play video served in ranges
+      const a = rg[1] ? +rg[1] : Math.max(0, body.length - +rg[2]), b = rg[1] && rg[2] ? Math.min(+rg[2], body.length - 1) : body.length - 1;
+      if (a > b || a >= body.length) { res.writeHead(416, { 'content-range': `bytes */${body.length}` }); return res.end(); }
+      res.writeHead(206, { 'content-type': ct, 'accept-ranges': 'bytes', 'content-range': `bytes ${a}-${b}/${body.length}`, 'content-length': b - a + 1, 'cache-control': 'no-store, max-age=0' });
+      return res.end(body.subarray(a, b + 1));
+    }
+    res.writeHead(200, { 'content-type': ct.startsWith('video/') ? ct : ct + '; charset=utf-8', 'accept-ranges': 'bytes', 'cache-control': 'no-store, max-age=0' }); res.end(body);
+  }
   catch { res.writeHead(404); res.end('not found'); }
 });
 
