@@ -1,0 +1,136 @@
+// Resurrection Kit MCP server (stdio). Gives an agent hands on a row of old boards: find them, bring them back,
+// lock them, install the board program, then light them and read their senses.
+// env: KIT_SIM=1 (seven simulated boards, nothing real is touched) | KIT_BOARDS=boards.json [KIT_RELAY=url]
+//      KIT_JUMP=host  machine on the boards' LAN that runs the LAN scripts (discover/flash/lock); unset = this machine
+// Tools that change a board (flash, lock, install) do nothing without confirm:true; they return the plan instead.
+import { createInterface } from 'node:readline';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { Fleet } from './fleet.js';
+
+const KIT = fileURLToPath(new URL('..', import.meta.url));
+const JUMP = process.env.KIT_JUMP || '';
+const fleet = await Fleet.fromEnv();
+const SIM = fleet.mode === 'sim';
+
+const board = { type: 'integer', minimum: 1, maximum: 99, description: 'board number (as in boards.json)' };
+const ip = { type: 'string', pattern: '^[0-9]{1,3}(\\.[0-9]{1,3}){3}$' };
+const confirm = { type: 'boolean', description: 'true to really do it; otherwise the tool only returns the plan' };
+const tools = [
+  { name: 'boards_list', description: 'List the boards in this fleet and whether each answers (real or simulated).', inputSchema: { type: 'object', properties: {} } },
+  { name: 'board_status', description: 'One board\'s status: uptime, load, chip temperature, strip, sensor, what its lights are doing.', inputSchema: { type: 'object', properties: { board }, required: ['board'] } },
+  { name: 'board_lights', description: 'Light a board\'s LED strip. Give ONE of: fill (#rrggbb, level 0..1), pixels (array of #rrggbb), segments ([{on,color,level,pattern}], size), or off:true. Lights fade out `hold` seconds (default 10) after the last call.',
+    inputSchema: { type: 'object', properties: { board, fill: { type: 'string' }, level: { type: 'number' }, pixels: { type: 'array' }, segments: { type: 'array' }, size: { type: 'integer' }, step: { type: 'number' }, breathe: { type: 'number' }, off: { type: 'boolean' }, hold: { type: 'number' } }, required: ['board'] } },
+  { name: 'board_see', description: 'What the strip is showing right now: runs of LEDs with their colors (to check your lights did what you meant).', inputSchema: { type: 'object', properties: { board }, required: ['board'] } },
+  { name: 'board_sense', description: 'Latest distance reading (mm) from the board\'s VL53L0X sensor, or null.', inputSchema: { type: 'object', properties: { board }, required: ['board'] } },
+  { name: 'boards_discover', description: 'Scan the boards\' LAN for Intel Galileos (MAC 98:4f:ee:…) and say what state each is in: factory, telnet, ssh, boardd.', inputSchema: { type: 'object', properties: { prefix: { type: 'string', pattern: '^[0-9]{1,3}(\\.[0-9]{1,3}){2}$' } } } },
+  { name: 'board_flash', description: 'Bring a factory Galileo Gen 1 back: firmware 732 -> 1.1.0 so it boots Linux from its SD card, then name it. Needs the board on Ethernet + USB to the LAN machine. Runs ~10 min in the background; read progress with job_log.',
+    inputSchema: { type: 'object', properties: { mac: { type: 'string', pattern: '^([0-9a-fA-F]{2}[:-]?){2,6}$' }, name: { type: 'string', pattern: '^[a-z][a-z0-9-]{0,15}$' }, confirm }, required: ['mac', 'name'] } },
+  { name: 'board_lock_ssh', description: 'Make root SSH key-only on a resurrected board, testing the new sshd config on the board before applying it.', inputSchema: { type: 'object', properties: { ip, confirm }, required: ['ip'] } },
+  { name: 'board_install', description: 'Install or refresh the kit\'s board program (boardd) and start it at boot. strip: drives an SK9822 strip on SPI; sensor: reads a VL53L0X on I2C.',
+    inputSchema: { type: 'object', properties: { ip, strip: { type: 'boolean' }, sensor: { type: 'boolean' }, leds: { type: 'integer', minimum: 1, maximum: 1000 }, confirm }, required: ['ip'] } },
+  { name: 'job_log', description: 'Last lines of a background job (board_flash) by board name.', inputSchema: { type: 'object', properties: { name: { type: 'string', pattern: '^[a-z][a-z0-9-]{0,15}$' } }, required: ['name'] } },
+];
+
+const text = (s) => ({ content: [{ type: 'text', text: typeof s === 'string' ? s : JSON.stringify(s, null, 1) }] });
+const fail = (s) => ({ isError: true, ...text(s) });
+const sshJump = JUMP ? ['ssh', '-o', 'ConnectTimeout=15', '-o', 'BatchMode=yes', JUMP] : null;
+
+// run a command, capped at `ms`; returns combined output
+function run(argv, { input, ms = 120000 } = {}) {
+  return new Promise((resolve) => {
+    const p = spawn(argv[0], argv.slice(1), { stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = '';
+    const t = setTimeout(() => { p.kill('SIGTERM'); out += '\n[timed out]'; }, ms);
+    p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (out += d));
+    p.on('close', (code) => { clearTimeout(t); resolve({ code, out: out.trim() }); });
+    p.on('error', (e) => { clearTimeout(t); resolve({ code: -1, out: e.message }); });
+    p.stdin.end(input || '');
+  });
+}
+// a LAN script (kit/scripts/*.sh): copied to the jump machine's ~/kit/ and run there, or run here
+async function lan(script, args, { background } = {}) {
+  const path = `${KIT}scripts/${script}`;
+  if (!sshJump) {
+    if (background) { const p = spawn('bash', ['-c', `mkdir -p ~/kit-logs; nohup bash "$0" "$@" > ~/kit-logs/${background}.log 2>&1 &`, path, ...args], { stdio: 'ignore', detached: true }); p.unref(); return { code: 0, out: `started; log ~/kit-logs/${background}.log` }; }
+    return run(['bash', path, ...args]);
+  }
+  const { readFileSync } = await import('node:fs');
+  const put = await run([...sshJump, `mkdir -p ~/kit ~/kit-logs && cat > ~/kit/${script}`], { input: readFileSync(path) });
+  if (put.code !== 0) return put;
+  const cmd = `bash ~/kit/${script} ${args.join(' ')}`;          // args are pattern-checked by the tool schemas below
+  return background ? run([...sshJump, `nohup ${cmd} > ~/kit-logs/${background}.log 2>&1 < /dev/null & echo started; log ~/kit-logs/${background}.log`])
+    : run([...sshJump, cmd]);
+}
+const plan = (what, steps) => text({ dryRun: true, what, steps, howToRun: 'call again with confirm:true' });
+
+// pixel runs: [[from,to,'#rrggbb'], ...] so an agent can read a 150-LED strip at a glance
+function runs(px) {
+  const hex = (p) => '#' + p.map((v) => v.toString(16).padStart(2, '0')).join('');
+  const out = [];
+  px.forEach((p, i) => { const h = hex(p); const last = out.at(-1); if (last && last[2] === h) last[1] = i; else out.push([i, i, h]); });
+  return out;
+}
+
+const check = {
+  board: (a) => Number.isInteger(a.board) && fleet.boards[a.board],
+  ip: (a) => /^[0-9]{1,3}(\.[0-9]{1,3}){3}$/.test(a.ip || ''),
+  mac: (a) => /^([0-9a-fA-F]{2}[:-]?){2,6}$/.test(a.mac || ''),
+  name: (a) => /^[a-z][a-z0-9-]{0,15}$/.test(a.name || ''),
+};
+
+async function call(name, a) {
+  if (['board_status', 'board_lights', 'board_see', 'board_sense'].includes(name) && !check.board(a)) return fail(`no board ${a.board}; boards: ${Object.keys(fleet.boards).join(', ') || 'none (set KIT_BOARDS or KIT_SIM=1)'}`);
+  switch (name) {
+    case 'boards_list': {
+      const st = await fleet.statusAll();
+      return text(fleet.list().map((b) => ({ ...b, answers: !!st[b.n], strip: !!(st[b.n] && st[b.n].strip), tempC: st[b.n] ? st[b.n].tempC : null })));
+    }
+    case 'board_status': { const s = await fleet.status(a.board); return s ? text(s) : fail(`board ${a.board} does not answer (boardd not installed, or the board is off)`); }
+    case 'board_lights': {
+      const { board: _, ...body } = a;
+      let r; try { r = await fleet.lights(a.board, body); } catch (e) { return fail(e.message); }
+      return r ? text({ ...r, board: a.board, sim: SIM }) : fail(`board ${a.board} does not answer`);
+    }
+    case 'board_see': { const p = await fleet.pixels(a.board); if (!p) return fail(`board ${a.board} does not answer`); return p.pixels ? text({ leds: p.leds, runs: runs(p.pixels) }) : fail(`board ${a.board} has no strip`); }
+    case 'board_sense': { const s = await fleet.sense(a.board); return s ? text(s) : fail(`board ${a.board} does not answer`); }
+    case 'boards_discover':
+      if (SIM) return text(fleet.list().map((b) => `${b.ip}:${8300 + b.n} 98:4f:ee:00:00:0${b.n} boardd (simulated)`).join('\n'));
+      if (a.prefix && !/^[0-9]{1,3}(\.[0-9]{1,3}){2}$/.test(a.prefix)) return fail('prefix like 192.168.1');
+      return text((await lan('discover.sh', a.prefix ? [a.prefix] : [])).out || 'no Galileo on the LAN');
+    case 'board_flash': {
+      if (!check.mac(a) || !check.name(a)) return fail('mac like 98:4f:ee:00:4c:63 or 4c63; name like board7');
+      const steps = ['find the board by MAC on the LAN', 'open a shell through its USB serial (the clloader "sketch" trick)', 'check firmware is 732 (stop otherwise)',
+        'copy the 1.1.0 capsule, check md5 edb4432b…', 'trigger the capsule update, reboot -f', 'wait for SSH (~10 min), name the board'];
+      if (!a.confirm || SIM) return plan(`flash ${a.mac} as ${a.name}${SIM ? ' (simulated fleet: nothing runs)' : ''}`, steps);
+      return text((await lan('flash.sh', [a.mac, a.name], { background: a.name })).out);
+    }
+    case 'board_lock_ssh':
+      if (!check.ip(a)) return fail('ip like 192.168.1.70');
+      if (!a.confirm || SIM) return plan(`key-only SSH on ${a.ip}`, ['install the kit key (first login: empty factory password)', 'check the key logs in', 'write sshd_config.new with without-password', 'sshd -t on the board; only then swap it in', 'check the key still works and a no-key login is refused']);
+      return text((await lan('lock-ssh.sh', [a.ip])).out);
+    case 'board_install': {
+      if (!check.ip(a)) return fail('ip like 192.168.1.70');
+      const env = [a.strip && 'STRIP=1', a.sensor && 'SENSOR=1', a.leds && `LEDS=${a.leds | 0}`].filter(Boolean);
+      if (!a.confirm || SIM) return plan(`install boardd on ${a.ip} ${env.join(' ')}`, ['copy boardd.js, sk9822.js, vl53l0x.js, boardd.service to /home/root/kit', 'write boardd.env', 'enable + restart the boardd service', 'print its /status']);
+      return text((await run(['bash', `${KIT}scripts/install.sh`, a.ip, ...env])).out);
+    }
+    case 'job_log':
+      if (!check.name(a)) return fail('name like board7');
+      if (SIM) return text('simulated fleet: no jobs');
+      return text((await (sshJump ? run([...sshJump, `tail -n 15 ~/kit-logs/${a.name}.log`]) : run(['bash', '-c', `tail -n 15 ~/kit-logs/${a.name}.log`]))).out);
+  }
+  return fail('unknown tool');
+}
+
+function reply(id, result) { process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\n'); }
+const pending = new Set();
+createInterface({ input: process.stdin }).on('line', (line) => { const p = handle(line); pending.add(p); p.finally(() => pending.delete(p)); })
+  .on('close', async () => { await Promise.allSettled([...pending]); fleet.close(); process.exit(0); });
+async function handle(line) {
+  let m; try { m = JSON.parse(line); } catch { return; }
+  if (m.method === 'initialize') return reply(m.id, { protocolVersion: m.params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'resurrect-kit', version: '1.0.0' } });
+  if (m.method === 'tools/list') return reply(m.id, { tools });
+  if (m.method === 'tools/call') { try { return reply(m.id, await call(m.params.name, m.params.arguments || {})); } catch (e) { return reply(m.id, fail(e.message)); } }
+  if (m.id !== undefined) reply(m.id, {});
+}

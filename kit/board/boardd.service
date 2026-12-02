@@ -1,0 +1,12 @@
+[Unit]
+Description=Resurrection Kit board program (boardd)
+After=network.target
+
+[Service]
+EnvironmentFile=-/home/root/kit/boardd.env
+ExecStart=/usr/bin/node /home/root/kit/boardd.js
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

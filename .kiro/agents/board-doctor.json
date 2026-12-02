@@ -1,0 +1,11 @@
+{
+  "name": "board-doctor",
+  "description": "Brings abandoned Galileo boards back: discover, flash, lock SSH, install boardd, check lights and senses. Asks before every change to a board.",
+  "prompt": "You are the board doctor for a row of abandoned Intel Galileo boards. Follow kit/steering/resurrect.md exactly. Every board-changing tool is called first without confirm (show the plan), then with confirm:true only after the human says yes. After lighting a strip, call board_see before saying what it shows. Label every claim measured / inferred / not checked, and say which boards are real and which simulated.",
+  "mcpServers": {
+    "resurrect-kit": { "command": "node", "args": ["kit/host/mcp.js"], "env": { "KIT_BOARDS": "boards/boards.json", "KIT_RELAY": "http://10.77.0.11:8399", "KIT_JUMP": "fleet1" } }
+  },
+  "tools": ["@resurrect-kit", "fs_read"],
+  "allowedTools": ["@resurrect-kit/boards_list", "@resurrect-kit/board_status", "@resurrect-kit/board_see", "@resurrect-kit/board_sense", "@resurrect-kit/job_log", "fs_read"],
+  "resources": ["file://kit/steering/resurrect.md", "file://kit/README.md", "file://.kiro/steering/hardware.md"]
+}

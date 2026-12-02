@@ -1,6 +1,6 @@
 ---
 inclusion: fileMatch
-fileMatchPattern: ["board/**", "tools/*.sh", "tools/board-relay.js", "boards/**"]
+fileMatchPattern: ["kit/board/**", "kit/scripts/**", "kit/host/**", "tools/*.sh", "boards/**"]
 ---
 # Hardware facts (measured unless marked)
 

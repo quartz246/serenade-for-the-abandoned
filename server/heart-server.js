@@ -11,11 +11,15 @@ import { WebSocketServer } from 'ws';
 import { Heart, loadRules, KeyCounter, PulseMeter } from './heart.js';
 import { writeNote, writePart } from './serenade-ai.js';
 import { register } from './tts.js';
+import { Fleet } from '../kit/host/fleet.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const LOG = ROOT + 'data/serenade_log.jsonl';
 const RELAY = process.env.BOARD_RELAY || 'http://10.77.0.11:8399';
-const SIM = process.env.HEART_SIM === '1';          // never touch real boards (tests, offline)
+const SIM = process.env.HEART_SIM === '1';          // never touch any boards (tests)
+// The boards, through the Resurrection Kit: real ones via the relay, or KIT_SIM=1 for seven simulated boards on this machine.
+const openFleet = () => SIM ? Promise.resolve(null) : process.env.KIT_SIM === '1' ? Fleet.sim({ basePort: +process.env.KIT_SIM_PORT || 8300 })
+  : Promise.resolve(new Fleet({ boards: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [n, {}])), relay: RELAY }));
 
 export function attachHeart() {
   const rules = loadRules();
@@ -23,7 +27,8 @@ export function attachHeart() {
   heart.drain();
   const chain = [...rules.organs].sort((a, b) => a.dieAt - b.dieAt).map((o) => o.organ);   // heart, voice, pulse, ...
   const wss = new WebSocketServer({ noServer: true });
-  const boards = Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((b) => [b, { real: false, seen: 0, sensor: null, strip: false }]));
+  const boards = Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((b) => [b, { real: false, sim: false, seen: 0, sensor: null, strip: false }]));
+  let fleet = null; openFleet().then((f) => { fleet = f; poll(); });
   const awake = {};                                // organ -> true once its turn in the chain came
   const parts = {};                                // organ -> {part:[24], by}
   const forced = {};                               // board -> {alive, until}
@@ -43,7 +48,7 @@ export function attachHeart() {
   const view = () => {
     const s = heart.state();
     s.organs = heart.organs.map((o) => ({ board: o.board, organ: o.organ, color: o.color, timbre: o.timbre, alive: isAwake(o), eligible: o.alive,
-      real: boards[o.board].real, sensor: boards[o.board].sensor != null, part: parts[o.organ] ? parts[o.organ].part : null }));
+      real: boards[o.board].real, sim: boards[o.board].sim, sensor: boards[o.board].sensor != null, part: parts[o.organ] ? parts[o.organ].part : null }));
     return { type: 'state', title: rules.title, ...s, plays, viewers: wss.clients.size, chain, log: log.slice(-14) };
   };
   const broadcast = (m) => { const s = JSON.stringify(m); for (const c of wss.clients) if (c.readyState === 1) c.send(s); };
@@ -86,19 +91,17 @@ export function attachHeart() {
     } finally { waking = false; }
   }
 
-  // ---- the boards (through the relay) ----
-  const relay = async (path, opts = {}) => {
-    if (SIM) return null;
-    try { const r = await fetch(RELAY + path, { ...opts, signal: AbortSignal.timeout(2500) }); return r.ok ? await r.json() : null; } catch { return null; }
-  };
+  // ---- the boards (Resurrection Kit fleet: boardd on each board) ----
   const poll = async () => {
+    if (!fleet) return;
     await Promise.all([1, 2, 3, 4, 5, 6, 7].map(async (b) => {
-      const st = await relay(`/b/${b}/status`);
-      boards[b].real = !!st; if (st) { boards[b].seen = Date.now(); boards[b].sensor = st.sensor ? st.sensor.mm : null; boards[b].strip = !!st.strip; }
+      const st = await fleet.status(b);
+      boards[b].real = !!st && !st.sim; boards[b].sim = !!st && !!st.sim;
+      if (st) { boards[b].seen = Date.now(); boards[b].sensor = st.sensor && st.sensor.mm != null ? st.sensor.mm : null; boards[b].strip = !!st.strip; }
     }));
   };
   const pushLights = async () => {
-    if (!boards[1].real) return;
+    if (!fleet || !boards[1].strip) return;
     const v = view(), lightsAwake = v.organs.find((o) => o.organ === 'lights').alive;
     // while the LIGHTS board sleeps the strip stays dark, except the heart's segment, which keeps a faint beat
     const organs = v.organs.map((o) => ({ organ: o.organ, color: o.color, alive: o.alive && (lightsAwake || o.organ === 'heart'), level: lightsAwake ? 1 : 0.25, part: o.part }));
@@ -106,11 +109,14 @@ export function attachHeart() {
     const sig = JSON.stringify(organs.map((o) => [o.alive, o.part && o.part.join('')])) + Math.round(heart.spring * 20);
     if (sig === lastSig && Date.now() - lastPush < 2000) return;
     lastSig = sig; lastPush = Date.now();
-    await relay('/b/1/organs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ organs, spring: heart.spring, step, mode: 'live' }) });
+    // one 21-LED segment per board, in board order; it breathes with the spring and pulses on its own part
+    const ok = await fleet.lights(1, { segments: organs.map((o) => ({ on: o.alive, color: o.color, level: o.level, pattern: o.part })), size: 21, step, breathe: heart.spring, hold: 10 });
+    if (!ok) await fleet.post(1, 'organs', { organs, spring: heart.spring, step, mode: 'live' });   // board still on the older organ.js
   };
   const sense = async () => {
-    if (boards[2].real && boards[2].sensor !== null) { const r = await relay('/b/2/sensor'); const n = key.push(r && r.mm); if (n) heart.wind(n); }
-    if (boards[3].real && boards[3].sensor !== null) { const r = await relay('/b/3/sensor'); const lvl = pulse.push(r && r.mm, Date.now()); if (lvl != null) heart.measure(lvl); }
+    if (!fleet) return;
+    if (boards[2].real && boards[2].sensor !== null) { const r = await fleet.sense(2); const n = key.push(r && r.mm); if (n) heart.wind(n); }
+    if (boards[3].real && boards[3].sensor !== null) { const r = await fleet.sense(3); const lvl = pulse.push(r && r.mm, Date.now()); if (lvl != null) heart.measure(lvl); }
   };
 
   // ---- the clock ----
@@ -126,7 +132,7 @@ export function attachHeart() {
     pushLights();
   }, 100);
   setInterval(() => broadcast(view()), 250);
-  setInterval(poll, 5000); poll();
+  setInterval(poll, 5000);
   setInterval(sense, 120);
 
   // ---- browsers ----

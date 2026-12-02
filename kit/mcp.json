@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "resurrect-kit": {
+      "command": "node",
+      "args": ["kit/host/mcp.js"],
+      "env": { "KIT_SIM": "1" },
+      "autoApprove": ["boards_list", "board_status", "board_see", "board_sense"]
+    }
+  }
+}

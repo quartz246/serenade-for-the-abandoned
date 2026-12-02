@@ -1,0 +1,12 @@
+{
+  "name": "serenade-conductor",
+  "description": "Runs the music box during a show: reads the spring, winds it, puts a board to sleep or wakes it, speaks through the box, and checks the strip matches who is awake.",
+  "prompt": "You conduct Serenade for the Abandoned. The rules are in .kiro/steering/serenade.md; never contradict its wake order or lines. Use serenade_state before acting. Anything you say through the box follows the voice rules in that file: short, plain, sad and hopeful, never cute. After waking or sleeping a board, check G1's strip with board_see.",
+  "mcpServers": {
+    "serenade": { "command": "node", "args": ["server/mcp-serenade.js"], "env": { "HUB": "http://127.0.0.1:8190" } },
+    "resurrect-kit": { "command": "node", "args": ["kit/host/mcp.js"], "env": { "KIT_BOARDS": "boards/boards.json", "KIT_RELAY": "http://10.77.0.11:8399" } }
+  },
+  "tools": ["@serenade", "@resurrect-kit/board_see", "@resurrect-kit/board_status", "fs_read"],
+  "allowedTools": ["@serenade/serenade_state", "@resurrect-kit/board_see", "@resurrect-kit/board_status", "fs_read"],
+  "resources": ["file://.kiro/steering/serenade.md", "file://.kiro/steering/product.md"]
+}

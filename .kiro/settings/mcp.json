@@ -2,9 +2,32 @@
   "mcpServers": {
     "serenade": {
       "command": "node",
-      "args": ["server/mcp-serenade.js"],
-      "env": { "HUB": "http://127.0.0.1:8190" },
-      "autoApprove": ["serenade_state"]
+      "args": [
+        "server/mcp-serenade.js"
+      ],
+      "env": {
+        "HUB": "http://127.0.0.1:8190"
+      },
+      "autoApprove": [
+        "serenade_state"
+      ]
+    },
+    "resurrect-kit": {
+      "command": "node",
+      "args": [
+        "kit/host/mcp.js"
+      ],
+      "env": {
+        "KIT_BOARDS": "boards/boards.json",
+        "KIT_RELAY": "http://10.77.0.11:8399",
+        "KIT_JUMP": "fleet1"
+      },
+      "autoApprove": [
+        "boards_list",
+        "board_status",
+        "board_see",
+        "board_sense"
+      ]
     }
   }
 }
