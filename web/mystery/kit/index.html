@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Old Boards, New Jobs</title>
+<style>
+:root {
+  --bg:#f6f2ea; --card:#fffdf8; --ink:#1f1b16; --muted:#6b6259; --line:#e2d9cc; --accent:#c2410c; --accent-ink:#fff;
+  --ok:#15803d; --bad:#b91c1c; --on:#f59e0b33; --chip:#efe7da; --code:#f1ebe1;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg:#16130f; --card:#1f1b16; --ink:#f3ede4; --muted:#a89d90; --line:#352e26; --accent:#fb923c; --accent-ink:#1a1009;
+  --ok:#4ade80; --bad:#f87171; --on:#f59e0b2e; --chip:#2a241d; --code:#26211b; color-scheme: dark; } }
+:root[data-theme="dark"] { --bg:#16130f; --card:#1f1b16; --ink:#f3ede4; --muted:#a89d90; --line:#352e26; --accent:#fb923c; --accent-ink:#1a1009;
+  --ok:#4ade80; --bad:#f87171; --on:#f59e0b2e; --chip:#2a241d; --code:#26211b; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 860px; margin: 0 auto; padding: 28px 18px 60px; }
+h1 { font-size: clamp(30px, 6vw, 46px); line-height:1.05; margin: 0 0 10px; letter-spacing:-0.02em; }
+h2 { font-size: 20px; margin: 0 0 12px; }
+.lede { font-size: 18px; color: var(--muted); max-width: 640px; margin: 0 0 22px; }
+.card { background: var(--card); border:1px solid var(--line); border-radius: 14px; padding: 18px; margin: 16px 0; }
+textarea { width:100%; min-height: 76px; font: inherit; font-size:18px; padding: 12px 14px; border-radius:10px; border:1px solid var(--line); background: var(--bg); color: var(--ink); resize: vertical; }
+.row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+button { font: inherit; font-weight: 600; border:0; border-radius: 10px; padding: 11px 18px; cursor:pointer; background: var(--accent); color: var(--accent-ink); }
+button:disabled { opacity:.55; cursor: wait; }
+.chips { display:flex; gap:8px; flex-wrap:wrap; margin-top: 12px; }
+.chip { background: var(--chip); color: var(--ink); font-weight: 500; font-size: 14px; padding: 7px 12px; border-radius: 99px; }
+.muted { color: var(--muted); font-size: 14px; }
+.summary { font-size: 20px; line-height:1.45; margin: 4px 0 12px; }
+.badges { display:flex; gap:8px; flex-wrap:wrap; margin-bottom: 10px; }
+.badge { font-size: 13px; padding: 4px 10px; border-radius: 99px; border:1px solid var(--line); }
+.badge.ok { color: var(--ok); border-color: currentColor; }
+.badge.bad { color: var(--bad); border-color: currentColor; }
+.sc { border-top: 1px solid var(--line); padding: 10px 0; }
+.sc:first-child { border-top: 0; }
+.sc b { font-weight: 600; }
+.sc svg { width: 100%; height: 56px; display:block; margin-top: 6px; }
+.fails { color: var(--bad); font-size: 14px; }
+.strip-wrap { overflow:hidden; border-radius: 10px; background:#0d0b09; padding: 10px; }
+canvas { width:100%; height: 44px; display:block; }
+.ctrl { display:grid; grid-template-columns: 130px 1fr 92px; gap: 10px; align-items:center; margin: 10px 0; }
+.ctrl input[type=range] { width: 100%; }
+.ctrl output { font-variant-numeric: tabular-nums; text-align:right; }
+select, input[type=time] { font: inherit; padding: 6px 8px; border-radius: 8px; border:1px solid var(--line); background: var(--bg); color: var(--ink); }
+.say { min-height: 28px; font-size: 18px; font-style: italic; }
+.state { font-weight: 700; }
+details summary { cursor: pointer; color: var(--muted); }
+pre { background: var(--code); padding: 12px; border-radius: 10px; overflow-x:auto; font-size: 13px; }
+.cannot { border-left: 4px solid var(--accent); padding-left: 12px; }
+footer { color: var(--muted); font-size: 14px; margin-top: 28px; }
+a { color: var(--accent); }
+@media (max-width: 520px) { .ctrl { grid-template-columns: 1fr 80px; } .ctrl label { grid-column: 1 / -1; } }
+</style>
+</head>
+<main>
+  <h1>Old boards, new jobs.</h1>
+  <p class="lede">Millions of old computer boards sit in drawers. Tell this one what you need in plain words. An agent writes the board a recipe and tests it in a simulator. Then a board from 2013, brought back to life, does the job.</p>
+
+  <section class="card">
+    <h2>What do you need?</h2>
+    <textarea id="need" maxlength="300" placeholder="Tell me when the fridge door is left open."></textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="make">Make it</button>
+      <span id="status" class="muted" aria-live="polite"></span>
+    </div>
+    <div class="chips" id="chips"></div>
+  </section>
+
+  <section class="card" id="result" hidden>
+    <div id="cannot" class="cannot" hidden></div>
+    <div id="made">
+      <div class="badges" id="badges"></div>
+      <p class="summary" id="summary"></p>
+      <p class="muted" id="sensor"></p>
+      <h2 style="margin-top:16px">Tested in the simulator</h2>
+      <p class="muted" style="margin-top:-6px">Line: what the sensor reads (higher = farther). Shaded: the recipe is ON. Dots: what the scenario expects (orange ON, grey off).</p>
+      <div id="scenarios"></div>
+      <details style="margin-top:10px"><summary>The recipe (what the boards will run)</summary><pre id="json"></pre></details>
+    </div>
+  </section>
+
+  <section class="card" id="try" hidden>
+    <h2>Try it yourself</h2>
+    <p class="muted">The same recipe runs right here in your browser, on a simulated board 1 strip. Move the sensor, run the clock fast.</p>
+    <div class="strip-wrap"><canvas id="strip" width="900" height="44" aria-label="simulated LED strip on board 1"></canvas></div>
+    <p class="say" id="say"></p>
+    <div class="ctrl" id="distRow"><label for="dist">Distance sensor</label><input type="range" id="dist" min="30" max="2000" step="10" value="1500"><output id="distOut"></output></div>
+    <div class="ctrl"><label for="start">Clock</label><span class="row"><input type="time" id="start" value="08:50"> <select id="speed"><option value="1">real time</option><option value="10">10× faster</option><option value="60" selected>1 min / s</option><option value="600">10 min / s</option></select></span><output id="clock"></output></div>
+    <div class="row" id="vitals"></div>
+    <p>Recipe is <span class="state" id="state">off</span>.</p>
+  </section>
+
+  <section class="card">
+    <h2>What is real</h2>
+    <ul>
+      <li>Board 1 is an Intel Galileo (2013) brought back with the Resurrection Kit. It runs the kit's board program and drives a 150-LED strip. <span class="muted">(measured, Dec 2 2026)</span></li>
+      <li>Recipes are data, not code. They are checked, and must pass their scenarios in the simulator before they can run on a real board. A real board runs one only from the owner's machine, with an explicit confirm.</li>
+      <li>Today's senses: a distance sensor (VL53L0X), the clock, and each board's own health. When a need wants a sense we don't have yet, the agent says which part to buy.</li>
+      <li>The first thing these boards did was sing: <a href="/serenade/">Serenade for the Abandoned</a>.</li>
+    </ul>
+  </section>
+  <footer>Resurrection Kit · the agent is Claude, standing in for a Kiro agent · everything on this page also works with no hardware (<code>npm run try</code>)</footer>
+</main>
+
+<script type="module">
+import { Recipe, lightsFor, scenarioClock, clockLabel } from '/kit/recipe.js';
+const $ = (id) => document.getElementById(id);
+const IDEAS = [
+  'Tell me when the fridge door is left open.',
+  'Blink when grandma\'s pill box isn\'t opened by 9am.',
+  'Turn on a warm light when someone comes to the door at night.',
+  'Tell me if one of my old boards dies or runs too hot.',
+  'Let me know when the dryer stops.',
+];
+let examples = [];
+fetch('/kit/api/examples').then((r) => r.json()).then((x) => { examples = x; });
+for (const idea of IDEAS) { const b = document.createElement('button'); b.className = 'chip'; b.textContent = idea; b.onclick = () => { $('need').value = idea; make(); }; $('chips').append(b); }
+
+let timer = null;
+async function make() {
+  const need = $('need').value.trim();
+  if (!need) { $('need').focus(); return; }
+  $('make').disabled = true;
+  const t0 = Date.now();
+  timer = setInterval(() => { $('status').textContent = `The agent is writing a recipe and testing it… ${Math.round((Date.now() - t0) / 1000)} s`; }, 250);
+  try {
+    const r = await fetch('/kit/api/make', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ need }) });
+    const d = await r.json();
+    if (!r.ok || d.error) { $('status').textContent = d.error || 'Something went wrong.'; return; }
+    $('status').textContent = `Done in ${Math.round((d.ms || 0) / 1000)} s.`;
+    show(d);
+  } catch { $('status').textContent = 'No answer from the server.'; }
+  finally { clearInterval(timer); $('make').disabled = false; }
+}
+$('make').onclick = make;
+$('need').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); make(); } });
+
+function show(d) {
+  $('result').hidden = false;
+  if (d.cannot) {
+    $('cannot').hidden = false; $('made').hidden = true; $('try').hidden = true;
+    $('cannot').innerHTML = '';
+    const h = document.createElement('h2'); h.textContent = 'Not with today\'s senses';
+    const p = document.createElement('p'); p.textContent = d.cannot;
+    const q = document.createElement('p'); q.innerHTML = '<b>What would make it possible:</b> '; q.append(d.would_need || '—');
+    $('cannot').append(h, p, q);
+    return;
+  }
+  $('cannot').hidden = true; $('made').hidden = false;
+  const res = d.results || [];
+  const passed = res.filter((x) => x.ok).length;
+  $('badges').innerHTML = '';
+  const badge = (text, cls) => { const s = document.createElement('span'); s.className = 'badge ' + (cls || ''); s.textContent = text; $('badges').append(s); };
+  badge(d.proven ? `Proven: ${passed}/${res.length} scenarios pass` : `Not proven: ${passed}/${res.length} pass`, d.proven ? 'ok' : 'bad');
+  if (d.offline) badge('built-in example (no agent online)'); else badge(`written by the agent${d.tries > 1 ? `, fixed on try ${d.tries}` : ''}`);
+  if (d.note) badge(d.note);
+  $('summary').textContent = d.recipe.summary || d.recipe.need;
+  $('sensor').textContent = d.recipe.sensor ? `Sensor on board ${d.recipe.sensor.board}: ${d.recipe.sensor.says || ''}` : '';
+  $('scenarios').innerHTML = '';
+  res.forEach((r, i) => $('scenarios').append(scenarioRow(r, (d.scenarios || [])[i] || {})));
+  $('json').textContent = JSON.stringify(d.recipe, null, 2);
+  startTry(d.recipe, d.scenarios || []);
+}
+
+function scenarioRow(r, sc) {
+  const div = document.createElement('div'); div.className = 'sc';
+  const head = document.createElement('div');
+  head.innerHTML = `<span style="color:var(--${r.ok ? 'ok' : 'bad'})">${r.ok ? '✓' : '✗'}</span> `;
+  const b = document.createElement('b'); b.textContent = r.name || 'scenario'; head.append(b);
+  const end = r.trace.length ? r.trace[r.trace.length - 1][0] : 0;
+  const span = document.createElement('span'); span.className = 'muted'; span.textContent = `  ${sc.start || ''}–${clockLabel(sc.start, end)}`; head.append(span);
+  div.append(head);
+  div.append(timeline(r.trace, sc));
+  if (!r.ok) { const f = document.createElement('div'); f.className = 'fails'; f.textContent = r.fails.join('; '); div.append(f); }
+  return div;
+}
+// distance line + shaded band where the recipe is ON + a tick at each expectation
+function timeline(trace, sc) {
+  const W = 800, H = 56, end = Math.max(1, trace.length ? trace[trace.length - 1][0] : 1);
+  const x = (s) => (s / end) * W, y = (mm) => H - 6 - (Math.min(2000, mm) / 2000) * (H - 14);
+  let bands = '', line = '', prev = null, onFrom = null;
+  for (const [s, mm, on] of trace) {
+    if (on && onFrom == null) onFrom = s;
+    if (!on && onFrom != null) { bands += `<rect x="${x(onFrom)}" y="0" width="${Math.max(2, x(s) - x(onFrom))}" height="${H}" fill="var(--on)"/>`; onFrom = null; }
+    if (mm != null) line += `${prev == null ? 'M' : 'L'}${x(s).toFixed(1)},${y(mm).toFixed(1)}`; prev = mm;
+  }
+  if (onFrom != null) bands += `<rect x="${x(onFrom)}" y="0" width="${Math.max(2, W - x(onFrom))}" height="${H}" fill="var(--on)"/>`;
+  const ticks = (sc.expect || []).map(([s, v]) => `<circle cx="${x(s)}" cy="${H - 3}" r="3" fill="var(--${v ? 'accent' : 'muted'})"/>`).join('');
+  const el = document.createElement('div');
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="sensor distance over time; shaded where the recipe is on">${bands}<path d="${line}" fill="none" stroke="var(--ink)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>${ticks}</svg>`;
+  return el.firstChild;
+}
+
+// ---- live try: the recipe engine runs here, against a slider and a fast clock ----
+let live = null;
+function startTry(recipe, scenarios) {
+  $('try').hidden = false;
+  const usesSensor = !!recipe.sensor;
+  $('distRow').hidden = !usesSensor;
+  const s0 = (scenarios.find((s) => (s.expect || []).some((e) => e[1])) || scenarios[0] || {});
+  $('start').value = s0.start || '12:00';
+  $('dist').value = (s0.readings && s0.readings[0] && s0.readings[0][1]) || 1500;
+  const vb = [...new Set([...JSON.stringify(recipe.when).matchAll(/"(silent|hot)":(\d+)/g)].map((m) => m[1] + ':' + m[2]))];
+  $('vitals').innerHTML = '';
+  for (const v of vb) {
+    const [kind, b] = v.split(':');
+    const l = document.createElement('label'); const c = document.createElement('input'); c.type = 'checkbox'; c.dataset.kind = kind; c.dataset.board = b;
+    l.append(c, ` board ${b} ${kind === 'silent' ? 'stops answering' : 'runs hot (85 °C)'}`); $('vitals').append(l);
+  }
+  live = { recipe, engine: null, vt: 0, lastSec: -1, on: false };
+  reset();
+}
+function reset() {
+  if (!live) return;
+  live.engine = new Recipe(live.recipe, { clock: scenarioClock($('start').value || '12:00') });
+  live.vt = 0; live.lastSec = -1; live.on = false; $('say').textContent = '';
+}
+$('start').onchange = reset;
+let lastReal = performance.now();
+function frame(now) {
+  const dt = Math.min(250, now - lastReal); lastReal = now;
+  if (live) {
+    live.vt += dt * +$('speed').value;
+    const sec = Math.floor(live.vt / 1000);
+    const pushes = Math.min(sec - live.lastSec, 2000);
+    for (let i = pushes - 1; i >= 0; i--) {
+      const t = (sec - i) * 1000;
+      live.engine.reading(+$('dist').value, t);
+      for (const c of $('vitals').querySelectorAll('input')) {
+        const b = +c.dataset.board;
+        if (c.dataset.kind === 'silent') live.engine.vitals(b, c.checked ? null : { tempC: 50 }, t);
+        else live.engine.vitals(b, { tempC: c.checked ? 85 : 50 }, t);
+      }
+    }
+    live.lastSec = sec;
+    const on = live.engine.on(sec * 1000);
+    if (on !== live.on) { live.on = on; const a = on ? live.recipe.then : live.recipe.otherwise; $('say').textContent = a && a.say ? `“${a.say}”` : ''; }
+    $('state').textContent = on ? 'ON' : 'off'; $('state').style.color = on ? 'var(--accent)' : 'var(--muted)';
+    $('clock').textContent = clockLabel($('start').value, sec);
+    $('distOut').textContent = $('dist').value + ' mm';
+    draw(lightsFor(on ? live.recipe.then : live.recipe.otherwise), now);
+  }
+  requestAnimationFrame(frame);
+}
+function draw(l, now) {
+  const cv = $('strip'), g = cv.getContext('2d'), n = 150;
+  const rows = cv.clientWidth < 600 ? 3 : 1, per = n / rows;            // on a phone the 150 LEDs wrap into 3 rows
+  if (cv.height !== 44 * rows) { cv.height = 44 * rows; cv.style.height = 44 * rows + 'px'; cv.width = rows > 1 ? 600 : 900; }
+  const w = cv.width / per;
+  g.fillStyle = '#0d0b09'; g.fillRect(0, 0, cv.width, cv.height);
+  let rgb = [0, 0, 0], lvl = 0;
+  if (l && !l.body.off && l.board === 1) {
+    const s = l.body.segments[0], c = s.color.slice(1);
+    rgb = [0, 2, 4].map((i) => parseInt(c.slice(i, i + 2), 16));
+    lvl = (s.level ?? 0.8) * (s.pattern ? (Math.floor(now / 500) % 2 ? 0.25 : 1) : 1);
+  }
+  for (let i = 0; i < n; i++) {
+    const cx = (i % per) * w + w / 2, cy = 22 + 44 * Math.floor(i / per);
+    g.beginPath(); g.arc(cx, cy, Math.min(w * 0.38, 7), 0, Math.PI * 2);
+    g.fillStyle = lvl ? `rgb(${rgb.map((v) => Math.round(v * lvl)).join(',')})` : '#2a2520'; g.fill();
+  }
+}
+requestAnimationFrame(frame);
+</script>

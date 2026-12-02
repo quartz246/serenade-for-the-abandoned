@@ -19,7 +19,8 @@ Give a dead board organs. The kit brings old Intel Galileo boards back to life (
 ```
 npm install
 KIT_SIM=1 node kit/examples/vitals.js --once     # app #2 on seven simulated boards
-node --test test/kit.test.js                     # renderer, fleet, MCP server: 7 tests
+node --test test/kit.test.js test/recipe.test.js # renderer, fleet, MCP server, recipes, runner: 14 tests
+KIT_SIM=1 node kit/host/runner.js kit/recipes/fridge-door.json    # a recipe on simulated boards
 ```
 `KIT_SIM=1` runs the real board program (`boardd.js`) seven times on this machine, on ports 8301–8307. Board 1 draws its strip in memory. Your app talks to them exactly as it would talk to real boards.
 
@@ -56,7 +57,28 @@ await fleet.sense(2);                      // {mm, at} from the board's distance
 
 **Safety:** lights fade out `hold` seconds after your last call. The default is 10 s and the maximum is 3600, so an app that crashes never leaves a strip lit.
 
-## For agents (MCP, `host/mcp.js`)
+## Recipes: from one sentence to a working board
+A person types a need: "Tell me when the fridge door is left open."
+
+1. **An agent writes a recipe** (`host/maker.js`). A recipe is small JSON with a sensor, a condition (held for, since, before or after a time, board silent or hot) and an action (light or speak). The agent also writes 2–4 scenarios: when the recipe must turn ON, and the near miss where it must stay off.
+2. **The kit checks the recipe and runs every scenario in the simulator** (`host/recipe.js`). If anything fails, the agent sees exactly what failed and gets one more try. If today's senses can't meet the need, it says which part would.
+3. **The runner** (`host/runner.js`) runs proven recipes on the boards every second. It lights the strip and speaks when a recipe turns on.
+   - Real boards need `confirm:true` and the owner's machine. The public page never touches real boards.
+   - The browser runs the same engine for the "try it yourself" panel.
+
+| Recipe | What it does |
+|---|---|
+| `recipes/fridge-door.json` | red blink once the door has been open for 60 s |
+| `recipes/pillbox.json` | amber reminder 9:00–12:00 if nobody has reached into the box since 6:00 |
+| `recipes/porch-light.json` | warm light for 30 s when someone comes to the door after dark |
+| `recipes/board-doctor.json` | red when a board stops answering or overheats |
+
+**Measured, Dec 2 2026.** 8 fresh needs went through the live agent (Claude Sonnet, standing in for a Kiro agent):
+- 7 came back proven on the first try, in 10–17 s each.
+- "Let me know when the dryer stops" was refused, with a part named: a vibration sensor or a clamp-on current sensor.
+- **Limits:** "proven" means the recipe passes the agent's own scenarios. A person still reads the plain summary before running it on a real board.
+
+
 | Tool | Does |
 |---|---|
 | `boards_list`, `board_status` | which boards answer, and their temperature, load, strip and sensor |
@@ -65,6 +87,8 @@ await fleet.sense(2);                      // {mm, at} from the board's distance
 | `boards_discover` | scan the LAN for Galileos and their states |
 | `board_flash`, `board_lock_ssh`, `board_install` | bring a board back. **Nothing happens without `confirm:true`**: the agent gets the plan first. A simulated fleet never runs them. |
 | `job_log` | follow a flash running in the background |
+| `recipe_make`, `recipe_try` | a plain-English need becomes a recipe, proven in the simulator |
+| `recipe_run`, `recipe_stop` | run a proven recipe on the boards (`confirm:true` for real ones) |
 
 Add it to Kiro with `kit/mcp.json` (or the `.kiro/settings/mcp.json` in this repo). `steering/resurrect.md` tells the agent the safe order of steps. It also lists the lessons that cost us a board for an hour.
 
@@ -78,6 +102,6 @@ Add it to Kiro with `kit/mcp.json` (or the `.kiro/settings/mcp.json` in this rep
 |---|---|
 | Steps 0–3 (capsule, discover, flash, lock) | measured on 6 boards with the scripts these came from (`tools/gflash.sh`, `tools/lockssh.sh`). The kit versions add argument checks and auto-detect the LAN; that generalized form has not yet been run on a board. |
 | `boardd.js` on a real Galileo | measured on board 1 (Dec 2, ~01:00 MST): installed with `install.sh` via a jump host, starts at boot, drives the strip over SPI at ~15 frames/s; a `fill` request read back as 150 lit pixels from `/pixels`. Strip power was unplugged, so not yet seen by eye with the kit version. |
-| `boardd.js` renderer, fleet API, MCP server | 7 tests pass, on simulated boards |
+| `boardd.js` renderer, fleet API, MCP server (14 tools), recipes, runner | 14 tests pass, on simulated boards |
 | VL53L0X driver | not checked (no sensor wired yet). It reports "nothing wired" cleanly when no sensor is present (measured). |
 | Loading `POWER.md` as a Kiro Power | not checked |

@@ -91,7 +91,7 @@ test('MCP server: every tool works on the simulated fleet; changes to a board ne
     ['board_see', { board: 1 }],
   ]);
   assert.equal(r[0].serverInfo.name, 'resurrect-kit');
-  assert.deepEqual(r[1].tools.map((t) => t.name).sort(), ['board_flash', 'board_install', 'board_lights', 'board_lock_ssh', 'board_see', 'board_sense', 'board_status', 'boards_discover', 'boards_list', 'job_log']);
+  assert.deepEqual(r[1].tools.map((t) => t.name).sort(), ['board_flash', 'board_install', 'board_lights', 'board_lock_ssh', 'board_see', 'board_sense', 'board_status', 'boards_discover', 'boards_list', 'job_log', 'recipe_make', 'recipe_run', 'recipe_stop', 'recipe_try']);
   const body = (i) => JSON.parse(r[i].content[0].text);
   assert.equal(body(2).ok, true);
   assert.equal(body(3).dryRun, true, 'flash without confirm only plans');

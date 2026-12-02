@@ -23,3 +23,5 @@
 - [x] 18. App #2 Vital signs (`kit/examples/vitals.js`); POWER.md, steering, templates; `.kiro/agents` board-doctor + serenade-conductor.
 - [ ] 19. Run the kit's flash.sh on G7 (first board resurrected with the kit version, on camera).
 - [ ] 20. Load POWER.md in Kiro and the agents in Kiro CLI (not checked).
+- [x] 21. Recipes (`kit/host/recipe.js`, `maker.js`, `runner.js`): a plain-English need becomes checked JSON, proven on scenarios in the simulator, then runs on the boards. 4 built-in recipes; `/kit/` page; MCP recipe_make/try/run/stop. Measured: 7/7 doable needs proven first try (10–17 s); 1 refused with the part it needs.
+- [ ] 22. Wire a VL53L0X and run one recipe (fridge door or pill box) on the real boards, on camera.

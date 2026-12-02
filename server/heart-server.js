@@ -5,13 +5,14 @@
 //   WS  /heart/ws         {type:'wind'} from browsers; state + events out
 //   GET /heart/api/state  public
 //   POST /heart/api/{wind,kill,revive,say}  local only (MCP tools), never through the tunnel
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Heart, loadRules, KeyCounter, PulseMeter } from './heart.js';
 import { writeNote, writePart } from './serenade-ai.js';
 import { register } from './tts.js';
 import { Fleet } from '../kit/host/fleet.js';
+import { STRIP_LOCK } from '../kit/host/runner.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const LOG = ROOT + 'data/serenade_log.jsonl';
@@ -102,6 +103,7 @@ export function attachHeart() {
   };
   const pushLights = async () => {
     if (!fleet || !boards[1].strip) return;
+    try { if (Date.now() - +readFileSync(STRIP_LOCK, 'utf8') < 6000) return; } catch {}   // a kit recipe holds the strip right now
     const v = view(), lightsAwake = v.organs.find((o) => o.organ === 'lights').alive;
     // while the LIGHTS board sleeps the strip stays dark, except the heart's segment, which keeps a faint beat
     const organs = v.organs.map((o) => ({ organ: o.organ, color: o.color, alive: o.alive && (lightsAwake || o.organ === 'heart'), level: lightsAwake ? 1 : 0.25, part: o.part }));
@@ -168,5 +170,5 @@ export function attachHeart() {
     return out(404, { error: 'unknown' });
   }
 
-  return { http, handleUpgrade: (req, socket, head) => wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req)), heart };
+  return { say, http, handleUpgrade: (req, socket, head) => wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req)), heart };
 }

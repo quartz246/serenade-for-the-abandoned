@@ -1,0 +1,14 @@
+{
+  "recipe": {
+    "name": "board-doctor",
+    "need": "Tell me if one of my old boards dies or runs too hot.",
+    "summary": "If board 3 stops answering for 30 s, or board 1's chip goes over 80 °C, the strip turns red and the box says which.",
+    "when": { "any": [ { "silent": 3, "for": 30 }, { "hot": 1, "above": 80 } ] },
+    "then": { "lights": { "board": 1, "color": "#ff0000", "level": 0.6 }, "say": "One of the boards needs you." },
+    "otherwise": { "lights": { "board": 1, "off": true } }
+  },
+  "scenarios": [
+    { "name": "board 3 drops off for 5 minutes", "start": "10:00", "silent": { "3": [100, 400] }, "expect": [[120, false], [140, true], [401, false]] },
+    { "name": "board 1 overheats", "start": "10:00", "temps": { "1": [[0, 55], [500, 85]] }, "expect": [[499, false], [501, true]] }
+  ]
+}

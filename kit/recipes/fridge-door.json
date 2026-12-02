@@ -1,0 +1,16 @@
+{
+  "recipe": {
+    "name": "fridge-door",
+    "need": "Tell me when the fridge door is left open.",
+    "summary": "If the fridge door stays open for a minute, the strip blinks red and the box says so. It goes dark when the door closes.",
+    "sensor": { "board": 2, "says": "distance from the sensor on the shelf edge to the fridge door: about 40 mm when closed" },
+    "when": { "above": 150, "for": 60 },
+    "then": { "lights": { "board": 1, "color": "#ff2200", "blink": true }, "say": "The fridge door is open." },
+    "otherwise": { "lights": { "board": 1, "off": true } }
+  },
+  "scenarios": [
+    { "name": "door closed all evening", "start": "19:00", "readings": [[0, 40]], "expect": [[300, false]] },
+    { "name": "open 30 s for a snack", "start": "19:00", "readings": [[0, 40], [10, 400], [40, 40]], "expect": [[39, false], [80, false]] },
+    { "name": "left open", "start": "19:00", "readings": [[0, 40], [10, 400], [200, 40]], "expect": [[69, false], [70, true], [199, true], [201, false]] }
+  ]
+}

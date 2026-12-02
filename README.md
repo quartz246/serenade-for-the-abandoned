@@ -5,7 +5,17 @@ old wind-up music box. Wind the key, and the boards wake one by one. Each board 
 what it senses, then writes its own part and sings along with the waltz, so every play is different. When the
 spring runs down, they fall asleep again, one by one, until someone else comes.
 
-**Live:** https://kiro.viaboxwarehouse.com/serenade/ — one shared music box; everyone on the page winds the same spring.
+**Live:**
+- https://kiro.viaboxwarehouse.com/serenade/: one shared music box; everyone on the page winds the same spring.
+- https://kiro.viaboxwarehouse.com/kit/: **Old boards, new jobs.** Type what you need in plain words, and an agent turns it into a recipe for a resurrected board, tested in a simulator.
+
+**Why it matters.** Old single-board computers (Galileos, first Raspberry Pis, Edisons, BeagleBones) sit in drawers as e-waste. We give them new jobs.
+- Serenade is built on the **Resurrection Kit**. The kit brings a dead board back in about 15 minutes, then makes it useful to anyone who can say what they need.
+- For example, "Blink when grandma's pill box isn't opened by 9am" becomes a recipe. The kit checks the recipe and tests it on scenarios in a simulator, and only then runs it on a real board.
+- Measured on Dec 2:
+  - 7 of 7 everyday needs the current sensors can handle came back proven on the agent's first try, in 10–17 s each.
+  - A need the sensors can't handle ("when the dryer stops") got an honest answer instead: it needs a vibration sensor.
+- Serenade is the first thing we built with it: the boards learning to sing again.
 
 ## Reviewer quick start (2 minutes, no hardware, no accounts, works offline)
 ```
@@ -15,11 +25,16 @@ npm run try                 # open http://localhost:8190/serenade/ and click the
 `npm run try` starts seven simulated boards. Each one runs the real board program on this machine. Its board notes are written offline, from fallback lines. With the Claude CLI installed, `npm run serenade` writes them live.
 
 To check that it works:
-- `npm test`: 69 tests, including the spring's property tests and the kit.
+- `npm test`: 76 tests, including the spring's property tests, the kit and the recipes. Then open `/kit/`: with no agent online it falls back to the closest built-in recipe and says so.
 - `npm run kit:vitals`: app #2 on the same kit.
 - `npm run kit:mcp`: the MCP server an agent uses.
 
 ## Built on the Resurrection Kit (`kit/`): bring your own dead board back
+Recipes are the kit's apps, written as data, not code. Four built-in recipes ship with it: fridge door left open, pill box not opened by 9am, porch light at night, board doctor. Any plain sentence can become a new one:
+- on the `/kit/` page;
+- with the MCP tool `recipe_make`;
+- with `recipe_run`, which runs a proven recipe on the real boards. Real boards need `confirm:true`.
+
 Serenade is app #1 on a reusable kit that anyone can point at their own abandoned boards:
 - scripts that take a factory Intel Galileo to Linux and SSH in about 15 minutes;
 - a board program with lights, sense and vitals over HTTP;
@@ -71,7 +86,7 @@ The web page always shows which boards are real (answering on the network) and w
 npm install
 npm run try                                   # offline: 7 simulated boards, fallback lines, no voice
 npm run serenade                              # hub + page on :8190 with live agents (Claude CLI) and the real boards
-npm test                                      # 69 tests
+npm test                                      # 76 tests
 kit/scripts/flash.sh <mac> <name>             # resurrect a factory Galileo (on a machine on its LAN)
 tools/deploy-boards.sh [1..7]                 # install the kit's board program on Serenade's boards
 ```

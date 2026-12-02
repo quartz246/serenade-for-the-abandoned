@@ -1,0 +1,15 @@
+{
+  "recipe": {
+    "name": "porch-light",
+    "need": "Turn on a warm light when someone comes to the door at night.",
+    "summary": "After dark (18:00 to 06:00), anyone within a metre of the door turns on a warm light, which stays on 30 s after they leave.",
+    "sensor": { "board": 2, "says": "distance from the sensor by the door to whoever stands there: nobody reads 1500 mm or more" },
+    "when": { "all": [ { "recent": { "below": 1000 }, "within": 30 }, { "any": [ { "after": "18:00" }, { "before": "06:00" } ] } ] },
+    "then": { "lights": { "board": 1, "color": "#ffb060", "level": 0.9 } },
+    "otherwise": { "lights": { "board": 1, "off": true } }
+  },
+  "scenarios": [
+    { "name": "visitor at 21:00", "start": "21:00", "readings": [[0, 1800], [10, 600], [15, 1800]], "expect": [[9, false], [12, true], [44, true], [46, false]] },
+    { "name": "visitor at noon: no light", "start": "12:00", "readings": [[0, 1800], [10, 600], [15, 1800]], "expect": [[12, false]] }
+  ]
+}

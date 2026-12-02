@@ -62,6 +62,7 @@ export class Fleet {
   sense(n) { return this._req(n, 'sense'); }
   pixels(n) { return this._req(n, 'pixels'); }
   lights(n, body) { return this._req(n, 'lights', validLights(body)); }
+  setSense(n, mm) { return this._req(n, 'sense', { mm }); }      // simulated boards only
   post(n, path, body) { return this._req(n, path, body); }   // raw POST, for apps with their own board endpoints
   async statusAll() { return Object.fromEntries(await Promise.all(this.list().map(async (b) => [b.n, await this.status(b.n)]))); }
   close() { for (const s of this.sims) s.close(); this.sims = []; }

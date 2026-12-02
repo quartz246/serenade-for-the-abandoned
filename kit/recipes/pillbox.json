@@ -1,0 +1,17 @@
+{
+  "recipe": {
+    "name": "pillbox",
+    "need": "Blink when grandma's pill box isn't opened by 9am.",
+    "summary": "From 9:00 to noon, if nobody has reached into the pill box since 6:00, the strip blinks amber and the box reminds her.",
+    "sensor": { "board": 2, "says": "distance from the sensor above the pill box to anything over it: a hand reaching in reads under 80 mm" },
+    "when": { "all": [ { "after": "09:00" }, { "before": "12:00" }, { "not": { "happened": { "below": 80 }, "since": "06:00" } } ] },
+    "then": { "lights": { "board": 1, "color": "#ffaa00", "blink": true }, "say": "Good morning. Your pills are waiting for you." },
+    "otherwise": { "lights": { "board": 1, "off": true } }
+  },
+  "scenarios": [
+    { "name": "took them at 8:55", "start": "08:50", "readings": [[0, 300], [300, 40], [305, 300]], "expect": [[700, false]] },
+    { "name": "forgot", "start": "08:50", "readings": [[0, 300]], "expect": [[599, false], [600, true]] },
+    { "name": "forgot, then took them at 9:30", "start": "08:50", "readings": [[0, 300], [2400, 40], [2405, 300]], "expect": [[2399, true], [2401, false]] },
+    { "name": "afternoon: no reminder", "start": "12:10", "readings": [[0, 300]], "expect": [[60, false]] }
+  ]
+}

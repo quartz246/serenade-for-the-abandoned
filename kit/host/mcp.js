@@ -7,11 +7,15 @@ import { createInterface } from 'node:readline';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Fleet } from './fleet.js';
+import { makeRecipe, prove } from './maker.js';
+import { Runner } from './runner.js';
 
 const KIT = fileURLToPath(new URL('..', import.meta.url));
 const JUMP = process.env.KIT_JUMP || '';
 const fleet = await Fleet.fromEnv();
 const SIM = fleet.mode === 'sim';
+const HUB = process.env.KIT_HUB || 'http://127.0.0.1:8190';   // the hub runs recipes on the real boards
+let simRunner = null;                                            // on a simulated fleet, recipes run in this process
 
 const board = { type: 'integer', minimum: 1, maximum: 99, description: 'board number (as in boards.json)' };
 const ip = { type: 'string', pattern: '^[0-9]{1,3}(\\.[0-9]{1,3}){3}$' };
@@ -29,6 +33,10 @@ const tools = [
   { name: 'board_lock_ssh', description: 'Make root SSH key-only on a resurrected board, testing the new sshd config on the board before applying it.', inputSchema: { type: 'object', properties: { ip, confirm }, required: ['ip'] } },
   { name: 'board_install', description: 'Install or refresh the kit\'s board program (boardd) and start it at boot. strip: drives an SK9822 strip on SPI; sensor: reads a VL53L0X on I2C.',
     inputSchema: { type: 'object', properties: { ip, strip: { type: 'boolean' }, sensor: { type: 'boolean' }, leds: { type: 'integer', minimum: 1, maximum: 1000 }, confirm }, required: ['ip'] } },
+  { name: 'recipe_make', description: 'Turn a person\'s plain-English need into a recipe for the boards (written by an agent), plus scenarios, and prove it in the simulator. Returns the recipe, a plain summary and each scenario\'s pass/fail; or what part is missing if today\'s senses cannot do it.', inputSchema: { type: 'object', properties: { need: { type: 'string', maxLength: 300 } }, required: ['need'] } },
+  { name: 'recipe_try', description: 'Check a recipe and run its scenarios in the simulator (no boards touched).', inputSchema: { type: 'object', properties: { recipe: { type: 'object' }, scenarios: { type: 'array' } }, required: ['recipe', 'scenarios'] } },
+  { name: 'recipe_run', description: 'Run a proven recipe on the boards (it must pass its scenarios first). Real boards need confirm:true; returns the plan otherwise.', inputSchema: { type: 'object', properties: { recipe: { type: 'object' }, scenarios: { type: 'array' }, confirm }, required: ['recipe', 'scenarios'] } },
+  { name: 'recipe_stop', description: 'Stop a running recipe by name.', inputSchema: { type: 'object', properties: { name: { type: 'string', pattern: '^[a-z][a-z0-9-]{1,40}$' }, confirm }, required: ['name'] } },
   { name: 'job_log', description: 'Last lines of a background job (board_flash) by board name.', inputSchema: { type: 'object', properties: { name: { type: 'string', pattern: '^[a-z][a-z0-9-]{0,15}$' } }, required: ['name'] } },
 ];
 
@@ -115,6 +123,24 @@ async function call(name, a) {
       if (!a.confirm || SIM) return plan(`install boardd on ${a.ip} ${env.join(' ')}`, ['copy boardd.js, sk9822.js, vl53l0x.js, boardd.service to /home/root/kit', 'write boardd.env', 'enable + restart the boardd service', 'print its /status']);
       return text((await run(['bash', `${KIT}scripts/install.sh`, a.ip, ...env])).out);
     }
+    case 'recipe_make': {
+      const r = await makeRecipe(a.need);
+      if (r.error || r.cannot) return text(r);
+      return text({ ...r, results: r.results.map(({ trace, ...x }) => x) });
+    }
+    case 'recipe_try': { const p = prove({ recipe: a.recipe, scenarios: a.scenarios }); return text({ proven: !p.problems.length, problems: p.problems, results: p.results.map(({ trace, ...x }) => x) }); }
+    case 'recipe_run': {
+      const p = prove({ recipe: a.recipe, scenarios: a.scenarios });
+      if (p.problems.length) return fail(`not proven in the simulator: ${p.problems.join('; ')}`);
+      if (SIM) { if (!simRunner) simRunner = new Runner(fleet, { log: () => {} }).start(); simRunner.add(a.recipe); return text({ running: a.recipe.name, on: 'simulated boards', scenarios: p.results.length }); }
+      if (!a.confirm) return plan(`run "${a.recipe.name}" on the real boards`, [a.recipe.summary || a.recipe.need, `reads: ${a.recipe.sensor ? 'board ' + a.recipe.sensor.board + ' distance sensor' : 'board vitals / clock'}`, `${p.results.length} scenarios pass in the simulator`, 'the hub saves it in data/recipes/ and runs it every second']);
+      try { const r = await fetch(`${HUB}/kit/api/run`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ recipe: a.recipe, scenarios: a.scenarios }) }); return r.ok ? text(await r.json()) : fail(JSON.stringify(await r.json())); } catch (e) { return fail('hub not reachable: ' + e.message); }
+    }
+    case 'recipe_stop': {
+      if (SIM) { if (simRunner) simRunner.remove(a.name); return text({ stopped: a.name }); }
+      if (!a.confirm) return plan(`stop "${a.name}" on the real boards`, ['remove it from the hub', 'delete data/recipes/' + a.name + '.json']);
+      try { const r = await fetch(`${HUB}/kit/api/stop?name=${encodeURIComponent(a.name)}`, { method: 'POST' }); return text(await r.json()); } catch (e) { return fail('hub not reachable: ' + e.message); }
+    }
     case 'job_log':
       if (!check.name(a)) return fail('name like board7');
       if (SIM) return text('simulated fleet: no jobs');
@@ -126,7 +152,7 @@ async function call(name, a) {
 function reply(id, result) { process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\n'); }
 const pending = new Set();
 createInterface({ input: process.stdin }).on('line', (line) => { const p = handle(line); pending.add(p); p.finally(() => pending.delete(p)); })
-  .on('close', async () => { await Promise.allSettled([...pending]); fleet.close(); process.exit(0); });
+  .on('close', async () => { await Promise.allSettled([...pending]); if (simRunner) simRunner.stop(); fleet.close(); process.exit(0); });
 async function handle(line) {
   let m; try { m = JSON.parse(line); } catch { return; }
   if (m.method === 'initialize') return reply(m.id, { protocolVersion: m.params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'resurrect-kit', version: '1.0.0' } });

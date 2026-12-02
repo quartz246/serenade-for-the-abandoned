@@ -6,6 +6,7 @@
 //                  {segments:[{on, color:'#rrggbb', level:0..1, pattern:[0/1...], flicker}], size:21, step:0.25, breathe:0..1, hold:10}
 //                  {pixels:['#rrggbb' | [r,g,b], ...], hold}      {fill:'#rrggbb', level, hold}      {off:true}
 //   GET  /pixels   the colors being drawn right now (what a camera would see), for simulators and tests
+//   POST /sense    {mm}  simulated boards only: play the sensor (tests, the web page)
 // Safety: lights fade out `hold` seconds (default 10, max 3600) after the last POST, so a dead host never leaves a strip lit.
 // env: PORT 8300, STRIP=1 (real SK9822 on SPI) | STRIP=sim (draw in memory), LEDS 150, MAXBR 4 (of 31), SENSOR=1, NAME
 'use strict';
@@ -93,6 +94,12 @@ function create(opt) {
         strip: strip ? { leds: N, frames: frames, maxbr: MAXBR } : null, sensor: sensor ? sensor : sensorErr ? { error: sensorErr } : null,
         lights: !lights || lights.off ? 'off' : lights.pixels ? 'pixels' : lights.fill ? 'fill' : 'segments:' + lights.segments.filter(function (s) { return s.on; }).length + '/' + lights.segments.length });
     if (req.method === 'GET' && (url === '/sense' || url === '/sensor')) return send(res, 200, sensor || { mm: null });
+    if (req.method === 'POST' && url === '/sense' && opt.sim) {        // simulator only: a test or a page plays the sensor
+      var sb = '';
+      req.on('data', function (d) { sb += d; if (sb.length > 1000) req.destroy(); });
+      req.on('end', function () { try { var v = JSON.parse(sb || '{}').mm; sensor = { mm: v == null ? null : +v, at: Date.now() }; send(res, 200, sensor); } catch (e) { send(res, 400, { error: 'bad json' }); } });
+      return;
+    }
     if (req.method === 'GET' && url === '/pixels') return send(res, 200, { leds: N, pixels: strip ? last : null });
     if (req.method === 'POST' && url === '/lights') {
       var body = '';

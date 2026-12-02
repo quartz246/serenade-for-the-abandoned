@@ -9,6 +9,7 @@ import { Mystery, MINDS, SEES, HOURS, RULES, UNLOCK } from './mystery.js';
 import { killerPlan, killerLie, speak, lastWordsLine, itFinal, PERSONAS } from './mystery-ai.js';
 import { register, audioFor, ttsOn } from './tts.js';
 import { attachHeart } from './heart-server.js';
+import { attachKit } from './kit-server.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const WEB = join(ROOT, 'web/mystery/');
@@ -22,6 +23,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (await serenade.http(req, res, url)) return;
+  if (await kit.http(req, res, url)) return;
   if (url.pathname === '/status') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(status())); }
   const tm = /^\/tts\/([0-9a-f]{24})$/.exec(url.pathname);
   if (tm) {
@@ -74,6 +76,7 @@ export const status = () => ({ active: active().length, connected: [...SESS.valu
 const wss = new WebSocketServer({ noServer: true });
 // two websocket endpoints on one port: the mystery game (/ws) and the Serenade music box (/heart/ws)
 const serenade = attachHeart();
+const kit = attachKit({ say: (text) => serenade.say && serenade.say(text, 'kit', 'kit') });
 server.on('upgrade', (req, socket, head) => {
   const p = req.url.split('?')[0];
   if (p === '/ws') return wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
