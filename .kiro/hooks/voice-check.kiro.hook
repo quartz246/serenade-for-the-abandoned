@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "name": "Listen to the boards",
+  "description": "Manual: wind the box through MCP and read back the notes the boards wrote, to check their voice against the steering.",
+  "version": "1",
+  "when": { "type": "userTriggered" },
+  "then": { "type": "askAgent", "prompt": "Use the serenade MCP tools: call wind with n=12, wait 40 seconds, then serenade_state. Read the notes against the voice rules in .kiro/steering/serenade.md (first person, one concrete sensation, addressed to the next board, never the banned words). Report any note that breaks a rule and propose a steering edit that would prevent it." }
+}

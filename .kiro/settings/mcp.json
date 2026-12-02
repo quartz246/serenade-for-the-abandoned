@@ -1,9 +1,10 @@
 {
   "mcpServers": {
-    "galileo-boards": {
+    "serenade": {
       "command": "node",
-      "args": ["server/mcp-boards.js"],
-      "env": { "BOARDS": "boards/boards.json" }
+      "args": ["server/mcp-serenade.js"],
+      "env": { "HUB": "http://127.0.0.1:8190" },
+      "autoApprove": ["serenade_state"]
     }
   }
 }

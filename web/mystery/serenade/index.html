@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Serenade for the Abandoned</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Special+Elite&display=swap" media="print" onload="this.media='all'">
+<style>
+:root { --bg:#0b0907; --fg:#efe6d8; --dim:#9c8f7c; --faint:#4a4136; --gold:#e8c27a; --line:#2a231b; }
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font-family:"IM Fell English", Georgia, serif; }
+body { display:flex; flex-direction:column; min-height:100vh; overflow-x:hidden; padding:0 16px; }
+header { display:flex; align-items:baseline; gap:16px; padding:14px 0 6px; flex-wrap:wrap; }
+h1 { margin:0; font-weight:400; font-size:clamp(22px, 3.2vw, 34px); letter-spacing:.02em; }
+h1 i { color:var(--gold); }
+header .sub { color:var(--dim); font-style:italic; font-size:15px; }
+header .sp { flex:1; }
+#sound { background:none; border:1px solid var(--faint); color:var(--dim); border-radius:20px; padding:4px 12px; font:inherit; cursor:pointer; }
+main { flex:1; display:grid; grid-template-columns:minmax(0, 1.65fr) minmax(260px, 1fr); gap:16px; padding-bottom:12px; min-height:0; }
+@media (max-width: 860px) { main { grid-template-columns:1fr; } }
+.stage { position:relative; background:radial-gradient(ellipse at 50% 70%, #1d150e 0%, #0b0907 70%); border:1px solid var(--line); border-radius:14px; overflow:hidden; min-height:420px; }
+canvas#c { width:100%; height:100%; display:block; position:absolute; inset:0; }
+.controls { position:absolute; left:0; right:0; bottom:14px; display:flex; justify-content:center; gap:14px; align-items:center; flex-wrap:wrap; padding:0 12px; }
+#wind { font:inherit; font-size:20px; padding:12px 26px; border-radius:40px; border:1px solid var(--gold); background:rgba(232,194,122,.12); color:var(--gold); cursor:pointer; user-select:none; touch-action:none; }
+#wind:active, #wind.on { background:rgba(232,194,122,.3); }
+.gauge { width:200px; height:10px; border:1px solid var(--faint); border-radius:6px; overflow:hidden; }
+.gauge i { display:block; height:100%; width:0; background:linear-gradient(90deg, #8a5a2b, var(--gold)); }
+.glabel { color:var(--dim); font-size:14px; min-width:120px; }
+aside { display:flex; flex-direction:column; gap:12px; min-height:0; }
+.panel { border:1px solid var(--line); border-radius:14px; padding:12px 14px; background:#0f0c09; }
+.panel h3 { margin:0 0 8px; font-weight:400; font-size:15px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); }
+#journal { font-family:"Special Elite", "Courier New", monospace; font-size:14.5px; line-height:1.5; max-height:52vh; overflow-y:auto; display:flex; flex-direction:column; gap:10px; }
+#journal .e { opacity:.92; }
+#journal .who { font-size:12px; letter-spacing:.12em; text-transform:uppercase; }
+#journal .e.sleep { color:var(--dim); }
+#journal .e.low, #journal .e.zero { color:#ffb3a8; }
+#journal .empty { color:var(--faint); font-style:italic; }
+.how { color:var(--dim); font-size:14.5px; line-height:1.45; margin:0; }
+.how b { color:var(--fg); font-weight:400; }
+#boards { display:grid; grid-template-columns:repeat(7, 1fr); gap:4px; font-size:11px; color:var(--dim); text-align:center; }
+#boards span { padding:3px 0; border-radius:4px; border:1px solid var(--line); }
+#boards span.real { color:#a8f0c0; border-color:#2f6a45; }
+footer { color:var(--faint); font-size:12.5px; padding:4px 0 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1><i>Serenade</i> for the Abandoned</h1>
+  <span class="sub">seven computers Intel abandoned in 2017, and one old music box</span>
+  <span class="sp"></span>
+  <button id="sound" title="sound">♪ sound on</button>
+</header>
+<main>
+  <section class="stage">
+    <canvas id="c"></canvas>
+    <div class="controls">
+      <button id="wind">⟳ Wind the key</button>
+      <div><div class="gauge"><i id="g"></i></div></div>
+      <span class="glabel" id="gl">spring 0%</span>
+    </div>
+  </section>
+  <aside>
+    <div class="panel">
+      <h3>What the boards are writing</h3>
+      <div id="journal"><div class="empty">Silence. Nobody has wound the box in a long time.</div></div>
+    </div>
+    <div class="panel">
+      <h3>How it works</h3>
+      <p class="how">Wind the key. The <b>heart</b> board feels it and wakes first. Each board writes a note to the next one about what it senses, then writes its own part and sings along with the waltz. Every play is different. When the spring runs down, they fall asleep again, one by one.</p>
+    </div>
+    <div class="panel">
+      <h3>The boards</h3>
+      <div id="boards"></div>
+    </div>
+  </aside>
+</main>
+<footer id="foot">One shared music box: everyone on this page winds the same spring.</footer>
+<script>
+(() => {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const cv = $('#c'), cx = cv.getContext('2d');
+  let S = null, ws = null, seenLog = 0, lastAt = 0;
+  // ---------- connection ----------
+  function connect() {
+    ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/heart/ws');
+    ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.type === 'state') onState(m); else if (m.type === 'say') onSay(m); };
+    ws.onclose = () => setTimeout(connect, 1500);
+  }
+  connect();
+  const send = (m) => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
+  // ---------- winding ----------
+  let holding = null;
+  const windOnce = () => { send({ type: 'wind' }); keyAngle += Math.PI; audioStart(); clickSound(); };
+  const startHold = (e) => { e.preventDefault(); windOnce(); clearInterval(holding); holding = setInterval(windOnce, 330); $('#wind').classList.add('on'); };
+  const stopHold = () => { clearInterval(holding); holding = null; $('#wind').classList.remove('on'); };
+  $('#wind').addEventListener('pointerdown', startHold);
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => $('#wind').addEventListener(ev, stopHold));
+  // ---------- state ----------
+  function onState(m) {
+    S = m;
+    $('#g').style.width = Math.round(m.spring * 100) + '%';
+    $('#gl').textContent = m.spring <= 0 ? 'the spring is still' : `spring ${Math.round(m.spring * 100)}%`;
+    $('#boards').innerHTML = m.organs.map((o) => `<span class="${o.real ? 'real' : ''}" title="${o.real ? 'a real Intel Galileo is answering' : 'simulated on this page until the board is wired'}">G${o.board}<br>${o.organ}${o.real ? '<br>● real' : '<br>sim'}</span>`).join('');
+    const real = m.organs.filter((o) => o.real).map((o) => 'G' + o.board);
+    $('#foot').textContent = `One shared music box: everyone on this page winds the same spring. ${real.length ? `Real Intel Galileo boards answering now: ${real.join(', ')}.` : 'The real boards are offline right now; the boards on this page are simulated.'} Played ${m.plays} time${m.plays === 1 ? '' : 's'} since the hub woke.`;
+    if (m.log && m.log.length) { for (const e of m.log) if (e.at > lastAt) addEntry(e, false); }
+  }
+  function onSay(e) { if (e.at > lastAt) addEntry(e, true); }
+  function addEntry(e, speak) {
+    lastAt = Math.max(lastAt, e.at);
+    const j = $('#journal'); const empty = j.querySelector('.empty'); if (empty) empty.remove();
+    const o = S && S.organs.find((x) => x.organ === e.from);
+    const d = document.createElement('div'); d.className = 'e ' + (e.kind || '');
+    const to = e.kind === 'note' && S ? S.chain[S.chain.indexOf(e.from) + 1] : null;
+    d.innerHTML = `<div class="who" style="color:${o ? o.color : 'var(--gold)'}">${e.from ? e.from + (to ? ' → ' + to : '') : 'the box'}</div><div class="t"></div>`;
+    j.appendChild(d); typeInto(d.querySelector('.t'), e.text); j.scrollTop = j.scrollHeight;
+    while (j.children.length > 30) j.firstChild.remove();
+    if (speak && e.voice) playVoice(e.voice);
+  }
+  function typeInto(el, text) { let i = 0; const t = setInterval(() => { el.textContent = text.slice(0, ++i); if (i >= text.length) clearInterval(t); }, 28); }
+  // ---------- audio: the waltz, the boards' parts, the box's voice ----------
+  let A = null, soundOn = true, nextStep = 0, step = 0;
+  const SCALE = [0, 2, 3, 5, 7, 8, 10];                       // A natural minor
+  const hz = (deg, oct) => 220 * Math.pow(2, (SCALE[(deg - 1) % 7] + 12 * (oct + Math.floor((deg - 1) / 7))) / 12);
+  const MELODY = [1,0,3,5,3,0, 6,0,5,3,1,0, 4,0,6,4,2,0, 5,0,7,5,2,0];   // the box's waltz (original), Am F Dm E
+  const BASS = [1, 6, 4, 5];
+  const TIMBRE = { hum: { oct: -1, type: 'sine', vol: .10, dec: 1.2 }, pluck: { oct: 0, type: 'triangle', vol: .08, dec: .35 }, oo: { oct: 0, type: 'sine', vol: .07, dec: .9, vib: 1 },
+    bell: { oct: 1, type: 'sine', vol: .06, dec: 1.4, bell: 1 }, echo: { oct: 1, type: 'triangle', vol: .04, dec: .6, late: 6 }, shimmer: { oct: 2, type: 'sine', vol: .025, dec: .8 }, breath: { oct: 0, noise: 1, vol: .05, dec: .5 } };
+  function audioStart() {
+    if (A) { if (A.ctx.state === 'suspended') A.ctx.resume(); return; }
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const master = ctx.createGain(); master.gain.value = soundOn ? .9 : 0; master.connect(ctx.destination);
+    const verb = ctx.createConvolver(); const len = ctx.sampleRate * 2.2, ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+    verb.buffer = ir; const wet = ctx.createGain(); wet.gain.value = .35; verb.connect(wet).connect(master);
+    A = { ctx, master, verb }; nextStep = ctx.currentTime + .1; tickAudio();
+  }
+  function note(f, t, { type = 'sine', vol = .08, dec = .6, vib = 0, bell = 0, noise = 0 } = {}, detune = 0) {
+    const { ctx, master, verb } = A; const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + dec);
+    g.connect(master); g.connect(verb);
+    if (noise) { const b = ctx.createBuffer(1, ctx.sampleRate * dec, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const s = ctx.createBufferSource(); s.buffer = b; const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * 2; bp.Q.value = 6; s.connect(bp).connect(g); s.start(t); return; }
+    const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = detune; o.connect(g); o.start(t); o.stop(t + dec + .05);
+    if (vib) { const l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = 5.2; lg.gain.value = 6; l.connect(lg).connect(o.detune); l.start(t); l.stop(t + dec); }
+    if (bell) { const o2 = ctx.createOscillator(); o2.frequency.value = f * 2.76; const g2 = ctx.createGain(); g2.gain.value = .35; o2.connect(g2).connect(g); o2.start(t); o2.stop(t + dec * .5); }
+  }
+  function tickAudio() {
+    if (!A) return;
+    const now = A.ctx.currentTime;
+    while (S && nextStep < now + .2) {
+      const sp = S.spring, dur = .25 / (.35 + .65 * sp), detune = -(1 - sp) * 70 * (Math.random() * .6 + .7);
+      if (sp > 0) {
+        const m = MELODY[step % 24]; if (m) note(hz(m, 1), nextStep, { type: 'sine', vol: .09, dec: .9, bell: 1 }, detune);
+        if (step % 6 === 0) note(hz(BASS[Math.floor(step / 6) % 4], -1), nextStep, { type: 'triangle', vol: .06, dec: 1.4 }, detune);
+        for (const o of S.organs) if (o.alive && o.part) { const T = TIMBRE[o.timbre] || TIMBRE.pluck; const k = (step - (T.late || 0) + 24) % 24; const d = o.part[k]; if (d) note(hz(d, T.oct), nextStep, T, detune); }
+      }
+      step = (step + 1) % 24; nextStep += sp > 0 ? dur : .25;
+    }
+    setTimeout(tickAudio, 50);
+  }
+  function clickSound() { if (!A) return; const t = A.ctx.currentTime; note(1800, t, { type: 'square', vol: .02, dec: .04 }); note(900, t + .06, { type: 'square', vol: .015, dec: .04 }); }
+  async function playVoice(id) {
+    if (!A || !soundOn) return;
+    try { const buf = await A.ctx.decodeAudioData(await (await fetch('/tts/' + id)).arrayBuffer()); const s = A.ctx.createBufferSource(); s.buffer = buf; const g = A.ctx.createGain(); g.gain.value = 1.1; s.connect(g); g.connect(A.master); const w = A.ctx.createGain(); w.gain.value = .25; g.connect(w).connect(A.verb); s.start(); } catch {}
+  }
+  $('#sound').onclick = () => { soundOn = !soundOn; $('#sound').textContent = soundOn ? '♪ sound on' : '♪ sound off'; audioStart(); if (A) A.master.gain.value = soundOn ? .9 : 0; };
+  // ---------- drawing: boards in one straight row behind the box ----------
+  let keyAngle = 0, dancer = 0, lastT = performance.now();
+  function resize() { const r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1); cv.width = r.width * dpr; cv.height = r.height * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+  addEventListener('resize', resize); resize();
+  function draw(t) {
+    const dt = (t - lastT) / 1000; lastT = t;
+    const W = cv.clientWidth, H = cv.clientHeight; cx.clearRect(0, 0, W, H);
+    const sp = S ? S.spring : 0, rps = S ? S.waltz.rps : 0;
+    dancer += dt * rps * Math.PI * 2;
+    const stepNow = A && S ? step : Math.floor(t / 250) % 24;
+    // the row of boards
+    const n = 7, gap = Math.min(16, W * .012), bw = Math.min(120, (W - 40 - gap * 6) / n), bh = bw * .66, y0 = H * .12, x0 = (W - (bw * n + gap * 6)) / 2;
+    for (let i = 0; i < n; i++) {
+      const o = S ? S.organs.find((x) => x.board === i + 1) : null, x = x0 + i * (bw + gap), awake = o && o.alive;
+      cx.fillStyle = awake ? '#183872' : '#141c2c'; cx.strokeStyle = awake ? '#3a63c9' : '#22304a'; cx.lineWidth = 1.5;
+      roundRect(x, y0, bw, bh, 6); cx.fill(); cx.stroke();
+      cx.fillStyle = '#0b0b0b'; cx.fillRect(x + bw * .42, y0 + bh * .38, bw * .16, bw * .16);
+      // its 21 lights, pulsing on its own part
+      const led = (bw - 8) / 21;
+      let beat = 0; if (awake && o.part) { const T = o.part[stepNow % 24]; beat = T ? 1 : 0; }
+      for (let k = 0; k < 21; k++) {
+        const on = awake ? .35 + .65 * (beat ? 1 : .35) : 0;
+        cx.fillStyle = awake ? hexA(o.color, on * (.75 + .25 * Math.sin(t / 300 + k))) : '#1a1a1a';
+        cx.fillRect(x + 4 + k * led, y0 - 10, Math.max(1, led - 1.5), 6);
+        if (awake && on > .6) { cx.shadowColor = o.color; cx.shadowBlur = 10; cx.fillRect(x + 4 + k * led, y0 - 10, Math.max(1, led - 1.5), 6); cx.shadowBlur = 0; }
+      }
+      cx.fillStyle = awake ? '#efe6d8' : '#5a5045'; cx.font = `${Math.max(11, bw * .13)}px "IM Fell English", serif`; cx.textAlign = 'center';
+      cx.fillText(`G${i + 1}`, x + bw / 2, y0 + bh + 16); cx.fillStyle = awake && o ? o.color : '#4a4136'; cx.fillText(o ? o.organ : '', x + bw / 2, y0 + bh + 32);
+      if (o && o.real) { cx.fillStyle = '#a8f0c0'; cx.font = '10px sans-serif'; cx.fillText('● real board', x + bw / 2, y0 + bh + 46); }
+    }
+    // the music box
+    const bx = W / 2, by = H * .66, s = Math.min(W / 900, H / 520) * 1.25;
+    cx.save(); cx.translate(bx, by); cx.scale(s, s);
+    cx.fillStyle = '#5a3118'; cx.strokeStyle = '#a0623a'; cx.lineWidth = 3; roundRect(-160, 0, 320, 120, 10); cx.fill(); cx.stroke();
+    cx.fillStyle = '#c9963f'; cx.fillRect(-160, 40, 320, 7);
+    cx.beginPath(); cx.ellipse(0, 0, 130, 24, 0, 0, Math.PI * 2); cx.fillStyle = '#caa055'; cx.fill(); cx.strokeStyle = '#7a4f24'; cx.stroke();
+    for (const k of [0, Math.PI]) { const a = dancer + k, dx = Math.cos(a) * 46, sc = .78 + .22 * Math.sin(a);
+      cx.save(); cx.translate(dx, -8); cx.scale(sc, sc); cx.fillStyle = k ? '#f6d3df' : '#e4eef8'; cx.beginPath(); cx.moveTo(-20, 0); cx.lineTo(20, 0); cx.lineTo(7, -56); cx.lineTo(-7, -56); cx.closePath(); cx.fill();
+      cx.beginPath(); cx.arc(0, -68, 12, 0, Math.PI * 2); cx.fillStyle = '#f7e7df'; cx.fill(); cx.restore(); }
+    // the wind key, on the right
+    keyAngle *= .9; const ka = t / 1000 * 0 + keyAngle;
+    cx.fillStyle = '#b8a678'; cx.fillRect(160, 56, 34, 12);
+    cx.save(); cx.translate(206, 62); cx.scale(1, Math.abs(Math.cos(ka)) * .9 + .1); cx.beginPath(); cx.ellipse(0, 0, 12, 34, 0, 0, Math.PI * 2); cx.fillStyle = '#d6c393'; cx.fill(); cx.strokeStyle = '#8a7a50'; cx.stroke(); cx.restore();
+    cx.restore();
+    if (!S || sp <= 0) { cx.fillStyle = 'rgba(239,230,216,.55)'; cx.font = 'italic 17px "IM Fell English", serif'; cx.textAlign = 'center'; cx.fillText(S ? 'The box is silent. Wind the key.' : 'connecting…', W / 2, by + 150 * s); }
+    requestAnimationFrame(draw);
+  }
+  function roundRect(x, y, w, h, r) { cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w, y, x + w, y + h, r); cx.arcTo(x + w, y + h, x, y + h, r); cx.arcTo(x, y + h, x, y, r); cx.arcTo(x, y, x + w, y, r); cx.closePath(); }
+  function hexA(h, a) { const n = parseInt(h.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(1, a)).toFixed(3)})`; }
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>

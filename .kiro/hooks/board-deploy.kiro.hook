@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "name": "Deploy the board program",
+  "description": "When the program that runs on the Galileos changes, check it parses under Node 4 rules and deploy it to the boards that are online.",
+  "version": "1",
+  "when": { "type": "fileEdited", "patterns": ["board/organ.js", "board/*.service"] },
+  "then": { "type": "askAgent", "prompt": "board/organ.js runs on Node 4.4 on Intel Galileo boards with no npm. Run `node --check board/organ.js`, make sure it uses no syntax newer than Node 4 (no async/await, no object spread), then run `tools/deploy-boards.sh` and report each board's /status. Use the serenade MCP tool serenade_state to confirm G1 is real afterwards." }
+}

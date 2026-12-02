@@ -16,7 +16,7 @@ const HAS_PIPER = existsSync(PIPER) && existsSync(PIPER_MODEL);
 const ON = (!!process.env.OPENAI_API_KEY || HAS_PIPER) && process.env.TTS !== 'off';
 let openaiOk = !!process.env.OPENAI_API_KEY;   // flips off after an auth failure; Piper takes over
 // Piper fallback: a different LibriTTS speaker per mind, and a speed per mind (length_scale > 1 = slower)
-const PIPER_VOICE = { it: [10, 1.35], 1: [92, 1.0], 2: [3, 0.92], 3: [27, 0.95], 4: [118, 1.25], 5: [216, 1.0], 6: [60, 1.15], 7: [163, 1.2], narrator: [44, 1.1] };
+const PIPER_VOICE = { it: [10, 1.35], 1: [92, 1.0], 2: [3, 0.92], 3: [27, 0.95], 4: [118, 1.25], 5: [216, 1.0], 6: [60, 1.15], 7: [163, 1.2], heart: [3, 1.15], narrator: [44, 1.1] };
 function piper(text, who) {
   const [spk, len] = PIPER_VOICE[who] || PIPER_VOICE.narrator;
   return new Promise((resolve) => {
@@ -37,6 +37,7 @@ export const VOICES = {
   6: { voice: 'fable', how: 'Sky, a dreamy theorist: distant, hypnotic, as if listening to music only they can hear.' },
   7: { voice: 'onyx', how: 'Plum, the old professor: slow, formal, a little confused, an old man\'s voice, occasional Latin.' },
   it: { voice: 'ballad', how: 'IT: not human. Something ancient speaking through a dead researcher. Very slow, intimate, amused, almost tender, each word placed like a stone. No fear at all.', base: false },
+  heart: { voice: 'fable', how: 'An old wind-up music box that has just been woken after years in the dark, speaking through seven tiny computers. Soft, slow, fragile like porcelain, tender and a little amazed to be alive. Sad but hopeful. Close to the microphone, no fear, no drama.', base: false },
   narrator: { voice: 'sage', how: 'A narrator reading a found document about a haunted station: low, calm, ominous, unhurried.' },
 };
 

@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Wind-Up Heart setup</title>
+<style>body{margin:0;background:#121012;color:#f3eee8;font:16px system-ui,sans-serif;padding:16px}video{width:100%;max-width:1100px;display:block;margin:0 auto;border-radius:10px;background:#000}h1{font-size:20px;max-width:1100px;margin:0 auto 12px}ol,p{max-width:1100px;margin:12px auto;color:#cdbfb4;line-height:1.5}b{color:#ffc46b}a{color:#ffc46b}</style></head>
+<body><h1>The Wind-Up Heart · detailed setup (no solder)</h1><video src="heartsetup.mp4" controls playsinline preload="metadata"></video>
+<ol>
+<li><b>Organs:</b> G1 lights · G2 heart (wind key) · G3 pulse (dancers) · G4 voice · G5 eyes · G6 skin (audience) · G7 memory.</li>
+<li><b>Layout:</b> music box in front (key on the right), the 7 boards in one straight row behind it, G1 left.</li>
+<li><b>Every board:</b> Ethernet → router, its own power adapter (plug in last).</li>
+<li><b>Light strip:</b> do NOT cut. Input end (arrows point away) at G1, laid along the row, ~21 lights per board.</li>
+<li><b>Strip plug → G1:</b> DI → hole 11 · CI → hole 13 · GND → GND · plug's 5V: unconnected.</li>
+<li><b>Strip power:</b> extra red → + and extra black → − on the 5 V 6 A supply's screw adapter.</li>
+<li><b>Each distance sensor:</b> VIN → 5V · GND → GND · SCL → SCL · SDA → SDA (GPIO1, XSHUT empty).</li>
+<li><b>Sensor 1 → G2:</b> ~3 cm beside the wind key, the blade passes in front of it.</li>
+<li><b>Sensor 2 → G3:</b> paper flag 1×2 cm standing on the platform edge, sensor ~4 cm away at flag height.</li>
+<li><b>Sensor 3 → G6:</b> front edge of the table, facing the audience. One sensor per board, 2 spares.</li>
+<li><b>Dec 3:</b> USB adapters into the <b>USB HOST</b> port: speaker → G4, camera → G5.</li>
+<li><b>Before power:</b> jumper below the bottom row on 5V (every board), no bare wires touching, jumpers pushed in.</li>
+<li><b>Power order:</b> router → G1…G7 → strip supply. Wait 2 min, tell Claude.</li>
+</ol><p><a href="wiring.png">Board picture</a> · <a href="wiring-video.html">Light strip basics</a></p></body></html>

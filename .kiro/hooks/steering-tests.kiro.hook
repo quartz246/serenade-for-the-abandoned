@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "name": "Serenade rules check",
+  "description": "When the steering file that decides how the boards wake and sleep changes, re-run the spring engine tests.",
+  "version": "1",
+  "when": { "type": "fileEdited", "patterns": [".kiro/steering/serenade.md", "server/heart.js"] },
+  "then": { "type": "askAgent", "prompt": "The Serenade rules changed. Run `node --test test/heart.test.js`. If the JSON block in .kiro/steering/serenade.md no longer parses, or the heart no longer sleeps last, explain which rule broke and fix the steering or the engine, never the test." }
+}

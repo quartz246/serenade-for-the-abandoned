@@ -8,6 +8,7 @@ import { WebSocketServer } from 'ws';
 import { Mystery, MINDS, SEES, HOURS, RULES, UNLOCK } from './mystery.js';
 import { killerPlan, killerLie, speak, lastWordsLine, itFinal, PERSONAS } from './mystery-ai.js';
 import { register, audioFor, ttsOn } from './tts.js';
+import { attachHeart } from './heart-server.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const WEB = join(ROOT, 'web/mystery/');
@@ -17,16 +18,17 @@ mkdirSync(join(ROOT, 'data'), { recursive: true });
 const PORT = +process.env.PORT || 8190;
 const MAX_GAMES = +process.env.MAX_GAMES || 4;
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp4': 'video/mp4' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.json': 'application/json' };
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
+  if (await serenade.http(req, res, url)) return;
   if (url.pathname === '/status') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(status())); }
   const tm = /^\/tts\/([0-9a-f]{24})$/.exec(url.pathname);
   if (tm) {
     try { const buf = await audioFor(tm[1]); if (!buf) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': buf.slice(0, 4).toString() === 'RIFF' ? 'audio/wav' : 'audio/mpeg', 'cache-control': 'public, max-age=86400' }); return res.end(buf); }
     catch { res.writeHead(500); return res.end(); }
   }
-  const p = normalize(join(WEB, url.pathname === '/' ? 'index.html' : url.pathname));
+  const p = normalize(join(WEB, url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname));
   if (!p.startsWith(WEB)) { res.writeHead(403); return res.end(); }
   try {
     const body = await readFile(p), ct = types[extname(p)] || 'application/octet-stream';
@@ -39,7 +41,7 @@ const server = http.createServer(async (req, res) => {
     }
     res.writeHead(200, { 'content-type': ct.startsWith('video/') ? ct : ct + '; charset=utf-8', 'accept-ranges': 'bytes', 'cache-control': 'no-store, max-age=0' }); res.end(body);
   }
-  catch { res.writeHead(404); res.end('not found'); }
+  catch { if (!extname(url.pathname) && !url.pathname.endsWith('/')) { res.writeHead(301, { location: url.pathname + '/' }); return res.end(); } res.writeHead(404); res.end('not found'); }
 });
 
 // ---- sessions: a game outlives its connection (reconnects, reloads, even a server restart) ----
@@ -69,7 +71,15 @@ function load(gid) {
 setInterval(() => { for (const [k, x] of SESS) if (!x.connected && Date.now() - x.seen > GRACE_MS) SESS.delete(k); }, 60000);
 export const status = () => ({ active: active().length, connected: [...SESS.values()].filter((x) => x.connected && x.g.phase !== 'over').length });
 
-const wss = new WebSocketServer({ server, path: '/ws' });
+const wss = new WebSocketServer({ noServer: true });
+// two websocket endpoints on one port: the mystery game (/ws) and the Serenade music box (/heart/ws)
+const serenade = attachHeart();
+server.on('upgrade', (req, socket, head) => {
+  const p = req.url.split('?')[0];
+  if (p === '/ws') return wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+  if (p === '/heart/ws') return serenade.handleUpgrade(req, socket, head);
+  socket.destroy();
+});
 wss.on('connection', (ws) => {
   const send = (m) => ws.readyState === 1 && ws.send(JSON.stringify(m));
   let x = null;                                   // this connection's session
