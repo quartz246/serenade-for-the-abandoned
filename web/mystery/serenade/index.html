@@ -17,7 +17,7 @@ header .sub { color:var(--dim); font-style:italic; font-size:15px; }
 header .sp { flex:1; }
 #sound { background:none; border:1px solid var(--faint); color:var(--dim); border-radius:20px; padding:4px 12px; font:inherit; cursor:pointer; }
 main { flex:1; display:grid; grid-template-columns:minmax(0, 1.65fr) minmax(260px, 1fr); gap:16px; padding-bottom:12px; min-height:0; }
-@media (max-width: 860px) { main { grid-template-columns:1fr; } }
+@media (max-width: 860px) { main { grid-template-columns:1fr; flex:none; } .stage { min-height:500px; } #journal { max-height:none; } }
 .stage { position:relative; background:radial-gradient(ellipse at 50% 70%, #1d150e 0%, #0b0907 70%); border:1px solid var(--line); border-radius:14px; overflow:hidden; min-height:420px; }
 canvas#c { width:100%; height:100%; display:block; position:absolute; inset:0; }
 .controls { position:absolute; left:0; right:0; bottom:14px; display:flex; justify-content:center; gap:14px; align-items:center; flex-wrap:wrap; padding:0 12px; }
@@ -196,7 +196,7 @@ footer { color:var(--faint); font-size:12.5px; padding:4px 0 12px; }
       if (o && o.real) { cx.fillStyle = '#a8f0c0'; cx.font = '10px sans-serif'; cx.fillText('● real board', x + bw / 2, y0 + bh + 46); }
     }
     // the music box
-    const bx = W / 2, by = H * .66, s = Math.min(W / 900, H / 520) * 1.25;
+    const narrow = W < 600, bx = W / 2, by = narrow ? H * .5 : H * .66, s = Math.min(W / 900, H / 520) * (narrow ? 1.6 : 1.25);
     cx.save(); cx.translate(bx, by); cx.scale(s, s);
     cx.fillStyle = '#5a3118'; cx.strokeStyle = '#a0623a'; cx.lineWidth = 3; roundRect(-160, 0, 320, 120, 10); cx.fill(); cx.stroke();
     cx.fillStyle = '#c9963f'; cx.fillRect(-160, 40, 320, 7);
