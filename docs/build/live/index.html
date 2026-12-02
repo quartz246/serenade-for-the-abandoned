@@ -25,6 +25,17 @@ h1{font:600 1.5rem/1.2 Georgia,serif;margin:0 0 4px}
 .stats span{color:var(--muted)}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle;background:var(--muted)}
 .chartbox{margin-top:14px}
+.verdict{margin-top:14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px;align-items:center}
+.state{font:800 clamp(2.4rem,10vw,3.6rem)/1 system-ui,sans-serif;letter-spacing:.02em}
+.state.w{color:var(--accent)} .state.s{color:var(--muted)}
+.scorebar{position:relative;height:16px;border-radius:8px;background:var(--grid);margin:8px 0 4px}
+.scorebar i{position:absolute;left:0;top:0;bottom:0;border-radius:8px;background:var(--accent);width:0;transition:width .15s linear}
+.scorebar b{position:absolute;top:-4px;bottom:-4px;width:3px;background:var(--ink);border-radius:2px}
+.teach{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.teach button{appearance:none;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 14px system-ui;padding:8px 12px;border-radius:8px;cursor:pointer}
+.teach button:hover{border-color:var(--accent)} .teach button:disabled{opacity:.5;cursor:default}
+.vnote{font-size:13px;color:var(--muted)}
+@media (max-width:640px){.verdict{grid-template-columns:minmax(0,1fr)}}
 canvas{width:100%;height:300px;display:block}
 .legend{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;margin-top:6px;gap:8px;flex-wrap:wrap}
 .seesbox{margin-top:14px}
@@ -58,6 +69,24 @@ canvas{width:100%;height:300px;display:block}
       <div><span>Readings / s</span><b id="rate">–</b></div>
       <div><span>Last 5 s range</span><b id="range">–</b></div>
       <div><span>Movement (5 s)</span><b id="move">–</b></div>
+    </div>
+  </div>
+  <div class="panel verdict">
+    <div>
+      <div class="vnote">The heart thinks the arm is</div>
+      <div class="state s" id="state">…</div>
+      <div class="vnote" id="since"></div>
+    </div>
+    <div>
+      <div class="vnote">Movement score (last 10 s) · line = threshold</div>
+      <div class="scorebar"><i id="scorei"></i><b id="thr"></b></div>
+      <div class="vnote" id="scoretxt">–</div>
+      <div class="teach">
+        <button id="tStill">This is still (10 s)</button>
+        <button id="tWind">This is winding (10 s)</button>
+        <button id="tReset">Forget my examples</button>
+      </div>
+      <div class="vnote" id="teachtxt"></div>
     </div>
   </div>
   <div class="panel chartbox">
@@ -112,7 +141,7 @@ function render() {
   $('move').textContent = moving ? 'yes' : 'still';
   $('what').textContent = !fresh ? `no new reading for ${age ?? '?'} s` : mm < 30 ? 'too close (under 3 cm)' : mm < 120 ? 'something is close' : mm >= 8000 ? 'nothing in range' : moving ? 'something is moving' : 'still';
   $('near').style.width = Math.max(0, Math.min(100, (400 - mm) / 4)) + '%';
-  draw(); sees();
+  draw(); sees(); verdict();
 }
 function draw() {
   const dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
@@ -187,6 +216,57 @@ function sees() {
     sig >= 2 ? 'Medium echo: the target is far, dark, small, or only partly in the beam.' :
     'Weak echo: something thin, dark or at the edge of the beam. The distance is a blend of near and far.';
 }
+// ---- winding / still: movement score from the last 10 s ----
+// score = slow drift of the 1-s mean distance (mm) + 6 x spread of the 1-s mean echo (MCPS).
+// Default threshold 2.8 comes from Dec 2 recordings (still 2.0-2.3, winding ~3.3 mean): weak separation, so teach it.
+const DEFAULT_THR = 2.8;
+let teach = { still: [], wind: [] }, collecting = null, stateNow = 'still', stateSince = Date.now(), above = 0, below = 0;
+try { teach = JSON.parse(localStorage.getItem('g2teach') || 'null') || teach; } catch (e) {}
+const saveTeach = () => { try { localStorage.setItem('g2teach', JSON.stringify(teach)); } catch (e) {} };
+const mean = a => a.reduce((x, y) => x + y, 0) / a.length, sd = a => Math.sqrt(mean(a.map(v => (v - mean(a)) ** 2)));
+function score() {
+  if (!data || data.mm.length < 100) return null;
+  const end = data.now - data.t0, bm = [], bs = [];
+  for (let k = 0; k < 10; k++) {
+    const m = [], g = [];
+    for (let i = data.at.length - 1; i >= 0; i--) { const age = end - data.at[i]; if (age < k * 1000) continue; if (age >= (k + 1) * 1000) break; if (data.mm[i] < 8000) { m.push(data.mm[i]); g.push(data.sig[i]); } }
+    if (m.length < 5) return null; bm.push(mean(m)); bs.push(mean(g));
+  }
+  const drift = Math.max(...bm) - Math.min(...bm), echo = Math.max(...bs) - Math.min(...bs);
+  return { v: drift + 6 * echo, drift, echo };
+}
+function threshold() {
+  if (teach.still.length >= 10 && teach.wind.length >= 10) {
+    const a = mean(teach.still), b = mean(teach.wind);
+    if (b > a) return { thr: (a + b) / 2, sep: (b - a) / (sd(teach.still) + sd(teach.wind) + 1e-6), mine: true };
+  }
+  return { thr: DEFAULT_THR, sep: null, mine: false };
+}
+function verdict() {
+  const sc = score(), T = threshold();
+  const top = Math.max(T.thr * 2, sc ? sc.v * 1.1 : 0, 6);
+  $('thr').style.left = (T.thr / top * 100) + '%';
+  if (!sc) { $('scoretxt').textContent = 'collecting 10 s of readings…'; return; }
+  $('scorei').style.width = Math.min(100, sc.v / top * 100) + '%';
+  $('scoretxt').textContent = `score ${sc.v.toFixed(2)} (drift ${sc.drift.toFixed(1)} mm, echo change ${sc.echo.toFixed(2)}) · threshold ${T.thr.toFixed(2)} ` +
+    (T.mine ? `from your examples · separation ${T.sep.toFixed(1)} (${T.sep > 2 ? 'strong' : T.sep > 1 ? 'ok' : 'weak'})` : '· starting value from Dec 2 recordings, weak: teach it');
+  if (sc.v > T.thr) { above++; below = 0; } else { below++; above = 0; }
+  const next = above >= 3 ? 'winding' : below >= 8 ? 'still' : stateNow; // ~0.6 s to say winding, ~1.6 s to say still
+  if (next !== stateNow) { stateNow = next; stateSince = Date.now(); }
+  const el = $('state'); el.textContent = stateNow.toUpperCase(); el.className = 'state ' + (stateNow === 'winding' ? 'w' : 's');
+  $('since').textContent = `for ${Math.round((Date.now() - stateSince) / 1000)} s`;
+  if (collecting) {
+    teach[collecting.kind].push(sc.v);
+    const left = Math.max(0, Math.ceil((collecting.until - Date.now()) / 1000));
+    $('teachtxt').textContent = `recording “${collecting.kind === 'wind' ? 'winding' : 'still'}”… ${left} s`;
+    if (Date.now() >= collecting.until) { collecting = null; saveTeach(); document.querySelectorAll('.teach button').forEach(b => b.disabled = false); teachInfo(); }
+  }
+}
+function teachInfo() { $('teachtxt').textContent = `my examples: still ${teach.still.length}, winding ${teach.wind.length}` + (teach.still.length >= 10 && teach.wind.length >= 10 ? '' : ' · need both to use them'); }
+function startTeach(kind) { collecting = { kind, until: Date.now() + 10000 }; document.querySelectorAll('.teach button').forEach(b => b.disabled = true); }
+$('tStill').onclick = () => startTeach('still'); $('tWind').onclick = () => startTeach('wind');
+$('tReset').onclick = () => { teach = { still: [], wind: [] }; saveTeach(); teachInfo(); };
+teachInfo();
 addEventListener('resize', draw);
 poll();
 </script>
