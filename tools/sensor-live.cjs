@@ -10,7 +10,7 @@ const BOARD = process.argv[2] || '192.168.2.24';
 const OUT = process.argv[3] || path.join(__dirname, '..', 'web', 'mystery', 'live', 'g2.json');
 const KEY = path.join(process.env.HOME, '.ssh', 'galileo_ed25519');
 const SSH = ['-o', 'ConnectTimeout=6', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR', '-o', 'ServerAliveInterval=5', '-i', KEY];
-const REMOTE = `cd /tmp && exec node -e 'process.stdin.resume();process.stdin.on("end",function(){process.exit(0)});require("./vl53l0x.js").start(function(mm){console.log(Date.now()+" "+mm)},30)'`;
+const REMOTE = 'cd /tmp && exec node sensor-live-board.js'; // tools/sensor-live-board.js + kit/board/vl53l0x.js copied to /tmp
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 
 const KEEP_MS = 40000;
@@ -19,7 +19,9 @@ function write() {
   const now = Date.now();
   buf = buf.filter(r => now - r[0] <= KEEP_MS);
   const recent = buf.filter(r => now - r[0] <= 2000);
-  const doc = { board: BOARD, sensor: 'VL53L0X', status, now, restarts, lastErr, rate: +(recent.length / 2).toFixed(1), latest: buf.length ? buf[buf.length - 1] : null, t0: buf.length ? buf[0][0] : now, mm: buf.map(r => r[1]), at: buf.map(r => r[0] - (buf.length ? buf[0][0] : now)) };
+  const t0 = buf.length ? buf[0][0] : now;
+  const doc = { board: BOARD, sensor: 'VL53L0X', status, now, restarts, lastErr, rate: +(recent.length / 2).toFixed(1), latest: buf.length ? buf[buf.length - 1] : null, t0,
+    at: buf.map(r => r[0] - t0), mm: buf.map(r => r[1]), med: buf.map(r => r[5]), sig: buf.map(r => r[2]), amb: buf.map(r => r[3]), spads: buf.map(r => r[4]) };
   const tmp = OUT + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(doc));
   fs.renameSync(tmp, OUT);
@@ -33,8 +35,12 @@ function run() {
   p.stdout.on('data', d => {
     rest += d; const lines = rest.split('\n'); rest = lines.pop();
     for (const l of lines) {
-      const m = /^(\d+) (\d+)$/.exec(l.trim());
-      if (m) { buf.push([Date.now(), +m[2]]); status = 'live'; } // stamp on arrival: board clock is not set
+      const m = /^(\d+) ([\d.]+) ([\d.]+) ([\d.]+) (\d+)$/.exec(l.trim());
+      if (m) { // stamp on arrival: the board clock is not set. mm 0 = nothing in range.
+        const mm = +m[1] || 9999;
+        const last5 = buf.slice(-4).map(r => r[1]).concat(mm).sort((a, b) => a - b);
+        buf.push([Date.now(), mm, +m[2], +m[3], +m[4], last5[Math.floor(last5.length / 2)]]); status = 'live';
+      }
       else if (l.trim()) lastErr = l.trim().slice(0, 200);
     }
   });
