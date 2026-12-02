@@ -67,7 +67,7 @@ try { if (process.env.SENSOR === '1') sensor = require('./vl53l0x.js').start(fun
 function send(res, code, obj) { res.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); res.end(JSON.stringify(obj)); }
 http.createServer(function (req, res) {
   if (req.method === 'GET' && req.url === '/status')
-    return send(res, 200, { name: NAME, strip: !!spi, sensor: sensor && sensor.mm != null ? sensor : null, frames: frames, uptime: Math.round((Date.now() - started) / 1000), load: os.loadavg()[0] });
+    return send(res, 200, { name: NAME, strip: !!spi, awake: state.organs.filter(function (o) { return o.alive; }).map(function (o) { return o.organ; }), spring: state.spring, sensor: sensor && sensor.mm != null ? sensor : null, frames: frames, uptime: Math.round((Date.now() - started) / 1000), load: os.loadavg()[0] });
   if (req.method === 'GET' && req.url === '/sensor') return send(res, 200, sensor || { mm: null });
   if (req.method === 'POST' && req.url === '/organs') {
     var body = '';
