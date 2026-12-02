@@ -61,8 +61,22 @@ async function probe(b) {
   const kv = Object.fromEntries(txt.split('\n').filter(Boolean).map(l => [l[0], l.slice(2).trim()]));
   if (!kv.H) { if (Date.now() - s.lastSeen > 45000) s.online = false; return; }
   s.online = true; s.lastSeen = Date.now();
-  s.info = { host: kv.H, uptime: +kv.U, load: +kv.L, tempC: kv.T ? Math.round(+kv.T / 100) / 10 : null, boardd: false, sensorProc: +kv.S > 0, sensorOnBus: kv.I == null ? s.info.sensorOnBus : +kv.I > 0 };
+  s.info = { hw: s.info.hw, host: kv.H, uptime: +kv.U, load: +kv.L, tempC: kv.T ? Math.round(+kv.T / 100) / 10 : null, boardd: false, sensorProc: +kv.S > 0, sensorOnBus: kv.I == null ? s.info.sensorOnBus : +kv.I > 0 };
   if (b.stream && s.info.sensorOnBus && !streams[b.g]) startStream(b);
+}
+// hardware scan, once a minute per online board: what is actually plugged in
+const HW = 'echo "I $(i2cdetect -y -r 0 2>/dev/null | tail -n +2 | cut -c5- | tr -s \" \" \"\n\" | grep -v -e -- -e UU -e ^$ | tr \"\n\" \" \")"; ' +
+  'for f in /sys/bus/usb/devices/*/product; do d=$(dirname $f); case $(basename $d) in usb*) ;; *) echo "U $(cat $f)";; esac; done 2>/dev/null; ' +
+  'echo "A $(grep -c "^ *[0-9] \[" /proc/asound/cards 2>/dev/null)"; echo "V $(ls /dev/video* 2>/dev/null | tr "\n" " ")"';
+async function hwscan(b) {
+  const s = st[b.g]; if (!s.online || (s.hwAt && Date.now() - s.hwAt < 60000)) return; s.hwAt = Date.now();
+  const cmd = b.g === 'G2' ? HW.replace(/^echo "I [^;]*; /, '') : HW; // G2's bus is busy streaming the heart: don't scan it
+  const txt = await onBoard(b, cmd, 30000); if (!txt) { s.hwAt = Date.now() - 45000; return; }
+  const lines = txt.split('\n');
+  const i2c = (lines.find(l => l.startsWith('I ')) || 'I ').slice(2).trim().split(/\s+/).filter(Boolean).map(a => '0x' + a);
+  s.info.hw = { at: Date.now(), i2c: b.g === 'G2' ? ['0x29 (streaming)'] : i2c, usb: lines.filter(l => l.startsWith('U ')).map(l => l.slice(2).trim()).filter(Boolean),
+    sound: +((lines.find(l => l.startsWith('A ')) || 'A 0').slice(2)) || 0, video: (lines.find(l => l.startsWith('V ')) || 'V ').slice(2).trim().split(/\s+/).filter(Boolean) };
+  if (b.stream && i2c.includes('0x29') && !streams[b.g]) startStream(b);
 }
 async function scan(b) { // bus check on a board that runs the kit program
   const txt = await onBoard(b, 'i2cdetect -y -r 0 2>/dev/null | sed -n 4p | grep -c " 29 "', 30000);
@@ -119,7 +133,7 @@ function write() {
   await discover();
   setInterval(discover, 30000);
   setInterval(write, 1000);
-  const loop = async b => { for (;;) { await probe(b).catch(() => {}); await new Promise(r => setTimeout(r, 3000)); } };
+  const loop = async b => { for (;;) { await probe(b).catch(() => {}); hwscan(b).catch(() => {}); await new Promise(r => setTimeout(r, 3000)); } };
   ROW.forEach(loop);
 })();
 process.on('SIGTERM', () => { for (const k in streams) if (streams[k] && streams[k].kill) streams[k].kill(); process.exit(0); });

@@ -101,6 +101,16 @@ function senseBlock(b) {
   }
   return `<div class="sense"><div class="big" style="font-size:1.2rem">${b.boardd ? 'kit running' : 'online'}</div><div class="note">${b.sense === 'memory' ? 'No wiring needed. The play log starts when the heart first wakes the row.' : 'Its sense is not wired yet.'}</div></div>`;
 }
+function hwLine(b, now) {
+  const h = b.hw; if (!h) return `<div class="note">hardware: scanning…</div>`;
+  const parts = [];
+  if (b.strip) parts.push(`LED strip on pins 11/13`);
+  if (h.i2c.length) parts.push(`I2C ${h.i2c.map(a => a.startsWith('0x29') ? a.replace('0x29', '0x29 distance sensor') : a).join(', ')}`);
+  if (h.usb.length) parts.push(`USB: ${h.usb.map(esc).join(', ')}`);
+  if (h.sound) parts.push(`${h.sound} sound card${h.sound > 1 ? 's' : ''}`);
+  if (h.video.length) parts.push(`camera ${h.video.join(', ')}`);
+  return `<div class="note"><b style="color:var(--ink)">plugged in:</b> ${parts.length ? parts.join(' · ') : 'nothing yet'} <span>(scanned ${ago((now - h.at) / 1000)} ago)</span></div>`;
+}
 function render(d) {
   const boards = d.boards, on = boards.filter(b => b.online).length, heart = boards.find(b => b.sense === 'heart');
   $('row').innerHTML = boards.map(b => `<div class="cell ${b.online ? 'on' : ''} ${b.sense === 'heart' && heartState === 'winding' ? 'hot' : ''}" style="${b.online ? `background:${b.color}` : ''}">${b.g}<small>${b.sense}</small></div>`).join('');
@@ -115,6 +125,7 @@ function render(d) {
         ${b.tempC != null ? `<span>chip <b>${b.tempC} °C</b></span>` : ''}
         ${b.load != null ? `<span>load <b>${(+b.load).toFixed(2)}</b></span>` : ''}
         ${seen != null && b.online ? `<span>checked <b>${ago(seen)}</b> ago</span>` : ''}</div>
+      ${b.online ? hwLine(b, d.now) : ''}
       ${senseBlock(b)}
       ${b.online ? `<div class="note">${b.sense === 'heart' ? 'movement score' : b.sense === 'light' && b.light ? 'infrared light' : 'chip temperature'}, last 60 s</div>` + spark(b.hist, b.color) : ''}
     </article>`;
