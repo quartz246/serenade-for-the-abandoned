@@ -1,0 +1,130 @@
+{
+ "outer": {
+  "L": 113.5,
+  "D": 77.89999999999999,
+  "H": 24.6,
+  "lid": 2
+ },
+ "boards": [
+  {
+   "g": "G1",
+   "organ": "lights",
+   "color": "#ffd27a",
+   "pod": false
+  },
+  {
+   "g": "G2",
+   "organ": "heart",
+   "color": "#ff4d6d",
+   "pod": true
+  },
+  {
+   "g": "G3",
+   "organ": "pulse",
+   "color": "#ff9f1c",
+   "pod": true
+  },
+  {
+   "g": "G4",
+   "organ": "voice",
+   "color": "#3dff8a",
+   "pod": false
+  },
+  {
+   "g": "G5",
+   "organ": "eyes",
+   "color": "#2ec4ff",
+   "pod": false
+  },
+  {
+   "g": "G6",
+   "organ": "ears",
+   "color": "#f8bbd0",
+   "pod": false
+  },
+  {
+   "g": "G7",
+   "organ": "memory",
+   "color": "#c45bff",
+   "pod": false
+  }
+ ],
+ "parts": [
+  {
+   "part": "tray",
+   "file": "tray.stl",
+   "bytes": 192534
+  },
+  {
+   "part": "lid",
+   "g": "G1",
+   "organ": "lights",
+   "color": "#ffd27a",
+   "file": "lid-G1-lights.stl",
+   "bytes": 147184
+  },
+  {
+   "part": "lid",
+   "g": "G2",
+   "organ": "heart",
+   "color": "#ff4d6d",
+   "file": "lid-G2-heart.stl",
+   "bytes": 111184
+  },
+  {
+   "part": "lid",
+   "g": "G3",
+   "organ": "pulse",
+   "color": "#ff9f1c",
+   "file": "lid-G3-pulse.stl",
+   "bytes": 216284
+  },
+  {
+   "part": "lid",
+   "g": "G4",
+   "organ": "voice",
+   "color": "#3dff8a",
+   "file": "lid-G4-voice.stl",
+   "bytes": 341684
+  },
+  {
+   "part": "lid",
+   "g": "G5",
+   "organ": "eyes",
+   "color": "#2ec4ff",
+   "file": "lid-G5-eyes.stl",
+   "bytes": 119484
+  },
+  {
+   "part": "lid",
+   "g": "G6",
+   "organ": "ears",
+   "color": "#f8bbd0",
+   "file": "lid-G6-ears.stl",
+   "bytes": 125634
+  },
+  {
+   "part": "lid",
+   "g": "G7",
+   "organ": "memory",
+   "color": "#c45bff",
+   "file": "lid-G7-memory.stl",
+   "bytes": 234584
+  },
+  {
+   "part": "sensor-pod",
+   "file": "sensor-pod.stl",
+   "bytes": 8084
+  },
+  {
+   "part": "sensor-pod-back",
+   "file": "sensor-pod-back.stl",
+   "bytes": 2384
+  },
+  {
+   "part": "fit-check",
+   "file": "fit-check.stl",
+   "bytes": 52384
+  }
+ ]
+}

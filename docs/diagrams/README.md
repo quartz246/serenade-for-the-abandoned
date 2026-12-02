@@ -12,3 +12,5 @@ Render a source: `google-chrome --headless=new --screenshot=OUT.png --window-siz
 
 Board photo: galileo-gen1.jpg (same photo as media/wiring/board.jpg).
 G1 wiring confirmed working by the owner on Dec 1 (first 21 LEDs lit). G2: not wired yet.
+
+Full build book (all boards, steps, case CAD, 3D): docs/build/index.html, hosted at kiro.viaboxwarehouse.com/build/
