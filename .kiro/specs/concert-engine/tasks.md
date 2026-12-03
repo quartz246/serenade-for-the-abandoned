@@ -42,3 +42,15 @@ Status note: tasks 1–8 were written by hand (another AI coding assistant) on D
   they arrive, report + full player at the end). Test: a streamed rehearsal of `box` gives its first piece within 8 s of the
   start, every piece n is ready before `first + 4 n + 1.5 s` (no stall), the full file equals the pieces joined (same length
   ± 0.1 s), and a non-streamed rehearsal still works as before. _R12_
+- [ ] 15. **A feel you can hear (R10, R11).** The owner heard no difference between feels. Measured causes: the first
+  20–25 s (drone + first section) are the same for every feel; the lab forces every form to start with "soft"; a feel
+  without "variety" means variety 0, so every press is the same; typing in the Feel box without pressing "Set the feel"
+  is ignored. Fix: (1) the page turns the Feel box's text into settings first if it changed (Rehearse and Live); (2) the
+  lab adds `variety: 0.5` when the feel has none; (3) the lab no longer forces "soft" first; (4) the opening follows the
+  feel: the drone's register, loudness, instruments (dark: low strings + bass; bright: high strings + flute) and, with
+  waltz, a pulse on the beats; (5) a new feel key `motion` (still | flowing | lively): strings hold, break the chord on
+  the beats, or play eighth-note figures; the flute holds long notes, moves per beat, or adds passing notes; the
+  concert-feel agent sets it (sad → still, joyful → lively); (6) register: dark voicings sit lower, bright higher.
+  Test (measured on `box`, same seed): "tender and sad" vs "grand and joyful" differ in the first 30 s by ≥ 3 dB in the
+  boards' loudness or ≥ 15% in their spectral centroid, and in note density (onsets per second); two presses without a
+  seed differ; late_blocks 0, gaps 0, the feel and engine tests still pass. _R10, R11_
