@@ -30,7 +30,8 @@ const EARS = ROOT + 'data/ears/phone/';
 const EYES = ROOT + 'data/eyes/';
 const CODE_FILE = ROOT + 'data/kit-ear.code';
 const STRIP = new URL(process.env.STRIP_MAPPER || 'http://127.0.0.1:8193');
-const MINDS = new URL(process.env.BRAIN_CTL || 'http://127.0.0.1:8303');   // the board minds' provider switch (kit/host/brain.cjs)
+const MINDS = new URL(process.env.BRAIN_CTL || 'http://127.0.0.1:8303');
+const LAB = new URL(process.env.TUNE_LAB || 'http://127.0.0.1:8197');   // tools/tune-lab.mjs: the ML tune detection button   // the board minds' provider switch (kit/host/brain.cjs)
 const ENGINE = readFileSync(ROOT + 'kit/host/recipe.js', 'utf8');
 
 export function attachKit({ say = () => {} } = {}) {
@@ -94,6 +95,8 @@ export function attachKit({ say = () => {} } = {}) {
     if (p.startsWith('/strip/')) return strip(req, res, url, out);
     if (p === '/minds') { res.writeHead(301, { location: '/minds/' }); res.end(); return true; }
     if (p.startsWith('/minds/')) return strip(req, res, url, out, MINDS, 'the board minds pipe (kit/host/brain.cjs)');   // owner: the public domain is IP-locked to him at Cloudflare
+    if (p === '/ears') { res.writeHead(301, { location: '/ears/' }); res.end(); return true; }
+    if (p.startsWith('/ears/')) return strip(req, res, url, out, LAB, 'the tune lab (tools/tune-lab.mjs)');
     if (!p.startsWith('/kit/')) return false;
     if (p === '/kit/recipe.js') { res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' }); res.end(ENGINE); return true; }
     if (p === '/kit/api/examples') return out(200, examples());

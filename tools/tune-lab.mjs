@@ -1,0 +1,90 @@
+// tune lab: one button that runs the ML tune detection (basic-pitch, tools/notes-worker.py) on a recording and shows what it heard.
+// On the waltz the true notes are known (kiro3's tools/waltz-choir.mjs score + its steady-tempo clock), so the page scores the ML:
+// a note counts as right when the pitch matches and it starts within 50 ms of a true note (the usual transcription rule).
+//   node tools/tune-lab.mjs          (127.0.0.1:8197; the hub proxies /ears/ here: server/kit-server.js)
+import http from 'node:http';
+import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const PY = process.env.HUM_PY || process.env.HOME + '/venvs/musicgen/bin/python';
+const NOTES_URL = process.env.NOTES_WORKER || 'http://127.0.0.1:8196';
+const WORK = ROOT + 'data/ears/lab/';
+fs.mkdirSync(WORK, { recursive: true });
+const SOURCES = {
+  waltz: { name: 'The waltz (video 3 music box, synthesized)', path: ROOT + 'web/mystery/play/waltz-steady.mp3', url: '/play/waltz-steady.mp3', truth: true },
+  box: { name: 'Your music box (audio.m4a)', path: ROOT + 'web/mystery/play/box.wav', url: '/play/box.wav', truth: false },
+};
+
+// ---------- the waltz's true notes: copied from tools/waltz-choir.mjs (kiro3), so the score is the one that made the audio ----------
+const N = (s) => { const m = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }; const r = /^([A-G])(#|b)?(\d)$/.exec(s); return 12 * (+r[3] + 1) + m[r[1]] + (r[2] === '#' ? 1 : r[2] === 'b' ? -1 : 0); };
+const MEL = [['E5',2],['A4',1], ['C5',1],['B4',1],['A4',1], ['G#4',2],['E4',1], ['A4',3],
+             ['E5',2],['F5',1], ['E5',1],['D5',1],['C5',1], ['B4',2],['G#4',1], ['A4',3],
+             ['C5',2],['D5',1], ['E5',1],['G5',1],['E5',1], ['D5',2],['B4',1], ['C5',3],
+             ['A5',2],['G5',1], ['F5',1],['E5',1],['D5',1], ['E5',1],['D5',1],['B4',1], ['A4',3]];
+const HAR = ['Am','Am','E','Am','Am','Dm','E','Am','C','C','G','C','F','Dm','E','Am'];
+const CH = { Am: ['A2', 'C4', 'E4'], E: ['E2', 'B3', 'G#4'], Dm: ['D3', 'F4', 'A4'], C: ['C3', 'E4', 'G4'], G: ['G2', 'B3', 'D4'], F: ['F2', 'A3', 'C4'] };
+const SCORE = []; { let b = 0; for (const [n, d] of MEL) { SCORE.push({ b, m: N(n), mel: true }); b += d; }
+  HAR.forEach((h, i) => { const [bass, a, c] = CH[h]; SCORE.push({ b: i * 3, m: N(bass) + 12 }, { b: i * 3 + 1, m: N(a) }, { b: i * 3 + 1, m: N(c) }, { b: i * 3 + 2, m: N(a) }, { b: i * 3 + 2, m: N(c) }); }); }
+// waltz-steady.wav = music(segs [{t0 0, t1 T, rate 0.9}]), T = 2 * 48 * 0.42 / 0.9 + 3; the box's clock wobbles a little (same formula)
+function waltzTruth() {
+  const LOOP = 48, BEAT = 0.42, T = 2 * 48 * 0.42 / 0.9 + 3, dt = 1 / 1000, out = [];
+  const rate = (t) => 0.9 * (1 + 0.014 * Math.sin(2 * Math.PI * 0.31 * t) + 0.007 * Math.sin(2 * Math.PI * 1.7 * t));
+  let m = 0;
+  for (let t = 0; t < T; t += dt) { const m2 = m + rate(t) * dt / BEAT;
+    for (const nt of SCORE) { const k0 = Math.floor((m - nt.b) / LOOP), k1 = Math.floor((m2 - nt.b) / LOOP);
+      if (k1 > k0 || (m === 0 && nt.b === 0 && t === 0)) out.push({ t: +t.toFixed(3), midi: nt.m, mel: !!nt.mel }); }
+    m = m2; }
+  return out.sort((a, b) => a.t - b.t || b.midi - a.midi);
+}
+
+// a detected note is right when the pitch matches a true note starting within 50 ms (each true note matched once)
+function score(det, truth, tol = 0.05) {
+  const used = new Set(), right = [];
+  for (const [i, d] of det.entries()) { let best = -1, bd = tol + 1e-9;
+    truth.forEach((t, j) => { if (!used.has(j) && t.midi === d.midi && Math.abs(t.t - d.t) <= bd) { bd = Math.abs(t.t - d.t); best = j; } });
+    if (best >= 0) { used.add(best); right.push(i); } }
+  return { right: right.length, detected: det.length, truth: truth.length, precision: det.length ? right.length / det.length : 0, recall: truth.length ? right.length / truth.length : 0, rightIdx: right, foundTruth: [...used] };
+}
+
+async function detect(key) {
+  const src = SOURCES[key]; if (!src) throw new Error('unknown source');
+  const t0 = Date.now(), wav = WORK + key + '.wav';
+  execFileSync(PY, ['-I', '-c', `
+import av, numpy as np, soundfile as sf, sys
+c = av.open(sys.argv[1]); r = av.AudioResampler(format='fltp', layout='mono', rate=22050); o = []
+for f in c.decode(audio=0):
+    for g in r.resample(f): o.append(g.to_ndarray())
+for g in r.resample(None): o.append(g.to_ndarray())
+sf.write(sys.argv[2], np.concatenate(o, axis=1)[0], 22050, subtype='PCM_16')
+`, src.path, wav]);
+  const t1 = Date.now();
+  const heard = await (await fetch(NOTES_URL + '/notes', { method: 'POST', body: JSON.stringify({ path: wav }) })).json();
+  if (heard.error) throw new Error('notes-worker: ' + heard.error);
+  const t2 = Date.now(), seconds = (fs.statSync(wav).size - 44) / 2 / 22050;
+  const notes = heard.notes;
+  // the melody: at each moment the highest loud note (how the waltz is written: the tune sits above the accompaniment)
+  const onsets = [...new Set(notes.map((n) => Math.round(n.t * 40) / 40))].sort((a, b) => a - b), melody = [];
+  for (const o of onsets) { const at = notes.filter((n) => Math.abs(n.t - o) <= 0.0125 && n.amp >= 0.3).sort((a, b) => b.midi - a.midi); if (at.length) melody.push(at[0]); }
+  const res = { source: key, name: src.name, url: src.url, seconds: +seconds.toFixed(2), ms: { decode: t1 - t0, ml: t2 - t1 }, notes, melody };
+  if (src.truth) {
+    const truth = waltzTruth(), tm = truth.filter((n) => n.mel);
+    const all = score(notes, truth), mel = score(melody, tm), pcs = score(melody.map((n) => ({ ...n, midi: n.midi % 12 })), tm.map((n) => ({ ...n, midi: n.midi % 12 })));
+    res.truth = truth;
+    res.score = { all, melody: mel, melodyAnyOctave: { right: pcs.right, precision: pcs.precision, recall: pcs.recall } };
+  }
+  return res;
+}
+
+const PAGE = fs.readFileSync(ROOT + 'web/ears/index.html', 'utf8');
+http.createServer(async (req, res) => {
+  const p = new URL(req.url, 'http://x').pathname.replace(/^\/ears/, '') || '/';
+  const json = (code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
+  try {
+    if (p === '/' || p === '/index.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(process.env.LAB_DEV ? fs.readFileSync(ROOT + 'web/ears/index.html', 'utf8') : PAGE); }
+    if (p === '/api/sources') return json(200, Object.entries(SOURCES).map(([k, s]) => ({ key: k, name: s.name, url: s.url, truth: s.truth })));
+    if (p === '/api/detect' && req.method === 'POST') { let b = ''; for await (const c of req) b += c; return json(200, await detect(JSON.parse(b || '{}').source)); }
+    json(404, { error: 'not found' });
+  } catch (e) { json(500, { error: String(e.message || e) }); }
+}).listen(8197, '127.0.0.1', () => console.log('tune lab on 127.0.0.1:8197'));
