@@ -20,7 +20,7 @@ Status note: tasks 1–8 were written by hand (another AI coding assistant) on D
 - [ ] 10. **Run-down (R6).** While the speed changes, re-plan blocks that are planned but not yet due when the clock has
   moved more than 40 ms for their first note (drop and re-render; the page cancels a dropped block by id). Test: rehearsal
   with run-down reports ≥ 70% violin-in-step for every run-down block. _R3, R6_
-- [ ] 11. **Unit tests** `test/concert_engine_test.py` (plain asserts, runnable with the ddsp venv python): find_beat on a
+- [x] 11. (built by Kiro; all five tests pass first run, no bug found in the engine) **Unit tests** `test/concert_engine_test.py` (plain asserts, runnable with the ddsp venv python): find_beat on a
   synthetic 0.5 s grid (±2 ms), find_loop on a repeated random note pattern (±10 ms), analyse picks I–IV–V–I on a
   synthetic cadence, voicing moves the least, the clock follows a synthetic 10% slow-down within 1%. _R2, R3, R4_
 - [x] 12. **Feel + variety in the engine (R10, R11).** (built by Kiro; rehearsal checks run by Claude: dark+no trumpet+variety 1 → late 0, gap 0, no trumpet, minor-leaning chords) Per design "Feel": `tools/concert_engine.py` (feel in Engine,

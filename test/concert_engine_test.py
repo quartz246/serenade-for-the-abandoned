@@ -1,0 +1,107 @@
+"""Unit tests for the concert engine (spec concert-engine, task 11). Plain asserts; no models, no network, no services.
+Run: ~/venvs/ddsp/bin/python test/concert_engine_test.py"""
+import itertools, os, sys
+import numpy as np
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools'))
+import concert_engine as CE
+
+def note(t, midi, amp=0.8, dur=0.4): return {'t': float(t), 'end': float(t + dur), 'midi': int(midi), 'amp': float(amp)}
+
+# 1. find_beat: onsets on a 0.5 s grid with jitter (+-4 ms) and about 15% of the notes missing -> 0.5 s within 2 ms
+rng = np.random.default_rng(11)
+grid = [note(0.13 + 0.5 * i + rng.uniform(-0.004, 0.004), rng.choice([60, 62, 64, 67, 69]), rng.uniform(0.5, 1.0)) for i in range(70) if rng.random() > 0.15]
+b = CE.find_beat(grid)
+err_beat = abs(b['period'] - 0.5) * 1000
+assert err_beat <= 2.0, b
+print(f"find_beat: period {b['period']:.4f} s (error {err_beat:.2f} ms, fit {b['fit']:.2f}, {len(grid)} of 70 onsets)")
+
+# 2. find_loop: a random pattern of 8.0 s repeated 2.5 times -> its length within 10 ms
+rng = np.random.default_rng(5)
+LOOP = 8.0
+pat = [(float(t), int(rng.choice([60, 62, 64, 65, 67, 69, 71, 72, 74]))) for t in sorted(rng.choice(np.arange(0, LOOP, 0.25), 22, replace=False))]
+reps = [note(k * LOOP + t + rng.uniform(-0.004, 0.004), m, rng.uniform(0.5, 1.0)) for k in range(3) for t, m in pat if k * LOOP + t < 2.5 * LOOP]
+lp = CE.find_loop(reps, 0.0, 2.5 * LOOP)
+assert lp is not None
+err_loop = abs(lp['L'] - LOOP) * 1000
+assert err_loop <= 10.0, lp
+print(f"find_loop: L {lp['L']:.3f} s (error {err_loop:.1f} ms, score {lp['score']:.2f}, match {lp['match']:.2f}, {len(reps)} notes)")
+
+# 3. analyse: four 3/4 bars of 1.5 s holding C, F, G, C (accent on beat 1) -> chords C F G C, key C major, meter 3
+CH = [[60, 64, 67], [65, 69, 72], [67, 71, 74], [60, 64, 67]]
+tm = [note(i * 1.5 + k * 0.5, m, 1.0 if k == 0 else 0.5, 0.9) for i, ms in enumerate(CH) for k, m in enumerate(ms)]
+A = CE.analyse(tm, 6.0, {'period': 0.5, 'phase': 0.0})
+names = [CE.NAMES[A['tri'][c][0]] + ('m' if (A['tri'][c][1] - A['tri'][c][0]) % 12 == 3 else '') for c in A['chords']]
+assert names == ['C', 'F', 'G', 'C'], names
+assert (CE.NAMES[A['tonic']], A['mode']) == ('C', 'major'), (A['tonic'], A['mode'])
+assert A['meter'] == 3 and len(A['bars']) == 4, (A['meter'], A['bars'])
+print(f"analyse: chords {names}, key {CE.NAMES[A['tonic']]} {A['mode']}, meter {A['meter']}, {len(A['bars'])} bars")
+
+# 4. voicing moves the least (brute force over every voicing in range, same cost: movement + 4 per gap under 3 semitones)
+def cost(v, prev): return sum(abs(a - c) for a, c in zip(v, prev)) + sum(4 for a, c in zip(v, v[1:]) if c - a < 3)
+def brute(pcs, prev, lo, hi):
+    best = None
+    for combo in itertools.product(range(lo, hi + 1), repeat=3):
+        v = sorted(combo)
+        if len(set(v)) < 3 or {x % 12 for x in v} != set(pcs): continue
+        c = cost(v, prev)
+        if best is None or c < best: best = c
+    return best
+checked = []
+for pcs, prev in (([0, 4, 7], [60, 64, 67]), ([5, 9, 0], [60, 64, 67]), ([7, 11, 2], [65, 69, 72]), ([9, 0, 4], [67, 71, 74]), ([2, 5, 9], [55, 64, 76])):
+    v = CE.voicing(pcs, prev, 55, 76)
+    assert len(v) == 3 and v == sorted(v) and {x % 12 for x in v} == set(pcs) and all(55 <= x <= 76 for x in v), v
+    assert cost(v, prev) == brute(pcs, prev, 55, 76), (pcs, prev, v)
+    checked.append((v, cost(v, prev)))
+assert CE.voicing([5, 9, 0], [60, 64, 67], 55, 76) == [60, 65, 69]           # C -> F moves 3 semitones in all
+print('voicing: equal to brute force on 5 chords:', checked)
+
+# 5. the clock follows a slow-down. A 10 s tune (random, on an eighth-note grid) plays steadily for 3 loops, then slows by
+#    10% smoothly over 2 loops (stream seconds per tune second: 1.0 -> 1.1), then stays there. Stub detect returns the notes
+#    inside the window it is given (t relative to the window start), stub render returns silence.
+rng = np.random.default_rng(3)
+L0 = 10.0
+steps = sorted(rng.choice(np.arange(0, 20), 15, replace=False))
+tune = [(0.5 * i, int(rng.choice([60, 62, 64, 65, 67, 69, 71, 72]))) for i in steps] + [(0.0, 60)]
+tune = sorted(set(tune))
+TH1, RAMP = 3 * L0, 2 * L0                                 # the slowing starts after 3 loops and lasts 2 loops of tune time
+def stream_t(th):                                          # tune time -> stream time: speed 1, then 1 -> 1.1 linearly, then 1.1
+    if th <= TH1: return th
+    d = min(th - TH1, RAMP); t = TH1 + d + 0.1 * d * d / (2 * RAMP)
+    return t + 1.1 * max(0.0, th - TH1 - RAMP)
+def speed_at(t):                                           # the true speed (stream s per tune s) at stream time t
+    th = TH1
+    for _ in range(60): th += (t - stream_t(th)) / (1.0 if th <= TH1 else min(1.1, 1 + 0.1 * (th - TH1) / RAMP))
+    return 1.0 if th <= TH1 else min(1.1, 1 + 0.1 * (th - TH1) / RAMP)
+T_END_RAMP = stream_t(TH1 + RAMP)
+all_notes = []
+for k in range(8):
+    for t, m in tune:
+        s = stream_t(k * L0 + t); all_notes.append({'t': s, 'end': stream_t(k * L0 + t + 0.4), 'midi': m, 'amp': 0.8})
+eng = None
+def detect(seg):
+    t_end = eng.t_now; w0 = t_end - len(seg) / CE.SR
+    return [{'t': n['t'] - w0, 'end': n['end'] - w0, 'midi': n['midi'], 'amp': n['amp']} for n in all_notes if w0 <= n['t'] < t_end]
+render = lambda lines, dur, tail, fade_out=False, reverb=0.42: (np.zeros(int(dur * 16000), np.float32), {})
+eng = CE.Engine(detect, render, lambda path, audio: None, lambda i: f'/tmp/concert_engine_test_{i}.wav', live=False)
+total = stream_t(7 * L0)
+t = 0.0; locked_at = None; at_end = None; trace = []
+while t + 2.5 <= total:
+    st = eng.feed(np.zeros(int(2.5 * CE.SR), np.float32), t); t += 2.5
+    if locked_at is None and st['state'] in ('locked', 'ended'): locked_at = t
+    if st['state'] == 'locked' and st['tempo']:
+        trace.append((t, 1 / st['tempo'], eng.clock['s'], speed_at(t - 0.35)))
+        if at_end is None and t >= T_END_RAMP + 0.35: at_end = trace[-1]
+assert locked_at is not None and locked_at < TH1, locked_at
+assert eng.state == 'locked', eng.state
+assert abs(eng.loop['L'] - L0) < 0.05, eng.loop
+assert at_end is not None
+_, from_status, s_clock, s_true = at_end
+assert abs(from_status - s_clock) < 1e-3                  # status()['tempo'] is 1 / clock['s'] (rounded)
+err_clock = abs(s_clock - s_true) / s_true
+assert err_clock <= 0.01, (s_clock, s_true)
+final = trace[-1]; err_final = abs(final[2] - 1.1) / 1.1
+assert err_final <= 0.01, final
+worst = max(abs(c - tr) / tr for tm_, _, c, tr in trace if tm_ > locked_at + 5)
+print(f"clock: locked at {locked_at:.1f} s (loop {eng.loop['L']:.3f} s); at the end of the slow-down (t={at_end[0]:.1f} s) speed {s_clock:.4f} vs true {s_true:.4f} (error {100 * err_clock:.2f}%); "
+      f"at the end of the run {final[2]:.4f} vs 1.1 ({100 * err_final:.2f}%); worst error after lock+5 s {100 * worst:.2f}%")
+print('ok')
