@@ -12,8 +12,11 @@
 //   POST /kit/api/ears?code=…     the phone's mic: one short 16-bit mono WAV per call -> data/ears/phone/ (pairing code from
 //                                 data/kit-ear.code, shown only on this machine; wrong codes are throttled)
 //   GET  /kit/api/ears/check?code=…   does this code pair?   GET /kit/api/ears/latest?n=5  local only: newest clips + loudness
+//   /strip/…                      the strip mapper (tools/strip-mapper.cjs on STRIP_MAPPER, default 127.0.0.1:8193): the page is
+//                                 open, every API call needs header x-kit-code = the same pairing code (it lights board1)
 import { readFileSync, readdirSync, writeFileSync, mkdirSync, rmSync, appendFileSync, existsSync, statSync } from 'node:fs';
 import { randomInt, timingSafeEqual } from 'node:crypto';
+import { request } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { makeRecipe, examples, prove } from '../kit/host/maker.js';
 import { Runner } from '../kit/host/runner.js';
@@ -25,6 +28,7 @@ const SAVED = ROOT + 'data/recipes/';
 const LOG = ROOT + 'data/kit_make.jsonl';
 const EARS = ROOT + 'data/ears/phone/';
 const CODE_FILE = ROOT + 'data/kit-ear.code';
+const STRIP = new URL(process.env.STRIP_MAPPER || 'http://127.0.0.1:8193');
 const ENGINE = readFileSync(ROOT + 'kit/host/recipe.js', 'utf8');
 
 export function attachKit({ say = () => {} } = {}) {
@@ -68,11 +72,12 @@ export function attachKit({ say = () => {} } = {}) {
   const CODE = Buffer.from(readFileSync(CODE_FILE, 'utf8').trim());
   const wrong = new Map();                         // client -> [times of wrong codes]
   let lastClip = 0;
-  const paired = (req, url) => {
+  const paired = (req, url, given = url.searchParams.get('code')) => {
     const who = client(req), now = Date.now();
     const w = (wrong.get(who) || []).filter((t) => now - t < 3600000);
     if (w.length >= 10) return 'too many wrong codes, try again in an hour';
-    const c = Buffer.from(String(url.searchParams.get('code') || ''));
+    if (!given) return 'pairing code needed';      // asking without a code is not a wrong guess
+    const c = Buffer.from(String(given));
     if (c.length === CODE.length && timingSafeEqual(c, CODE)) return null;
     w.push(now); wrong.set(who, w); return 'wrong code';
   };
@@ -82,8 +87,10 @@ export function attachKit({ say = () => {} } = {}) {
 
   async function http(req, res, url) {
     const p = url.pathname;
-    if (!p.startsWith('/kit/')) return false;
     const out = (code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); return true; };
+    if (p === '/strip') { res.writeHead(301, { location: '/strip/' }); res.end(); return true; }   // the page uses relative paths
+    if (p.startsWith('/strip/')) return strip(req, res, url, out);
+    if (!p.startsWith('/kit/')) return false;
     if (p === '/kit/recipe.js') { res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' }); res.end(ENGINE); return true; }
     if (p === '/kit/api/examples') return out(200, examples());
     if (p === '/kit/api/running') return out(200, { real: !!runner, recipes: runner ? runner.items.map((x) => ({ name: x.recipe.name, summary: x.recipe.summary, on: x.on })) : [] });
@@ -144,6 +151,23 @@ export function attachKit({ say = () => {} } = {}) {
       return out(200, { running: d.recipe.name, scenarios: check.results.length });
     }
     return false;                                  // /kit/ pages are static files
+  }
+  // the strip mapper lives in its own process; only its page is public, its API needs the pairing code
+  function strip(req, res, url, out) {
+    const page = req.method === 'GET' && (url.pathname === '/strip/' || url.pathname === '/strip/index.html');
+    if (!page) { const why = paired(req, url, req.headers['x-kit-code']); if (why) return out(403, { error: why }); }
+    return new Promise((done) => {
+      const up = request({ host: STRIP.hostname, port: STRIP.port, method: req.method, path: url.pathname + url.search, timeout: 8000,
+        headers: { 'content-type': req.headers['content-type'] || 'application/octet-stream', ...(req.headers['content-length'] ? { 'content-length': req.headers['content-length'] } : {}) } }, (r) => {
+        res.writeHead(r.statusCode, { 'content-type': r.headers['content-type'] || 'application/octet-stream', 'cache-control': 'no-store' });
+        r.pipe(res); r.on('end', () => done(true)); r.on('error', () => done(true));
+      });
+      up.on('timeout', () => up.destroy(new Error('timeout')));
+      up.on('error', () => { if (!res.headersSent) out(502, { error: 'the strip mapper is not running' }); else res.end(); done(true); });
+      let size = 0;
+      req.on('data', (c) => { size += c.length; if (size > 100000) { up.destroy(); req.destroy(); } });
+      req.pipe(up);
+    });
   }
   return { http, runner, speak, listeners: () => ears.size };
 }
