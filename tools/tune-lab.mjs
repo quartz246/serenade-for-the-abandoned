@@ -12,7 +12,23 @@ const PY = process.env.HUM_PY || process.env.HOME + '/venvs/musicgen/bin/python'
 const NOTES_URL = process.env.NOTES_WORKER || 'http://127.0.0.1:8196';
 const WORK = ROOT + 'data/ears/lab/';
 const VIOLIN_URL = process.env.VIOLIN_WORKER || 'http://127.0.0.1:8198';   // tools/violin-worker.py: DDSP solo violin on the GPU
-const LAST = {};   // the last detection per source: the violin plays exactly these notes
+const LAST = {};
+// ---------- the light show on the real boards: each board's lamp (the LED strip on board 1) follows its instrument ----------
+const SHOW = {}; let showTimer = null;
+const LAMPS = (() => { try { return JSON.parse(fs.readFileSync(ROOT + 'data/lamp-map.json', 'utf8')).lamps; } catch { return null; } })();
+const STRIP_LOCK = ROOT + 'data/kit-strip.lock';
+function show(key, at, stop) {
+  clearInterval(showTimer); showTimer = null;
+  if (stop || !SHOW[key] || !LAMPS) return;
+  const c = SHOW[key], t0 = Date.now() - (at || 0) * 1000;
+  showTimer = setInterval(async () => {
+    const t = (Date.now() - t0) / 1000; if (t > c.seconds + 1) { clearInterval(showTimer); showTimer = null; return; }
+    fs.writeFileSync(STRIP_LOCK, String(Date.now()));   // the hub leaves the strip to us meanwhile
+    const f = Math.min(Math.floor(t * c.fps), (c.env[c.tracks[0].board] || []).length - 1);
+    const segments = c.tracks.filter((k) => LAMPS['G' + k.board]).map((k) => ({ on: true, color: k.color, level: Math.max(0.03, Math.min(1, (c.env[k.board] || [])[f] || 0)), ...LAMPS['G' + k.board] }));
+    try { await fetch('http://192.168.2.25:8300/lights', { method: 'POST', body: JSON.stringify({ segments, size: 10, step: 0.25, breathe: 0, hold: 3 }), signal: AbortSignal.timeout(400) }); } catch {}
+  }, 200);
+}   // the last detection per source: the violin plays exactly these notes
 fs.mkdirSync(WORK, { recursive: true });
 const SOURCES = {
   waltz: { name: 'The waltz (video 3 music box, synthesized)', path: ROOT + 'web/mystery/play/waltz-steady.mp3', url: '/play/waltz-steady.mp3', truth: true },
@@ -91,6 +107,12 @@ http.createServer(async (req, res) => {
       let r; try { r = await fetch(VIOLIN_URL + '/violin', { method: 'POST', body: JSON.stringify({ melody: d.melody, seconds: d.seconds, out: WORK + key + '-violin.wav' }), signal: AbortSignal.timeout(60000) }); }
       catch { return json(503, { error: 'the violin model is still being installed on the GPU (DDSP solo violin); try again in a few minutes' }); }
       const v = await r.json(); if (v.error) return json(500, v); return json(200, { ...v, url: 'api/audio/' + key + '-violin.wav', detected: d }); }
+    if (p === '/api/concert' && req.method === 'POST') { let b = ''; for await (const c of req) b += c;
+      const key = JSON.parse(b || '{}').source, d = LAST[key] || await detect(key), src = SOURCES[key];
+      let r; try { r = await fetch(VIOLIN_URL + '/concert', { method: 'POST', body: JSON.stringify({ melody: d.melody, seconds: d.seconds, original: src.path, out: WORK + key + '-concert.wav' }), signal: AbortSignal.timeout(120000) }); }
+      catch { return json(503, { error: 'the instruments are not running' }); }
+      const v = await r.json(); if (v.error) return json(500, v); SHOW[key] = v; return json(200, { ...v, url: 'api/audio/' + key + '-concert.wav', detected: d }); }
+    if (p === '/api/show' && req.method === 'POST') { let b = ''; for await (const c of req) b += c; const q = JSON.parse(b || '{}'); show(q.source, q.at, q.stop); return json(200, { ok: true }); }
     if (p.startsWith('/api/audio/')) { const f = WORK + p.slice(11).replace(/[^a-z0-9.-]/gi, ''); if (!fs.existsSync(f)) return json(404, { error: 'no audio yet' });
       res.writeHead(200, { 'content-type': 'audio/wav', 'cache-control': 'no-store' }); return fs.createReadStream(f).pipe(res); }
     if (p === '/api/sources') return json(200, Object.entries(SOURCES).map(([k, s]) => ({ key: k, name: s.name, url: s.url, truth: s.truth })));

@@ -18,6 +18,9 @@ canvas{display:block}
 .leg i{display:inline-block;width:14px;height:8px;border-radius:2px;margin-right:5px;vertical-align:middle}
 .mel{font-family:ui-monospace,monospace;font-size:13px;color:var(--dim);margin-top:10px;word-break:break-word}
 #status{color:var(--dim)}
+.lamps{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:6px 0 10px}@media(max-width:600px){.lamps{grid-template-columns:repeat(3,1fr)}}
+.lp{background:#111016;border-radius:12px;padding:10px 6px;text-align:center;color:#ddd;font-size:12px}
+.lp .o{width:44px;height:44px;border-radius:50%;margin:2px auto 6px;background:#222}
 </style></head><body><div class="w">
 <h1>Tune Lab</h1>
 <p class="s">Press the button: the ML ears (basic-pitch) listen to the recording and write down every note they hear. On the waltz the real notes are known, so the lab scores the ears.</p>
@@ -38,6 +41,13 @@ canvas{display:block}
   <button id="pBoth" disabled>▶ Violin + original</button>
   <span id="vstatus"></span>
 </div>
+<div class="bar">
+  <button class="go" id="con">Make the boards' concert</button>
+  <button id="pCon" disabled>▶ Concert + light show</button>
+  <label style="color:var(--dim);font-size:13px"><input type="checkbox" id="real" checked> lights on the real boards</label>
+  <span id="cstatus"></span>
+</div>
+<div class="lamps" id="lamps"></div>
 <div class="cards" id="cards"></div>
 <div class="leg" id="leg"></div>
 <div class="roll"><canvas id="cv" width="960" height="320"></canvas></div>
@@ -122,5 +132,26 @@ $('vio').onclick = async () => {
 };
 $('pVio').onclick = () => { stop(); vio.currentTime = 0; vio.play(); };
 $('pBoth').onclick = async () => { stop(); await full(orig, R.url); vio.currentTime = 0; orig.currentTime = 0; vio.play(); orig.play(); };
-const _stop = stop; stop = function () { _stop(); vio.pause(); };
+const con = new Audio(); let C = null, conT = null;
+$('con').onclick = async () => {
+  stop(); $('con').disabled = true; $('cstatus').textContent = 'the boards are playing their instruments on the GPU…'; const t = performance.now();
+  try { const r = await (await fetch('api/concert', { method: 'POST', body: JSON.stringify({ source: $('src').value }) })).json();
+    if (r.error) throw new Error(r.error);
+    if (!R || R.source !== r.detected.source) { R = r.detected; show(); }
+    C = r; const blob = await (await fetch(r.url + '?' + Date.now())).blob(); con.src = URL.createObjectURL(blob); $('pCon').disabled = false;
+    $('lamps').innerHTML = r.tracks.map((k) => `<div class="lp" id="lp${k.board}"><div class="o"></div>board ${k.board} · ${k.organ}<br><b>${k.instrument}</b><br>${k.part}</div>`).join('');
+    $('cstatus').textContent = `concert made in ${((performance.now() - t) / 1000).toFixed(1)} s · ${r.seconds} s long · key ${r.key} · GPU ${Object.entries(r.gpu_ms).map(([k, v]) => k + ' ' + (v / 1000).toFixed(1) + ' s').join(', ')}`;
+  } catch (e) { $('cstatus').textContent = e.message; }
+  $('con').disabled = false;
+};
+function lampsTick() {
+  if (!C || con.paused) return; const f = Math.floor(con.currentTime * C.fps);
+  for (const k of C.tracks) { const v = (C.env[k.board] || [])[f] || 0, el = document.querySelector('#lp' + k.board + ' .o'); if (!el) continue;
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(k.color.slice(i, i + 2), 16)); el.style.background = `rgba(${r},${g},${b},${0.1 + 0.9 * v})`; el.style.boxShadow = `0 0 ${6 + 30 * v}px ${2 + 10 * v}px rgba(${r},${g},${b},${0.7 * v})`; }
+  requestAnimationFrame(lampsTick);
+}
+$('pCon').onclick = () => { stop(); con.currentTime = 0; con.play(); requestAnimationFrame(lampsTick);
+  if ($('real').checked) fetch('api/show', { method: 'POST', body: JSON.stringify({ source: C.detected ? C.detected.source : $('src').value, at: 0 }) }); };
+con.onpause = () => fetch('api/show', { method: 'POST', body: JSON.stringify({ stop: true }) });
+const _stop = stop; stop = function () { _stop(); vio.pause(); con.pause(); };
 </script></body></html>
