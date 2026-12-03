@@ -13,7 +13,7 @@ import { choir, wav, triad, BOARDS, RATE } from './choir-synth.mjs';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PY = process.env.HUM_PY || process.env.HOME + '/venvs/musicgen/bin/python';
 const KIRO = process.env.KIRO_BIN || process.env.HOME + '/.local/bin/kiro-cli';
-const [src, out] = process.argv.slice(2);
+const [src, out, lenArg] = process.argv.slice(2);   // optional 3rd arg: total seconds (e.g. 240); the recording repeats to fill it
 if (!src || !out) { console.error('usage: node tools/hum-along.mjs <recording> <out dir>'); process.exit(1); }
 fs.mkdirSync(out, { recursive: true });
 const T0 = Date.now(), lap = (what) => console.log(`${((Date.now() - T0) / 1000).toFixed(1).padStart(5)} s  ${what}`);
@@ -74,16 +74,30 @@ if (!chords) {                                                     // Kiro did n
     let best = CHORDS_OK[0], bs = -1; for (const c of CHORDS_OK) { const s = triad(c).reduce((a, p) => a + w[p], 0); if (s > bs) { bs = s; best = c; } } chords.push([t, best]); }
 }
 chords[0][0] = 0;
-const chordAt = (t) => { let c = chords[0][1]; for (const [s, n] of chords) if (t >= s) c = n; return c; };
+const chordAt = (t) => { const u = t % dur; let c = chords[0][1]; for (const [s, n] of chords) if (u >= s) c = n; return c; };
 lap(`chords by ${by}: ${chords.map(([t, c]) => `${t}s ${c}`).join(', ')}`);
 
-// 4. the hum: the boards join one by one humming over the first quarter, then all sing "ah" from just past the middle
-const n = Math.ceil(dur * RATE), L = new Float32Array(n), R = new Float32Array(n), list = [];
-const join = Math.min(1.6, (dur * 0.3) / 7), ah0 = dur * 0.55;
-BOARDS.forEach(([board, deg, center, pan], i) => {
-  list.push({ board, kind: 'hum', deg, center, pan, from: 0.3 + i * join, to: ah0 + 1.2, amp: board === 6 ? 0.05 : 0.04, fade: Math.min(2, dur / 8) });
-  list.push({ board, kind: 'ah', deg, center, pan, from: ah0 - 0.6 + i * 0.12, to: dur, amp: board === 6 ? 0.06 : 0.055, fade: Math.min(2.2, dur / 8) });
-});
+// 4. the hum. Short (just the recording): the boards join one by one humming, then all sing "ah" from just past the middle.
+//    Long (total > recording, the recording repeats): the box alone for one pass, the boards join one by one humming,
+//    all hum, then "ah" together, then humming and "ah" take turns, ending on "ah" with a fade.
+const TOTAL = Math.max(dur, +lenArg || 0), loops = Math.ceil(TOTAL / dur);
+const n = Math.ceil(TOTAL * RATE), L = new Float32Array(n), R = new Float32Array(n), list = [];
+if (TOTAL <= dur + 0.01) {
+  const join = Math.min(1.6, (dur * 0.3) / 7), ah0 = dur * 0.55;
+  BOARDS.forEach(([board, deg, center, pan], i) => {
+    list.push({ board, kind: 'hum', deg, center, pan, from: 0.3 + i * join, to: ah0 + 1.2, amp: board === 6 ? 0.05 : 0.04, fade: Math.min(2, dur / 8) });
+    list.push({ board, kind: 'ah', deg, center, pan, from: ah0 - 0.6 + i * 0.12, to: dur, amp: board === 6 ? 0.06 : 0.055, fade: Math.min(2.2, dur / 8) });
+  });
+} else {
+  const j0 = dur, join = 3, sections = [];                     // [kind, from, to]: after everyone has joined, take turns
+  const allIn = j0 + 7 * join, f = (x) => allIn + (TOTAL - allIn) * x;
+  sections.push(['hum', allIn, f(0.18)], ['ah', f(0.18), f(0.42)], ['hum', f(0.42), f(0.56)], ['ah', f(0.56), f(0.74)], ['hum', f(0.74), f(0.84)], ['ah', f(0.84), TOTAL - 0.5]);
+  BOARDS.forEach(([board, deg, center, pan], i) => {
+    const amp = (k) => (k === 'ah' ? (board === 6 ? 0.06 : 0.055) : (board === 6 ? 0.05 : 0.04));
+    list.push({ board, kind: 'hum', deg, center, pan, from: j0 + i * join, to: allIn + 1.2, amp: amp('hum'), fade: 2 });
+    for (const [k, a, b] of sections) list.push({ board, kind: k, deg, center, pan, from: a - 0.6 + i * 0.12, to: b + 1.2, amp: amp(k), fade: k === 'ah' && b > TOTAL - 1 ? 6 : 2.2 });
+  });
+}
 choir(L, R, list, n, chordAt);
 wav(L, R, out + '/choir.wav');
 lap('choir synthesized (choir.wav)');
@@ -91,10 +105,15 @@ lap('choir synthesized (choir.wav)');
 // 5. along: the choir over the recording
 execFileSync(PY, ['-c', `
 import soundfile as sf, numpy as np, sys
-a, _ = sf.read(sys.argv[1], dtype='float32'); b, _ = sf.read(sys.argv[2], dtype='float32'); n = max(len(a), len(b))
+a, _ = sf.read(sys.argv[1], dtype='float32'); b, _ = sf.read(sys.argv[2], dtype='float32')
+if len(b) > len(a) + 100:                                   # the recording repeats under a long choir, 80 ms crossfades at the seams
+    x = int(0.08 * ${RATE}); r = a.copy(); fi = np.linspace(0, 1, x)[:, None]
+    while len(r) < len(b): r = np.concatenate([r[:-x], r[-x:] * (1 - fi) + a[:x] * fi, a[x:]])
+    a = r[:len(b)]
+n = max(len(a), len(b))
 a = np.pad(a, ((0, n - len(a)), (0, 0))); b = np.pad(b, ((0, n - len(b)), (0, 0)))
 a = a / (np.abs(a).max() + 1e-9) * 0.75; m = a + b * 0.7; m = m / (np.abs(m).max() + 1e-9) * 0.9
 sf.write(sys.argv[3], m, ${RATE}, subtype='PCM_16')
 `, out + '/in24k.wav', out + '/choir.wav', out + '/along.wav']);
-fs.writeFileSync(out + '/plan.json', JSON.stringify({ src, seconds: +dur.toFixed(2), key: keyName, keyFit: +key.r.toFixed(3), chordsBy: by, chords, notes: notes.length, voices: list }, null, 1));
+fs.writeFileSync(out + '/plan.json', JSON.stringify({ src, seconds: +dur.toFixed(2), total: +TOTAL.toFixed(1), loops, key: keyName, keyFit: +key.r.toFixed(3), chordsBy: by, chords, notes: notes.length, voices: list }, null, 1));
 lap(`done: ${out}/along.wav (box + boards), ${out}/choir.wav (boards only), plan.json`);
