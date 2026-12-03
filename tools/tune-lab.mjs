@@ -162,11 +162,18 @@ http.createServer(async (req, res) => {
       let r; try { r = await fetch(VIOLIN_URL + '/concert', { method: 'POST', body: JSON.stringify({ melody: d.melody, seconds: d.seconds, original: src.path, out: WORK + key + '-concert.wav' }), signal: AbortSignal.timeout(120000) }); }
       catch { return json(503, { error: 'the instruments are not running' }); }
       const v = await r.json(); if (v.error) return json(500, v); SHOW[key] = v; return json(200, { ...v, url: 'api/audio/' + key + '-concert.wav', detected: d }); }
-    if (p === '/api/rehearse' && req.method === 'POST') { let b = ''; for await (const c of req) b += c; const q = JSON.parse(b || '{}'); return json(200, await rehearse(q.source, q.seconds || 64)); }
+    if (p === '/api/rehearse' && req.method === 'POST') { let b = ''; for await (const c of req) b += c; const q = JSON.parse(b || '{}'), src = SOURCES[q.source]; if (!src) return json(400, { error: 'unknown source' });
+      const r = await (await fetch(VIOLIN_URL + '/engine/rehearse', { method: 'POST', body: JSON.stringify({ box: src.path, out: WORK + q.source + '-rehearse.wav', seconds: q.seconds || 80, rundown: q.rundown !== false }), signal: AbortSignal.timeout(170000) })).json();
+      return json(r.error ? 500 : 200, { ...r, url: 'api/audio/' + q.source + '-rehearse.wav' }); }
+    if (p.startsWith('/api/engine/')) {        // the concert engine (tools/concert_engine.py in the instruments worker): feed, blocks, status, set
+      const ch = []; for await (const c of req) ch.push(c); const q = new URL(req.url, 'http://x').search;
+      const r = await fetch(VIOLIN_URL + '/engine/' + p.slice('/api/engine/'.length) + q, req.method === 'POST' ? { method: 'POST', body: Buffer.concat(ch) } : {});
+      let v = await r.json(); if (Array.isArray(v)) v = v.map((b) => b.path ? { ...b, url: 'api/audio/' + b.path.split('/').pop(), path: undefined } : b);
+      return json(r.status, v); }
     if (p === '/api/live/clip' && req.method === 'POST') { const ch = []; for await (const c of req) ch.push(c); return json(200, await liveClip(Buffer.concat(ch))); }
     if (p === '/api/live/next') { const after = +new URL(req.url, 'http://x').searchParams.get('after') || 0; return json(200, LIVE.segs.filter((s) => s.id > after)); }
     if (p === '/api/live/reset' && req.method === 'POST') { Object.assign(LIVE, { pcm: [], segs: [], count: 0, quiet: 0, since: 0, win: 0 }); return json(200, { ok: true }); }
-    if (p === '/api/live/playing' && req.method === 'POST') { let b = ''; for await (const c of req) b += c; const id = JSON.parse(b || '{}').id; show(null, 0, false, LIVE.segs.find((s) => s.id === id)); return json(200, { ok: true }); }
+    if (p === '/api/live/playing' && req.method === 'POST') { let b = ''; for await (const c of req) b += c; const q = JSON.parse(b || '{}'); show(null, 0, false, q.block ? { ...q.block, allTracks: ALL_TRACKS, seconds: q.block.seconds || q.block.dur } : LIVE.segs.find((s) => s.id === q.id)); return json(200, { ok: true }); }
     if (p === '/api/show' && req.method === 'POST') { let b = ''; for await (const c of req) b += c; const q = JSON.parse(b || '{}'); show(q.source, q.at, q.stop); return json(200, { ok: true }); }
     if (p.startsWith('/api/audio/')) { const f = WORK + p.slice(11).replace(/[^a-z0-9.-]/gi, ''); if (!fs.existsSync(f)) return json(404, { error: 'no audio yet' });
       res.writeHead(200, { 'content-type': 'audio/wav', 'cache-control': 'no-store' }); return fs.createReadStream(f).pipe(res); }

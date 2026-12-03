@@ -42,6 +42,9 @@ const tools = [
   { name: 'board_agent', description: 'Give a board a task for the agent that lives ON it (agentd: a mini-swe loop on the board\'s own chip; each step it asks the model, runs one shell command on the board, reads the output). Waits up to 100 s, then returns the steps so far; read the rest with board_agent_log.',
     inputSchema: { type: 'object', properties: { board, task: { type: 'string', maxLength: 1000 }, steps: { type: 'integer', minimum: 1, maximum: 40 } }, required: ['board', 'task'] } },
   { name: 'board_agent_log', description: 'The board agent\'s current or last task: state (thinking/running/done/stopped/error), every step (thought, command, return code, output) and its answer. Read-only.', inputSchema: { type: 'object', properties: { board }, required: ['board'] } },
+  { name: 'concert_status', description: 'The boards\' concert engine while a music box plays: what it hears (beat, key, the box\'s loop and speed), the section the boards are playing, the chords, and its log. Read-only.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'concert_steer', description: 'Steer the boards\' concert live, from the next block on: section (soft, melody, counter, tutti, breath, grand), intensity 0..1, style (legato or waltz), mute (roles: strings, violin, bass, flute, trumpet, inner), or end:true for the final chord now. Give null to a key to give it back to the engine.',
+    inputSchema: { type: 'object', properties: { section: { type: ['string', 'null'], enum: ['soft', 'melody', 'counter', 'tutti', 'breath', 'grand', null] }, intensity: { type: ['number', 'null'], minimum: 0, maximum: 1 }, style: { type: ['string', 'null'], enum: ['legato', 'waltz', null] }, mute: { type: ['array', 'null'], items: { type: 'string', enum: ['strings', 'violin', 'bass', 'flute', 'trumpet', 'inner'] } }, end: { type: 'boolean' } } } },
   { name: 'job_log', description: 'Last lines of a background job (board_flash) by board name.', inputSchema: { type: 'object', properties: { name: { type: 'string', pattern: '^[a-z][a-z0-9-]{0,15}$' } }, required: ['name'] } },
 ];
 
@@ -154,6 +157,14 @@ async function call(name, a) {
     case 'phone_listen': {
       if (SIM) return text({ clips: [], note: 'simulated fleet: no phone' });
       try { const r = await fetch(`${HUB}/kit/api/ears/latest?n=${Math.min(50, Math.max(1, +a.n || 5))}`); const j = await r.json(); return r.ok ? text({ listening: !!(j.clips[0] && j.clips[0].ageS < 15), ...j }) : fail(JSON.stringify(j)); } catch (e) { return fail('hub not reachable: ' + e.message); }
+    }
+    case 'concert_status': case 'concert_steer': {
+      const at = (process.env.CONCERT_URL || 'http://127.0.0.1:8198') + '/engine/' + (name === 'concert_status' ? 'status' : 'set');
+      try {
+        const r = name === 'concert_status' ? await fetch(at, { signal: AbortSignal.timeout(4000) })
+          : await fetch(at, { method: 'POST', body: JSON.stringify(Object.fromEntries(['section', 'intensity', 'style', 'mute', 'end'].filter((k) => k in a).map((k) => [k, a[k]]))), signal: AbortSignal.timeout(4000) });
+        return text(await r.json());
+      } catch (e) { return fail('the concert engine is not running (tools/violin-worker.py on :8198): ' + e.message); }
     }
     case 'board_agent': case 'board_agent_log': {
       const b = fleet.boards[a.board];

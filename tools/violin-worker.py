@@ -60,17 +60,9 @@ def controls(melody, seconds, stats=None):
     fade = np.minimum(1, (seconds - t) / 0.8); loud = np.where(fade < 1, loud - 30 * (1 - np.clip(fade, 0, 1)), loud)
     return f0.astype(np.float32), loud.astype(np.float32)
 
-def play(melody, seconds, instrument='violin'):
-    MODEL, STATS = MODELS[instrument], STATSS[instrument]
-    f0, ld = controls(melody, seconds, STATS)
-    # move the pitch and loudness into the range the violin was trained on (the colab's 'auto adjust')
-    mean_pitch = STATS.get('mean_pitch', None)
-    feats = {'f0_hz': f0[None, :], 'loudness_db': ld[None, :], 'f0_confidence': np.ones_like(f0)[None, :]}
-    if mean_pitch is not None:
-        p = 69 + 12 * np.log2(f0 / 440); shift = np.round((float(mean_pitch) - np.mean(p)) / 12)   # whole octaves only: same notes
-        feats['f0_hz'] = (440 * 2 ** ((p + 12 * shift - 69) / 12))[None, :].astype(np.float32)
-    else: shift = 0
-    # the model plays 4 s windows (1000 frames); windows overlap by 0.5 s and are crossfaded
+def synth(feats, instrument):
+    """the model plays 4 s windows (1000 frames); windows overlap by 0.5 s and are crossfaded"""
+    MODEL = MODELS[instrument]
     W, HOP, XF = 1000, 875, 125; F = feats['f0_hz'].shape[1]; spf = SR // FR
     total = np.zeros(F * spf + W * spf, np.float32); wsum = np.zeros_like(total)
     with LOCK:
@@ -84,7 +76,19 @@ def play(melody, seconds, instrument='violin'):
             if a > 0: w[:x] = np.linspace(0, 1, x)
             if a + W < F: w[-x:] = np.linspace(1, 0, x)
             total[a * spf:a * spf + len(y)] += y * w; wsum[a * spf:a * spf + len(y)] += w
-    audio = (total / np.maximum(wsum, 1e-3))[:F * spf]
+    return (total / np.maximum(wsum, 1e-3))[:F * spf]
+
+def play(melody, seconds, instrument='violin'):
+    MODEL, STATS = MODELS[instrument], STATSS[instrument]
+    f0, ld = controls(melody, seconds, STATS)
+    # move the pitch and loudness into the range the violin was trained on (the colab's 'auto adjust')
+    mean_pitch = STATS.get('mean_pitch', None)
+    feats = {'f0_hz': f0[None, :], 'loudness_db': ld[None, :], 'f0_confidence': np.ones_like(f0)[None, :]}
+    if mean_pitch is not None:
+        p = 69 + 12 * np.log2(f0 / 440); shift = np.round((float(mean_pitch) - np.mean(p)) / 12)   # whole octaves only: same notes
+        feats['f0_hz'] = (440 * 2 ** ((p + 12 * shift - 69) / 12))[None, :].astype(np.float32)
+    else: shift = 0
+    audio = synth(feats, instrument)
     return audio, int(shift)
 
 # ---------- the concert: each board plays one instrument; they join one per loop of the box ----------
@@ -290,11 +294,105 @@ def rehearse(windows, L, box, out, delay=3.0, tail=1.2):
     sf.write(out, mix, SR, subtype='PCM_16')
     return {'seconds': round(total, 1), 'windows': info, 'longest_gap_s': worst, 'first_board_at': round((first or 0) / SR, 1)}
 
+
+# ---------- the concert engine's hands: arranged lines -> instruments -> a mixed, reverberant block ----------
+import io, wave, urllib.request, tempfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import concert_engine as CE
+
+def controls2(notes, seconds):
+    """explicit notes: each held to its end (or tied into the next when legato), rests are silence; attack, release,
+    optional swell, a short slide between tied notes and vibrato that grows in on long notes"""
+    n = int(seconds * FR) + 1; t = np.arange(n) / FR
+    midi = np.full(n, np.nan); loud = np.full(n, -90.0)
+    ns = sorted([x for x in notes if x['end'] > x['t']], key=lambda x: x['t'])
+    for i, m in enumerate(ns):
+        nxt = ns[i + 1]['t'] if i + 1 < len(ns) else None
+        tie = m.get('legato', True) and nxt is not None and nxt - m['end'] < 0.25
+        a = max(0, int(round(m['t'] * FR))); e = nxt if tie else m['end']; b = min(n, int(round(e * FR)))
+        if b <= a: continue
+        k = np.arange(b - a) / FR; dur = (b - a) / FR
+        base = -52 + 20 * float(np.clip(m.get('amp', 0.6), 0, 1))
+        att = np.minimum(1, k / (0.045 if m.get('legato', True) else 0.025))
+        shape = base - 16 * (1 - att) - 1.5 * np.minimum(1, k / max(0.4, dur))
+        if m.get('swell'): shape = shape + 3.5 * np.sin(np.pi * np.minimum(1, k / max(0.2, dur)))
+        midi[a:b] = m['midi']; loud[a:b] = np.maximum(loud[a:b], shape)
+        if not tie:
+            r = min(n, b + int(0.12 * FR)); L = r - b
+            if L > 0: loud[b:r] = np.maximum(loud[b:r], shape[-1] - np.linspace(0, 38, L)); midi[b:r] = m['midi']
+    if np.all(np.isnan(midi)): midi[:] = 60
+    idx = np.where(~np.isnan(midi))[0]; midi = np.interp(np.arange(n), idx, midi[idx])        # silence keeps the nearest pitch
+    step = np.round(midi); slide = np.convolve(np.pad(step, (4, 4), mode='edge'), np.ones(9) / 9, mode='valid')
+    since = np.zeros(n); c = 0
+    for i in range(1, n): c = 0 if abs(step[i] - step[i - 1]) > 0.5 else c + 1; since[i] = c / FR
+    vib = 0.13 * np.sin(2 * np.pi * 5.3 * t) * np.clip((since - 0.25) / 0.5, 0, 1)
+    f0 = 440 * 2 ** ((slide + vib - 69) / 12)
+    loud = np.convolve(np.pad(loud, (3, 3), mode='edge'), np.ones(7) / 7, mode='valid')
+    return f0.astype(np.float32), loud.astype(np.float32)
+
+def play2(notes, seconds, instrument):
+    f0, ld = controls2(notes, seconds)
+    return synth({'f0_hz': f0[None, :], 'loudness_db': ld[None, :], 'f0_confidence': np.ones_like(f0)[None, :]}, instrument)
+
+CAL = {}
+def calibrate():
+    for inst, m in (('violin', 72), ('flute', 79), ('flute2', 74), ('trumpet', 67), ('sax', 50)):
+        if inst in MODELS:
+            y = play2([{'t': 0.1, 'end': 2.4, 'midi': m, 'amp': 0.6, 'legato': False}], 2.6, inst)
+            CAL[inst] = 0.05 / (np.sqrt((y[int(0.3 * SR):int(2.3 * SR)] ** 2).mean()) + 1e-9)
+
+def render_block(lines, seconds, tail=1.8, fade_out=False):
+    N = int((seconds + tail) * SR); mix = np.zeros((N, 2), np.float32); stems = {}
+    for role, ls in lines.items():
+        inst, board, color, pan, gain = CE.ROLES[role]
+        for j, ln in enumerate(ls):
+            if not ln: continue
+            y = play2(ln, seconds + tail, inst)[:N]; y = np.pad(y, (0, N - len(y))) * CAL.get(inst, 1.0) * gain
+            pj = max(-1, min(1, pan + (j - (len(ls) - 1) / 2) * 0.5))          # a section spreads across the stage
+            th = (pj + 1) * np.pi / 4; mix[:, 0] += y * np.cos(th); mix[:, 1] += y * np.sin(th)
+            stems[role] = stems.get(role, 0) + y
+    wet = np.stack([fftconvolve(mix[:, c], IR[:, c])[:N] for c in range(2)], 1)
+    out = mix * 0.85 + wet * 0.42
+    if fade_out: f = np.ones(N, np.float32); k = int(2.5 * SR); f[-k:] = np.linspace(1, 0, k) ** 2; out *= f[:, None]
+    out = np.tanh(out * 1.6) / 1.6                                              # a gentle limiter, never clips
+    fps = 10; nfr = int((seconds + tail) * fps); env = {}
+    tot = np.sqrt((out[:int(seconds * SR)] ** 2).mean()) + 1e-9; levels = {}
+    for role, y in stems.items():
+        b = CE.ROLES[role][1]; e = np.array([np.sqrt((y[j * SR // fps:(j + 1) * SR // fps] ** 2).mean() + 1e-12) for j in range(nfr)])
+        env[b] = [round(float(v), 2) for v in np.clip(e / 0.06, 0, 1)]; levels[role] = round(float(20 * np.log10(np.sqrt((y[:int(seconds * SR)] ** 2).mean()) / tot + 1e-9)), 1)
+    tracks = [{'board': CE.ROLES[r][1], 'role': r, 'instrument': CE.ROLES[r][0], 'color': CE.ROLES[r][2]} for r in lines]
+    return out.astype(np.float32), {'env': env, 'fps': fps, 'tracks': tracks, 'levels': levels, 'seconds': round(seconds + tail, 2)}
+
+NOTES_URL = os.environ.get('NOTES_WORKER', 'http://127.0.0.1:8196')
+LAB = os.path.join(ROOT, 'data/ears/lab')
+def detect(pcm):
+    fd, path = tempfile.mkstemp(suffix='.wav', dir=LAB); os.close(fd)
+    try:
+        sf.write(path, pcm, SR, subtype='PCM_16')
+        r = json.loads(urllib.request.urlopen(urllib.request.Request(NOTES_URL + '/notes', data=json.dumps({'path': path}).encode(), method='POST'), timeout=30).read())
+        return r.get('notes', [])
+    finally:
+        try: os.remove(path)
+        except OSError: pass
+
+def load16(path):
+    import av
+    c = av.open(path); r = av.AudioResampler(format='fltp', layout='mono', rate=SR); o = []
+    for f in c.decode(audio=0):
+        for g in r.resample(f): o.append(g.to_ndarray()[0])
+    return np.concatenate(o).astype(np.float32)
+
+def write_block(path, audio): sf.write(path, audio, SR, subtype='PCM_16')
+def make_engine(live=True, prefix='engine'): return CE.Engine(detect, render_block, write_block, lambda i: os.path.join(LAB, f'{prefix}-{i % 40}.wav'), live=live)
+ENGINE = None
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_POST(self):
         try:
-            b = json.loads(self.rfile.read(int(self.headers.get('content-length', 0))) or b'{}')
+            raw = self.rfile.read(int(self.headers.get('content-length', 0)))
+            if self.path.startswith('/engine/'): return self.engine_post(raw)
+            b = json.loads(raw or b'{}')
             if self.path == '/rehearse':
                 r = rehearse(b['windows'], float(b['L']), b['box'], b['out']); o = json.dumps(r).encode(); self.send_response(200)
                 self.send_header('content-type', 'application/json'); self.end_headers(); self.wfile.write(o); return
@@ -315,10 +413,42 @@ class H(BaseHTTPRequestHandler):
         except Exception as e:
             r = {'error': f'{type(e).__name__}: {e}'}; self.send_response(500)
         o = json.dumps(r).encode(); self.send_header('content-type', 'application/json'); self.end_headers(); self.wfile.write(o)
+    def send_json(self, code, r):
+        o = json.dumps(r).encode(); self.send_response(code); self.send_header('content-type', 'application/json'); self.end_headers(); self.wfile.write(o)
+    def engine_post(self, raw):
+        global ENGINE
+        from urllib.parse import urlparse, parse_qs
+        u = urlparse(self.path); q = parse_qs(u.query); op = u.path[len('/engine/'):]
+        try:
+            if op == 'start': ENGINE = make_engine(live=True); return self.send_json(200, ENGINE.status())
+            if ENGINE is None: ENGINE = make_engine(live=True)
+            if op == 'feed':
+                x, sr = sf.read(io.BytesIO(raw), dtype='float32')
+                if x.ndim > 1: x = x.mean(1)
+                if sr != SR: import librosa; x = librosa.resample(x, orig_sr=sr, target_sr=SR)
+                return self.send_json(200, ENGINE.feed(x, float(q.get('t', ['0'])[0])))
+            if op == 'set': return self.send_json(200, ENGINE.set(json.loads(raw or b'{}')))
+            if op == 'rehearse':
+                b = json.loads(raw or b'{}'); t0 = time.time()
+                r = CE.rehearse(lambda: make_engine(live=False, prefix='rehearse'), b['box'], b['out'], lambda p, a, r=SR: sf.write(p, a, r, subtype='PCM_16'), load16,
+                                lambda x: detect(x), seconds=float(b.get('seconds', 80)), rundown=bool(b.get('rundown', True)))
+                r['ms'] = int((time.time() - t0) * 1000); return self.send_json(200, r)
+            return self.send_json(404, {'error': 'unknown op'})
+        except Exception as e:
+            import traceback; traceback.print_exc(); return self.send_json(500, {'error': f'{type(e).__name__}: {e}'})
     def do_GET(self):
+        global ENGINE
+        if self.path.startswith('/engine/'):
+            from urllib.parse import urlparse, parse_qs
+            u = urlparse(self.path); q = parse_qs(u.query); op = u.path[len('/engine/'):]
+            if ENGINE is None: ENGINE = make_engine(live=True)
+            if op == 'status': return self.send_json(200, ENGINE.status())
+            if op == 'blocks': return self.send_json(200, ENGINE.blocks_after(int(q.get('after', ['0'])[0])))
+            return self.send_json(404, {'error': 'unknown op'})
         o = b'{"ok":true}'; self.send_response(200); self.send_header('content-type', 'application/json'); self.end_headers(); self.wfile.write(o)
 
 if __name__ == '__main__':
     play([{'t': 0, 'end': 0.5, 'midi': 69, 'amp': 0.5}], 1.0)   # warm up (first call builds the graph)
+    calibrate(); print('levels calibrated', {k: round(v, 2) for k, v in CAL.items()}, flush=True)
     print('violin-worker ready on 127.0.0.1:8198', flush=True)
     ThreadingHTTPServer(('127.0.0.1', 8198), H).serve_forever()
