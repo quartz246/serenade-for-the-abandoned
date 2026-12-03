@@ -13,6 +13,7 @@ import { WebSocketServer } from 'ws';
 import { Heart, loadRules } from './heart.js';
 import { writeNote, writePart, senseLine } from './serenade-ai.js';
 import { Scene } from './scene.js';
+import { design, parseMood } from './moods.js';
 import { register } from './tts.js';
 import { Fleet } from '../kit/host/fleet.js';
 import { STRIP_LOCK } from '../kit/host/runner.js';
@@ -70,10 +71,28 @@ export function attachHeart() {
   const organ = (name) => heart.organs.find((o) => o.organ === name);
   const say = (text, kind, from, speak = true) => {
     if (!text) return;
+    if (from && organ(from)) { const m = mind(from), p = parseMood(text); text = p.text; if (p.mood) { m.mood = p.mood; m.moodUntil = Date.now() + 30000; } m.speakingUntil = Date.now() + 1200 + text.split(/\s+/).length * 420; }
     const entry = { at: Date.now(), kind, from: from || null, text, voice: speak ? register(from && organ(from) ? 'organ:' + from : 'heart', text) : null };
     log.push(entry); if (log.length > 60) log.shift();
     try { appendFileSync(LOG, JSON.stringify({ ...entry, spring: +heart.spring.toFixed(3), play: plays }) + '\n'); } catch {}
     broadcast({ type: 'say', ...entry });
+  };
+  // each board's mind, for its lamp: is its agent thinking (polled from agentd :8301), is it speaking, what mood did it end in
+  const minds = {};                                // organ -> {thinking, speakingUntil, mood, moodUntil, lastTask}
+  const mind = (o) => (minds[o] = minds[o] || {});
+  let agentIps = {}; try { agentIps = Object.fromEntries(Object.entries(JSON.parse(readFileSync(ROOT + 'boards/boards.json', 'utf8'))).filter(([n]) => +n <= 5).map(([n, b]) => [+n, b.ip])); } catch {}
+  const pollMinds = async () => {
+    if (SIM) return;
+    await Promise.all(Object.entries(agentIps).map(async ([n, ip]) => {
+      const o = heart.organs.find((x) => x.board === +n); if (!o) return;
+      let t = null; try { t = await (await fetch(`http://${ip}:8301/task`, { signal: AbortSignal.timeout(1200) })).json(); } catch { return; }
+      const m = mind(o.organ);
+      m.thinking = t.state === 'thinking' || t.state === 'running';
+      if (t.id && t.id !== m.lastTask && t.state === 'done') {
+        if (m.lastTask !== undefined) { const p = parseMood(t.answer); if (p.mood) { m.mood = p.mood; m.moodUntil = Date.now() + 30000; } }
+        m.lastTask = t.id;
+      } else if (m.lastTask === undefined) m.lastTask = t.id || null;
+    }));
   };
   let play = null;                                 // the scene's play-along: {parts:{organ:[24]}, tune}
   const isAwake = (o) => { if (play && play.parts[o.organ]) return true; if (scene) return scene.woken.has(o.organ); const f = forced[o.board]; return f ? f.alive : !!awake[o.organ]; };
@@ -144,16 +163,19 @@ export function attachHeart() {
     try { if (Date.now() - +readFileSync(STRIP_LOCK, 'utf8') < 6000) return; } catch {}   // a kit recipe holds the strip right now
     const v = view(), lightsAwake = v.organs.find((o) => o.organ === 'lights').alive;
     // while the LIGHTS board sleeps the strip stays dark, except the heart's segment, which keeps a faint beat
-    const organs = v.organs.map((o) => ({ organ: o.organ, color: o.color, alive: o.alive && (lightsAwake || o.organ === 'heart'), level: lightsAwake ? 1 : 0.25, part: o.part }));
+    const now = Date.now();
+    const organs = v.organs.map((o) => { const d = design(o.color, minds[o.organ], now);
+      return d ? { organ: o.organ, color: d.color, alive: true, level: d.level, part: d.pattern, flicker: !!d.flicker, mind: true }
+        : { organ: o.organ, color: o.color, alive: o.alive && (lightsAwake || o.organ === 'heart'), level: lightsAwake ? 1 : 0.25, part: o.part }; });
     const step = 0.25 / (0.35 + 0.65 * heart.spring);
     const lamps = readLamps();
-    const sig = JSON.stringify(organs.map((o) => [o.alive, o.part && o.part.join('')])) + Math.round(heart.spring * 20) + JSON.stringify(lamps);
+    const sig = JSON.stringify(organs.map((o) => [o.alive, o.part && o.part.join(''), o.color, o.level, o.flicker])) + Math.round(heart.spring * 20) + JSON.stringify(lamps);
     if (sig === lastSig && Date.now() - lastPush < 2000) return;
     lastSig = sig; lastPush = Date.now();
     // each board's lamp (its LEDs from the lamp map; without a map, one 21-LED segment per board in order) breathes with the
     // spring and pulses on its own part
-    const segs = lamps ? v.organs.map((o, i) => [o, organs[i]]).filter(([o]) => lamps[o.board]).map(([o, x]) => ({ on: x.alive, color: x.color, level: x.level, pattern: x.part, ...lamps[o.board] }))
-      : organs.map((o) => ({ on: o.alive, color: o.color, level: o.level, pattern: o.part }));
+    const segs = lamps ? v.organs.map((o, i) => [o, organs[i]]).filter(([o]) => lamps[o.board]).map(([o, x]) => ({ on: x.alive, color: x.color, level: x.level, pattern: x.part, flicker: x.flicker, ...lamps[o.board] }))
+      : organs.map((o) => ({ on: o.alive, color: o.color, level: o.level, pattern: o.part, flicker: o.flicker }));
     const ok = await fleet.lights(1, { segments: segs, size: 21, step, breathe: heart.spring, hold: 10 });
     if (!ok) await fleet.post(1, 'organs', { organs, spring: heart.spring, step, mode: 'live' });   // board still on the older organ.js
   };
@@ -183,6 +205,7 @@ export function attachHeart() {
   setInterval(poll, 5000);
   setInterval(sense, 200);
   setInterval(windFromSenses, 400);
+  setInterval(pollMinds, 1500);
 
   // ---- browsers ----
   wss.on('connection', (ws) => {
@@ -203,7 +226,7 @@ export function attachHeart() {
     if (!url.pathname.startsWith('/heart/api/')) return false;
     const out = (code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); return true; };
     const op = url.pathname.slice('/heart/api/'.length);
-    if (op === 'state') return out(200, { ...view(), boards, senses, lamps: readLamps() });
+    if (op === 'state') return out(200, { ...view(), boards, senses, lamps: readLamps(), minds });
     if (req.method !== 'POST' || !local(req)) return out(403, { error: 'local only' });
     const b = +url.searchParams.get('board');
     if (op === 'wind') { heart.wind(Math.min(20, Math.max(1, +url.searchParams.get('n') || 1))); return out(200, { spring: heart.spring }); }

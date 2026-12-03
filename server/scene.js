@@ -8,6 +8,7 @@
 import { readdirSync, readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { askAgent, writePart } from './serenade-ai.js';
+import { MOOD_ASK, parseMood } from './moods.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const EARS = ROOT + 'data/ears/phone/';
@@ -15,6 +16,16 @@ const TUNES = ROOT + 'data/tunes.json';
 const WORKER = process.env.EARS_WORKER || 'http://127.0.0.1:8194';
 const HOST_MODEL = process.env.SCENE_MODEL || 'claude-sonnet-5-5';
 const SENSE_MODEL = process.env.SCENE_SENSE_MODEL || 'claude-haiku-5-5';
+// talking straight to one board: "board two, ..." or "heart, ..." goes to the agent living on that board (agentd :8301)
+let BOARD_IPS = {}; try { BOARD_IPS = Object.fromEntries(Object.entries(JSON.parse(readFileSync(ROOT + 'boards/boards.json', 'utf8'))).map(([n, b]) => [+n, b.ip])); } catch {}
+const NUM = { one: 1, two: 2, to: 2, too: 2, three: 3, four: 4, for: 4, five: 5, '1': 1, '2': 2, '3': 3, '4': 4, '5': 5 };
+export function addressed(text, organs) {
+  const t = String(text).toLowerCase();
+  const m = t.match(/\b(?:board|bored|bord)\s*(one|two|to|too|three|four|for|five|[1-5])\b/);
+  if (m) { const o = organs.find((x) => x.board === NUM[m[1]]); if (o) return o; }
+  const n = t.match(/^\W*(?:hey|hi|hello|ok|okay)?\W*(lights|light|heart|voice|eyes|ears|memory)\b\W/);
+  return n ? organs.find((x) => x.organ === n[1]) || null : null;
+}
 
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
@@ -174,7 +185,7 @@ export class Scene {
     const raw = await this.think('lights', 'talk', { situation }, askAgent(system, prompt, { model: HOST_MODEL }));
     return parseJSON(raw) || { say: 'Hmm. Give me a moment, my wires are slow.', ask: [] };
   }
-  async sense(organ, question, change) {
+  ownReading(organ) {
     const r = this.readings(), base = this.watch && this.watch.base;
     const own = {
       heart: () => `distance to whatever is in front of you: ${r.heartMm != null ? Math.round(r.heartMm / 10) + ' cm' : 'no reading'}${base && base.heartMm != null ? ` (before the person moved: ${Math.round(base.heartMm / 10)} cm)` : ''}; the key is ${r.winding ? 'turning' : 'still'}`,
@@ -184,6 +195,10 @@ export class Scene {
         return this.memory.length ? `you remember ${this.memory.length} tune(s) heard before${m ? `; the closest to now matches ${Math.round(m.s * 100)}% (${m.t.keyName}, heard ${new Date(m.t.at).toLocaleString()})` : ''}` : 'you remember no tunes yet: this would be the first'; },
       eyes: () => 'you have no camera yet, you see nothing',
     }[organ];
+    return own || null;
+  }
+  async sense(organ, question, change) {
+    const own = this.ownReading(organ);
     if (!own) return null;
     const waking = !this.woken.has(organ);
     if (waking) { this.woken.add(organ); this.lastActive = this.now(); this.onWake(organ); }
@@ -203,6 +218,33 @@ export class Scene {
     for (const a of answers) if (a.text) this.speak(a.organ, a.text);
     await this.round(`The boards answered: ${answers.map((a) => `${a.organ}: ${a.text || '(no answer)'}`).join(' | ')}. Put it together for the person.`, depth + 1);
   }
+  // the person spoke to one board by name: its own agent (on its own chip) looks at its senses and body, then answers out loud
+  async direct(o, text) {
+    const ip = BOARD_IPS[o.board], organ = o.organ;
+    if (!this.woken.has(organ)) { this.woken.add(organ); this.onWake(organ); }
+    this.lastActive = this.now();
+    const feel = this.ownReading(organ);
+    const task = `A person in the room just spoke to you out loud, by name: "${text}".`
+      + (feel ? ` Your senses right now (from your sensor rig): ${feel()}.` : '')
+      + ` You may look at yourself with your shell (your temperature, your body program, your files) if it helps you answer.`
+      + ` Then answer the person as you would speak out loud: one or two short plain sentences, in character as this old ${organ} board, warm, no numbers or technical words unless he asked for them. Call him sir. ${MOOD_ASK}`;
+    const t0 = this.now();
+    this.broadcast({ type: 'think', organ, board: o.board, phase: 'agent', at: t0, context: { heard: text } });
+    let answer = null, why = '';
+    try {
+      const r = await fetch(`http://${ip}:8301/task`, { method: 'POST', body: JSON.stringify({ task, steps: 8 }), signal: AbortSignal.timeout(5000) });
+      if (!r.ok) why = (await r.json()).error || 'busy';
+      else for (let i = 0; i < 100; i++) {
+        await new Promise((ok) => setTimeout(ok, 1500));
+        const s = await (await fetch(`http://${ip}:8301/task`, { signal: AbortSignal.timeout(4000) })).json();
+        if (s.state === 'done') { answer = s.answer; break; }
+        if (s.state === 'error' || s.state === 'stopped') { why = s.answer; break; }
+      }
+    } catch (x) { why = x.message; }
+    this.broadcast({ type: 'thought', organ, board: o.board, phase: 'agent', ms: this.now() - t0, text: answer || why });
+    if (answer) { const p = parseMood(answer); this.speak(organ, (p.mood ? `[${p.mood}] ` : '') + p.text.replace(/["“”*]/g, '').replace(/\s+/g, ' ').trim().slice(0, 300)); }
+    else { console.log('scene: direct', organ, why); this.speak(organ, 'Sorry sir, my thoughts got tangled. Ask me again?'); }
+  }
   hush() {   // the box is playing: everyone stops talking so the ears can learn the tune
     if (this.tune || this.now() < (this.hushUntil || 0)) return false;
     this.speak('lights', 'Shh. Everyone, quiet. Let us listen.');
@@ -210,7 +252,7 @@ export class Scene {
   }
   async handle(e) {
     if (this.now() < (this.hushUntil || 0) && e.kind !== 'music') return;
-    if (e.kind === 'words') return this.round(`The person just said: "${e.text}"`);
+    if (e.kind === 'words') { const o = addressed(e.text, this.organs); if (o && BOARD_IPS[o.board]) return this.direct(o, e.text); return this.round(`The person just said: "${e.text}"`); }
     if (e.kind === 'sense') {
       const t = await this.sense(e.organ, 'something changed, tell board 1', e.change);
       if (t) this.speak(e.organ, t);

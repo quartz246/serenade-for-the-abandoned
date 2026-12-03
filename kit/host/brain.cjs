@@ -24,7 +24,7 @@ const boards = JSON.parse(fs.readFileSync(process.env.KIT_BOARDS || path.join(RO
 const ALLOW = new Set(['127.0.0.1', ...Object.values(boards).map((b) => b.ip).filter(Boolean)]);
 const PROVIDERS = ['kiro', 'claude'];
 
-const state = () => { try { const s = JSON.parse(fs.readFileSync(STATE, 'utf8')); if (PROVIDERS.includes(s.provider)) return s; } catch {} return { provider: 'kiro', model: '' }; };
+const state = () => { try { const s = JSON.parse(fs.readFileSync(STATE, 'utf8')); if (PROVIDERS.includes(s.provider)) return s; } catch {} return { provider: 'kiro', model: '', dream: false }; };
 const recent = [];                                        // last steps, newest first, for the page
 const note = (e) => { recent.unshift({ at: new Date().toISOString(), ...e }); recent.length = Math.min(recent.length, 40); };
 
@@ -91,20 +91,67 @@ http.createServer(async (req, res) => {
   }
 }).listen(PORT, BIND, () => console.log(`brain pipe on ${BIND}:${PORT} for boards ${[...ALLOW].join(' ')}`));
 
-// this PC's side: the switch
+// this PC's side: the switch, and the live view of every board's mind (body, loop, words) for the Board Minds page
 const PAGE = path.join(ROOT, 'web/mystery/minds/index.html');
+const HUB = process.env.HUB || 'http://127.0.0.1:8190';
+const getJSON = async (u, ms = 2500) => { try { const r = await fetch(u, { signal: AbortSignal.timeout(ms) }); return r.ok ? await r.json() : null; } catch { return null; } };
+let login = { at: 0, v: null };
+const kiroLoginCached = async () => { if (!login.v || Date.now() - login.at > 60000) login = { at: Date.now(), v: await kiroLogin() }; return login.v; };
+const DREAM = 'Nobody needs you right now. Take a quiet look at yourself: your temperature, how long you have been awake, what your body program is doing, '
+  + 'anything in your own files or logs that catches your eye. Then say, in two sentences as yourself, what you are thinking about and what you are dreaming of. '
+  + 'Keep it true to what you actually found. Begin your final answer with your mood in square brackets, one of: '
+  + '[happy] [proud] [calm] [curious] [sad] [lonely] [worried] [scared] [sleepy] [dreamy] [excited].';
+const rigs = () => Object.entries(boards).filter(([n, b]) => b.ip && +n <= 5).map(([n, b]) => ({ n: +n, name: b.name || 'board' + n, ip: b.ip }));
+
+async function boardsView() {
+  const heart = await getJSON(HUB + '/heart/api/state');
+  const talk = (heart && heart.scene && heart.scene.talk) || [];
+  const list = await Promise.all(rigs().map(async (b) => {
+    const [agent, task, body] = await Promise.all([getJSON(`http://${b.ip}:8301/status`), getJSON(`http://${b.ip}:8301/task`), getJSON(`http://${b.ip}:8300/status`)]);
+    const o = heart && heart.organs.find((x) => x.board === b.n);
+    return { ...b, organ: o && o.organ, color: o && o.color, alive: o ? o.alive : null, agent, task, body,
+      sense: o && heart.senses ? heart.senses[o.organ] || null : null, said: o ? talk.filter((t) => t.who === o.organ).slice(-3) : [] };
+  }));
+  return { boards: list, talk: talk.slice(-10), sceneActive: !!(heart && heart.scene && heart.scene.active) };
+}
+async function giveTask(n, task, steps) {
+  const b = rigs().find((x) => x.n === n); if (!b) throw new Error('no board ' + n);
+  const r = await fetch(`http://${b.ip}:8301/task`, { method: 'POST', body: JSON.stringify({ task, steps }), signal: AbortSignal.timeout(5000) });
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || 'board said no'); return j;
+}
+// "let them dream": every 3 minutes, the next idle board (in turn) looks at itself and dreams. Off unless switched on.
+let dreamTurn = 0, lastDream = 0;
+setInterval(async () => {
+  if (!state().dream || Date.now() - lastDream < 180000) return;
+  const all = rigs();
+  for (let i = 0; i < all.length; i++) {
+    const b = all[(dreamTurn + i) % all.length], st = await getJSON(`http://${b.ip}:8301/status`);
+    if (st && !st.busy) { dreamTurn = (dreamTurn + i + 1) % all.length; lastDream = Date.now(); try { await giveTask(b.n, DREAM, 6); console.log('dream ->', b.name); } catch (e) { console.log('dream', b.name, e.message); } return; }
+  }
+}, 20000);
+
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   const p = u.pathname.replace(/^\/minds/, '') || '/';
   if (req.method === 'GET' && (p === '/' || p === '/index.html')) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(fs.readFileSync(PAGE)); }
-  if (p === '/api' && req.method === 'GET') return send(res, 200, { ...state(), providers: PROVIDERS, kiro: await kiroLogin(), recent });
+  if (p === '/api' && req.method === 'GET') return send(res, 200, { ...state(), providers: PROVIDERS, kiro: await kiroLoginCached(), recent });
+  if (p === '/api/boards' && req.method === 'GET') return send(res, 200, { ...state(), kiro: await kiroLoginCached(), recent: recent.slice(0, 12), ...(await boardsView()) });
+  if (p === '/api/task' && req.method === 'POST') {
+    let b; try { b = await body(req, 3000); } catch { return send(res, 400, { error: 'json' }); }
+    const task = b.dream ? DREAM : String(b.task || '').trim();
+    if (!task || task.length > 1000) return send(res, 400, { error: 'task: 1..1000 chars' });
+    try { return send(res, 200, await giveTask(+b.board, task, b.dream ? 6 : undefined)); } catch (e) { return send(res, 409, { error: e.message }); }
+  }
   if (p === '/api' && req.method === 'POST') {
     let b; try { b = await body(req, 2000); } catch { return send(res, 400, { error: 'json' }); }
-    if (!PROVIDERS.includes(b.provider)) return send(res, 400, { error: 'provider: kiro or claude' });
-    const model = typeof b.model === 'string' && /^[a-zA-Z0-9._:-]{0,60}$/.test(b.model) ? b.model : '';
+    const cur = state();
+    const provider = b.provider === undefined ? cur.provider : b.provider;
+    if (!PROVIDERS.includes(provider)) return send(res, 400, { error: 'provider: kiro or claude' });
+    const model = b.model === undefined ? (cur.model || '') : (typeof b.model === 'string' && /^[a-zA-Z0-9._:-]{0,60}$/.test(b.model) ? b.model : '');
+    const dream = b.dream === undefined ? !!cur.dream : !!b.dream;
     fs.mkdirSync(path.dirname(STATE), { recursive: true });
-    fs.writeFileSync(STATE, JSON.stringify({ provider: b.provider, model }));
-    console.log('provider ->', b.provider, model || '(default model)');
+    fs.writeFileSync(STATE, JSON.stringify({ provider, model, dream }));
+    console.log('provider ->', provider, model || '(default model)', dream ? 'dreaming on' : '');
     return send(res, 200, state());
   }
   send(res, 404, { error: 'not found' });

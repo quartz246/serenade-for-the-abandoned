@@ -5,73 +5,145 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Board Minds</title>
 <style>
-:root{--bg:#f6f3ee;--panel:#fffdf9;--ink:#1d1b20;--muted:#6a6470;--line:#e2dcd3;--accent:#c0304f;--ok:#1f7a4d;--off:#b3261e;--kiro:#7b3fe4}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#141318;--panel:#1d1c22;--ink:#eeeaf2;--muted:#a29cab;--line:#2f2d36;--accent:#ff5d7d;--ok:#6fd59f;--off:#ff8a80;--kiro:#b18cff}}
-:root[data-theme="dark"]{color-scheme:dark;--bg:#141318;--panel:#1d1c22;--ink:#eeeaf2;--muted:#a29cab;--line:#2f2d36;--accent:#ff5d7d;--ok:#6fd59f;--off:#ff8a80;--kiro:#b18cff}
+:root{--bg:#f4f1ec;--panel:#fffdf9;--ink:#1d1b20;--muted:#6a6470;--line:#e2dcd3;--soft:#efeae2;--accent:#c0304f;--ok:#1f7a4d;--off:#b3261e;--kiro:#7b3fe4;--think:#2f6fd6}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#121116;--panel:#1b1a20;--ink:#eeeaf2;--muted:#a29cab;--line:#2c2a33;--soft:#232129;--accent:#ff5d7d;--ok:#6fd59f;--off:#ff8a80;--kiro:#b18cff;--think:#7fb0ff}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#121116;--panel:#1b1a20;--ink:#eeeaf2;--muted:#a29cab;--line:#2c2a33;--soft:#232129;--accent:#ff5d7d;--ok:#6fd59f;--off:#ff8a80;--kiro:#b18cff;--think:#7fb0ff}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-.wrap{max-width:900px;margin:0 auto;padding-inline:16px;padding-block:22px 48px}
-h1{font:600 clamp(1.5rem,4vw,2.1rem)/1.15 Georgia,serif;margin:0}
-.sub{color:var(--muted);margin:4px 0 18px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
-.switch{display:flex;gap:10px;flex-wrap:wrap}
-.switch button{flex:1 1 200px;border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:14px;text-align:left;cursor:pointer;font:inherit}
-.switch button b{display:block;font-size:1.1rem}
-.switch button small{color:var(--muted)}
-.switch button.on{border-color:var(--kiro);box-shadow:0 0 0 3px color-mix(in srgb,var(--kiro) 25%,transparent)}
-.switch button.on.claude{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px;font-size:14px}
-input{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-width:0;width:16rem;max-width:100%}
-.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+body{margin:0;background:var(--bg);color:var(--ink);font:14.5px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1500px;margin:0 auto;padding-inline:16px;padding-block:18px 48px}
+header{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:end;justify-content:space-between;margin-bottom:14px}
+h1{font:600 clamp(1.5rem,3.5vw,2.1rem)/1.1 Georgia,serif;margin:0}
+.sub{color:var(--muted);margin:2px 0 0}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pill{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:6px 12px;font:600 13px system-ui;cursor:pointer}
+.pill.on{background:var(--kiro);border-color:var(--kiro);color:#fff}
+.pill.on.claude{background:var(--accent);border-color:var(--accent)}
+.pill.dream.on{background:#3b2a6b;border-color:#3b2a6b}
+.who{font-size:12.5px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0;position:relative;overflow:hidden}
+.card::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:var(--c,#999);opacity:.9}
+.card.busy{box-shadow:0 0 0 2px var(--think)}
+.head{display:flex;align-items:center;gap:10px}
+.orb{width:34px;height:34px;border-radius:50%;background:var(--c,#999);flex:none;box-shadow:0 0 0 4px color-mix(in srgb,var(--c,#999) 22%,transparent)}
+.card.busy .orb{animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 9px color-mix(in srgb,var(--c,#999) 10%,transparent)}}
+.head h2{margin:0;font:600 1.12rem/1.1 Georgia,serif;text-transform:capitalize}
+.head .tag{margin-left:auto}
+.tag{font:700 11px system-ui;padding:3px 8px;border-radius:6px;background:var(--soft);color:var(--muted);white-space:nowrap}
+.tag.thinking{background:var(--think);color:#fff}.tag.running{background:#c77700;color:#fff}.tag.done{background:var(--ok);color:#fff}
+.tag.error,.tag.stopped{background:var(--off);color:#fff}
+.body{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--muted)}
+.body b{color:var(--ink);font-variant-numeric:tabular-nums;font-weight:600}
+.sec{font:700 10.5px system-ui;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+.task{font-size:13.5px;background:var(--soft);border-radius:10px;padding:8px 10px}
+.answer{font:italic 15px/1.45 Georgia,serif;border-left:3px solid var(--c,#999);padding:4px 0 4px 10px}
+.loop{display:flex;flex-direction:column;gap:6px;max-height:360px;overflow:auto}
+.step{border-left:2px solid var(--line);padding-left:9px}
+.step .say{color:var(--think);font-size:13px}
+.step code{display:block;font:12px/1.4 ui-monospace,Menlo,monospace;color:var(--ink);white-space:pre-wrap;word-break:break-word}
+.step details{font-size:12px;color:var(--muted)}
+.step pre{margin:3px 0 0;white-space:pre-wrap;word-break:break-word;font:11.5px/1.4 ui-monospace,Menlo,monospace;background:var(--soft);padding:6px;border-radius:6px;max-height:160px;overflow:auto}
+.said{font-size:13.5px}
+.said div{padding:2px 0}
+.ask{display:flex;gap:6px}
+.ask input{flex:1;min-width:0;font:inherit;font-size:13px;padding:7px 9px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink)}
+.ask button{font:600 12.5px system-ui;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:9px;padding:6px 10px;cursor:pointer}
+.ask button.dreamb{background:#3b2a6b;color:#fff;border-color:#3b2a6b}
 .muted{color:var(--muted)}
-.step{border-top:1px solid var(--line);padding:9px 0;font-size:13.5px}
-.step:first-child{border-top:0}
-.tag{font:700 11px system-ui;padding:2px 7px;border-radius:6px;color:#fff;margin-right:6px}
-.tag.kiro{background:var(--kiro)} .tag.claude{background:var(--accent)}
-pre{white-space:pre-wrap;word-break:break-word;margin:4px 0 0;font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);padding:8px;border-radius:8px}
+.feed{margin-top:18px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px}
+.feed .row{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;padding:6px 0;border-top:1px solid var(--line);font-size:13px}
+.feed .row:first-of-type{border-top:0}
 .err{color:var(--off)}
+.tag.mood{background:var(--c,#999);color:#111;text-transform:none;letter-spacing:0}
 </style>
 </head>
 <div class="wrap">
-  <h1>Board Minds</h1>
-  <p class="sub">Each board runs its own agent loop on its own chip. Pick whose AI it thinks with.</p>
-
-  <div class="card">
-    <div class="switch">
-      <button id="b-kiro" data-p="kiro"><b>Kiro</b><small>Your app.kiro.dev account, through kiro-cli</small></button>
-      <button id="b-claude" data-p="claude" class="claude"><b>Claude on this PC</b><small>The claude CLI on this machine</small></button>
+  <header>
+    <div>
+      <h1>Board Minds</h1>
+      <p class="sub">Five old Galileos, each with its own agent on its own chip. Live: their bodies, their loops, their words.</p>
     </div>
-    <div class="row"><label for="model">Model (blank = provider default)</label><input id="model" placeholder="e.g. claude-sonnet-4.5"><button id="save">Save</button></div>
-    <div class="row" id="login"></div>
+    <div>
+      <div class="bar">
+        <button class="pill" id="p-kiro" data-p="kiro">Kiro</button>
+        <button class="pill claude" id="p-claude" data-p="claude">Claude on this PC</button>
+        <button class="pill dream" id="dream" title="Every 3 minutes, the next idle board looks at itself and dreams">Let them dream</button>
+      </div>
+      <div class="who" id="who"></div>
+    </div>
+  </header>
+  <div class="grid" id="grid"></div>
+  <div class="feed">
+    <div class="sec">The scene — what was said out loud</div>
+    <div id="talk" class="muted">Nothing said yet.</div>
   </div>
-
-  <div class="card">
-    <b>Latest steps</b> <span class="muted">— which AI answered each board, and what it said</span>
-    <div id="steps"><p class="muted">No steps yet.</p></div>
+  <div class="feed">
+    <div class="sec">The brain pipe — every reply the model gave a board</div>
+    <div id="recent" class="muted">No steps yet.</div>
   </div>
 </div>
 <script>
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
-let cur = null;
-async function load() {
-  try {
-    const r = await fetch('api', { cache: 'no-store' }); const s = await r.json(); cur = s;
-    for (const p of s.providers) $('b-' + p).classList.toggle('on', s.provider === p);
-    if (document.activeElement !== $('model')) $('model').value = s.model || '';
-    const k = s.kiro;
-    $('login').innerHTML = k.loggedIn ? `<span class="dot" style="background:var(--ok)"></span>Kiro: logged in — ${esc(k.whoami)}`
-      : !k.installed ? `<span class="dot" style="background:var(--off)"></span>Kiro CLI is not installed on this PC.`
-      : `<span class="dot" style="background:var(--off)"></span>Kiro: not logged in. On this PC run <code>kiro-cli login</code>${s.provider === 'kiro' ? ' — the boards cannot think with Kiro until then.' : '.'}`;
-    $('steps').innerHTML = s.recent.length ? s.recent.map((e) => `<div class="step"><span class="tag ${esc(e.provider)}">${esc(e.provider)}</span><b>${esc(e.board)}</b> <span class="muted">${esc(e.at.slice(11, 19))} · ${(e.ms / 1000).toFixed(1)} s${e.model ? ' · ' + esc(e.model) : ''}</span>
-      ${e.error ? `<pre class="err">${esc(e.error)}</pre>` : `<pre>${esc(e.reply)}</pre>`}</div>`).join('') : '<p class="muted">No steps yet.</p>';
-  } catch (e) { $('login').textContent = 'Cannot reach the brain pipe: ' + e.message; }
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const ago = (ms) => { const s = Math.round(ms / 1000); return s < 60 ? s + ' s' : s < 3600 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h'; };
+const up = (s) => s == null ? '?' : s < 3600 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h';
+let S = null; const drafts = {}; const openSteps = new Set();
+
+function senseLine(organ, s) {
+  if (!s) return '';
+  if (organ === 'heart') return `<span>heart <b>${s.fresh ? (s.winding ? 'turning' : 'still') : 'no reading'}</b>${s.mm != null ? ` · ${s.mm} mm` : ''}</span>`;
+  if (organ === 'light') return `<span>light <b>${s.fresh ? (s.level != null ? Math.round(s.level * 100) + '%' : '?') : 'no reading'}</b>${s.candle ? ' · candle' : ''}</span>`;
+  return '';
 }
-async function set(provider) {
-  const r = await fetch('api', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider, model: $('model').value.trim() }) });
-  if (!r.ok) alert((await r.json()).error); load();
+function card(b) {
+  const t = b.task && b.task.state !== 'idle' ? b.task : null;
+  const st = !b.agent ? 'no agent' : t ? t.state : 'idle';
+  const busy = st === 'thinking' || st === 'running';
+  const body = b.body;
+  const steps = t ? t.steps : [];
+  const k = 'b' + b.n;
+  return `<div class="card${busy ? ' busy' : ''}" style="--c:${esc(b.color || '#999')}">
+    <div class="head"><div class="orb"></div><div><h2>${esc(b.name)} · ${esc(b.organ || '?')}</h2>
+      <div class="who">${b.alive ? 'awake in the scene' : 'asleep in the scene'}</div></div>
+      <span class="tag ${esc(st)}">${busy ? (st === 'thinking' ? 'thinking…' : 'running a command…') : esc(st)}</span></div>
+    <div class="body">${body ? `<span>chip <b>${body.tempC} °C</b></span><span>load <b>${(+body.load).toFixed(2)}</b></span><span>awake <b>${up(body.uptime)}</b></span>
+      <span>lights <b>${esc(body.lights)}</b></span>${body.strip ? `<span>strip <b>${body.strip.leds} LEDs</b></span>` : ''}` : '<span class="err">body program (boardd) not answering</span>'}
+      ${senseLine(b.organ, b.sense)}</div>
+    ${t ? `<div><div class="sec">Task · ${steps.length} of ${t.maxSteps} steps · ${ago(Date.now() - t.started)} ago</div><div class="task">${esc(t.task)}</div></div>` : '<div class="muted">No task yet.</div>'}
+    ${t && t.answer ? (() => { const m = String(t.answer).match(/^\s*\[([a-z]+)\]\s*/i); return `<div><div class="sec">${st === 'done' ? 'It says' : 'Stopped'}${m ? ` · feeling <span class="tag mood">${esc(m[1])}</span>` : ''}</div><div class="answer">${esc(m ? t.answer.slice(m[0].length) : t.answer)}</div></div>`; })() : ''}
+    ${steps.length ? `<div><div class="sec">The loop</div><div class="loop">${steps.map((s, i) => `<div class="step">
+        <div class="say">${i + 1}. ${esc(s.say || '…')}${s.provider ? ` <span class="tag">${esc(s.provider)}</span>` : ''}</div>
+        ${s.cmd ? `<code>$ ${esc(s.cmd)}</code>` : ''}
+        <details data-k="${k}-${i}"${openSteps.has(k + '-' + i) ? ' open' : ''}><summary>${s.rc == null ? 'format error' : 'exit ' + s.rc + ' · output'}</summary><pre>${esc(s.out)}</pre></details></div>`).join('')}
+        ${busy ? `<div class="step"><div class="say">${st === 'thinking' ? 'thinking…' : 'running…'}</div></div>` : ''}</div></div>` : ''}
+    ${b.said && b.said.length ? `<div><div class="sec">Said out loud</div><div class="said">${b.said.map((x) => `<div>“${esc(x.text)}”</div>`).join('')}</div></div>` : ''}
+    <div class="ask"><input id="in-${b.n}" placeholder="Ask ${esc(b.name)} something…" value="${esc(drafts[b.n] || '')}">
+      <button data-ask="${b.n}">Ask</button><button class="dreamb" data-dream="${b.n}">Dream</button></div>
+  </div>`;
 }
-document.querySelectorAll('.switch button').forEach((b) => b.onclick = () => set(b.dataset.p));
-$('save').onclick = () => set(cur ? cur.provider : 'kiro');
-load(); setInterval(load, 3000);
+function render(s) {
+  S = s;
+  $('p-kiro').classList.toggle('on', s.provider === 'kiro'); $('p-claude').classList.toggle('on', s.provider === 'claude'); $('dream').classList.toggle('on', !!s.dream);
+  $('who').textContent = s.provider === 'kiro' ? (s.kiro && s.kiro.loggedIn ? 'Thinking with Kiro (logged in)' : 'Kiro is NOT logged in on this PC: run kiro-cli login') : 'Thinking with Claude on this PC';
+  const focus = document.activeElement && document.activeElement.id; const pos = focus && document.activeElement.selectionStart;
+  $('grid').innerHTML = s.boards.map(card).join('');
+  if (focus && $(focus)) { $(focus).focus(); try { $(focus).setSelectionRange(pos, pos); } catch {} }
+  $('talk').innerHTML = s.talk.length ? s.talk.map((x) => `<div class="row"><b>${esc(x.who)}</b><span>${esc(x.text)}</span></div>`).join('') : 'Nothing said yet.';
+  $('recent').innerHTML = s.recent.length ? s.recent.map((e) => `<div class="row"><span><span class="tag">${esc(e.provider)}</span> <b>${esc(e.board)}</b><br><span class="muted">${esc(e.at.slice(11, 19))} · ${(e.ms / 1000).toFixed(1)} s</span></span>
+      ${e.error ? `<span class="err">${esc(e.error)}</span>` : `<span>${esc(e.reply)}</span>`}</div>`).join('') : 'No steps yet.';
+}
+async function load() { try { const r = await fetch('api/boards', { cache: 'no-store' }); if (r.ok) render(await r.json()); } catch {} }
+async function post(url, o) { const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(o) }); const j = await r.json(); if (!r.ok) $('who').textContent = j.error || 'refused'; load(); return j; }
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.p) post('api', { provider: t.dataset.p });
+  if (t.id === 'dream') post('api', { dream: !(S && S.dream) });
+  if (t.dataset.dream) post('api/task', { board: +t.dataset.dream, dream: true });
+  if (t.dataset.ask) { const n = t.dataset.ask, v = ($('in-' + n).value || '').trim(); if (v) { drafts[n] = ''; post('api/task', { board: +n, task: v }); } }
+});
+document.addEventListener('input', (e) => { if (e.target.id && e.target.id.startsWith('in-')) drafts[e.target.id.slice(3)] = e.target.value; });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id && e.target.id.startsWith('in-')) { const b = document.querySelector(`[data-ask="${e.target.id.slice(3)}"]`); if (b) b.click(); } });
+document.addEventListener('toggle', (e) => { const k = e.target.dataset && e.target.dataset.k; if (k) e.target.open ? openSteps.add(k) : openSteps.delete(k); }, true);
+load(); setInterval(load, 2000);
 </script>
