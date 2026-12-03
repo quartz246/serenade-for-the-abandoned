@@ -247,8 +247,12 @@ class Engine:
     def __init__(self, detect, render, write, block_path, live=True):
         self.detect, self.render, self.write, self.block_path, self.live = detect, render, write, block_path, live
         self.lock = threading.RLock(); self.overrides = {}; self.block_id = 0; self.queue = []; self.qcv = threading.Condition()
-        if live: threading.Thread(target=self.renderer, daemon=True).start()
+        self.tick = 0.5 if live else 2.5     # how often the planner runs (live: timer; rehearsal: one feed)
+        self.rend = {}                      # render time estimate (ms): exponential average per number of instrument lines
         self.reset()
+        if live:
+            threading.Thread(target=self.renderer, daemon=True).start()
+            threading.Thread(target=self.ticker, daemon=True).start()
 
     def reset(self):
         with self.lock:
@@ -258,7 +262,31 @@ class Engine:
             self.beat = None; self.key = None; self.loop = None; self.A = None; self.clock = None; self.matches = []
             self.blocks = []; self.plan_end = None; self.next_th = None; self.j = 0; self.state = 'listening'
             self.ending = None; self.stopped_at = None; self.last_note_t = None; self.log = []; self.t_now = 0.0; self.rendering = False
-            self.s_hist = []
+            self.s_hist = []; self.feed_wall = None
+
+    # ---- render time estimate: per number of lines (a line = one list of notes; strings count 3) ----
+    @staticmethod
+    def n_lines(lines): return sum(3 if role == 'strings' else len(ls) for role, ls in lines.items())
+
+    def render_est(self, n):
+        """estimated seconds to render a block of n lines"""
+        if n in self.rend: return self.rend[n] / 1000.0
+        if self.rend:                       # nearest known size, scaled by the number of lines
+            m = min(self.rend, key=lambda x: abs(x - n)); return self.rend[m] * max(n, 1) / max(m, 1) / 1000.0
+        return 1.0 + 0.6 * n                # nothing measured yet: a cautious guess
+
+    def note_render(self, n, ms):
+        self.rend[n] = ms if n not in self.rend else 0.6 * self.rend[n] + 0.4 * ms
+
+    def ticker(self):
+        """live: run the planner every 0.5 s, not only when a piece of sound arrives"""
+        while True:
+            time.sleep(0.5)
+            try:
+                with self.lock:
+                    if self.state in ('drone', 'locked') and self.feed_wall is not None:
+                        self.plan(self.t_now + (time.time() - self.feed_wall))
+            except Exception as e: self.log.append((self.t_now, 'planner timer: ' + str(e)))
 
     # ---- the box's clock: template time th (unwrapped: k*L + tau) <-> stream time t ----
     def t_of(self, th):
@@ -276,7 +304,7 @@ class Engine:
             if gap > 0: self.audio = np.concatenate([self.audio, np.zeros(gap, np.float32)])
             self.audio = np.concatenate([self.audio, pcm.astype(np.float32)])
             if len(self.audio) > 90 * SR: cut = len(self.audio) - 90 * SR; self.audio = self.audio[cut:]; self.a0 += cut / SR
-            t_end = self.a0 + len(self.audio) / SR; self.t_now = t_end
+            t_end = self.a0 + len(self.audio) / SR; self.t_now = t_end; self.feed_wall = time.time()
             w0 = max(self.a0, t_end - 5.0); seg = self.audio[int((w0 - self.a0) * SR):]
         heard = self.detect(seg)                                   # the slow part, outside the lock
         with self.lock:
@@ -399,14 +427,16 @@ class Engine:
     def plan(self, t_now):
         if self.state == 'drone':
             p = self.beat['period']; n = max(6, int(math.ceil(3.2 / p)))
-            if self.plan_end is None or self.plan_end < t_now + 0.6:
-                s = t_now + 1.2; self.plan_end = s + ((self.beat['phase'] - s) % p)
-            while self.plan_end - t_now < 4.5:
+            lead = self.render_est(3) + 2.5                                    # a drone block is 3 lines (strings)
+            if self.plan_end is None or self.plan_end < t_now + lead - 0.6:
+                s = t_now + lead; self.plan_end = s + ((self.beat['phase'] - s) % p)
+            while self.plan_end - t_now < max(4.5, lead + self.tick + 3.0):
                 self.make_drone(self.plan_end, n * p); self.plan_end += n * p
         elif self.state == 'locked':
             L = self.loop['L']
             if self.next_th is None:          # carry straight on from the drone (no gap), or start as soon as a block can be ready
-                start_t = self.plan_end if self.plan_end is not None and self.plan_end > t_now + 0.6 else t_now + 1.2
+                lead = self.render_est(self.n_lines({'strings': [0], 'bass': [0], 'violin': [0], 'flute': [0], 'inner': [0], 'trumpet': [0]})) + 2.5
+                start_t = self.plan_end if self.plan_end is not None and self.plan_end > t_now + lead - 0.6 else t_now + lead
                 self.next_th = self.th_of(start_t); self.j = 0
             for _ in range(4):
                 th0 = self.next_th; k = math.floor(th0 / L + 1e-6); th1 = (k + 1) * L
@@ -417,8 +447,10 @@ class Engine:
                     cut = self.bar_after(th0 - k * L + min(L / 2, 6.0)) + k * L
                 if cut - th0 > 0.8: th1 = min(th1, cut)
                 ahead = 2.2 if changing else max(3.5, 0.5 * (th1 - th0) * self.clock['s'])
+                parts = self.block_parts(th0, th1)
+                ahead = max(ahead, self.render_est(self.n_lines(parts)) + 2.5 + self.tick)      # plan early enough that it is ready render estimate + 2.5 s before its start, even if the planner next runs a tick later
                 if self.t_of(th0) - t_now >= ahead: break
-                self.make_block(th0, th1); self.next_th = th1
+                self.make_block(th0, th1, parts); self.next_th = th1
                 if abs(th1 - (k + 1) * L) < 1e-6: self.j += 1
             if self.ending is None or self.ending['key'] != (self.A['tonic'], self.A['mode']): self.prepare_ending()
 
@@ -442,10 +474,14 @@ class Engine:
                              [{'t': 0.0, 'end': dur, 'midi': root + 7, 'amp': I * 0.9, 'legato': True, 'swell': True}]]}
         self.emit(lines, start, dur, 'drone')
 
-    def make_block(self, th0, th1):
+    def block_parts(self, th0, th1):
         L = self.loop['L']; k = math.floor(th0 / L + 1e-6); a, b = th0 - k * L, th1 - k * L
         o = self.overrides; sec = self.section()
-        parts = arrange(self.A, sec, o.get('style'), (SECTIONS[sec][1] + o.get('intensity_offset', 0)) if 'intensity' not in o else o['intensity'], o.get('mute'), a, b)
+        return arrange(self.A, sec, o.get('style'), (SECTIONS[sec][1] + o.get('intensity_offset', 0)) if 'intensity' not in o else o['intensity'], o.get('mute'), a, b)
+
+    def make_block(self, th0, th1, parts=None):
+        L = self.loop['L']; k = math.floor(th0 / L + 1e-6); sec = self.section()
+        if parts is None: parts = self.block_parts(th0, th1)
         t0 = self.t_of(th0); dur = self.t_of(th1) - t0
         lines = {}
         for role, ls in parts.items():   # template time -> stream time (follows the clock, incl. its slowing), relative to the block
@@ -467,7 +503,7 @@ class Engine:
         self.blocks.append({'id': bid, 'kind': 'music', 'start': t, 'dur': self.ending['dur'], 'path': path, 'section': 'ending', 'ready': time.time(), **self.ending['meta']})
 
     def emit(self, lines, start, dur, section, th=None):
-        bid = self.next_id(); blk = {'id': bid, 'kind': 'music', 'start': float(start), 'dur': float(dur), 'section': section, 'th': th, 'roles': list(lines.keys()),
+        bid = self.next_id(); blk = {'id': bid, 'kind': 'music', 'start': float(start), 'dur': float(dur), 'section': section, 'th': th, 'roles': list(lines.keys()), 'n_lines': self.n_lines(lines), 'planned_at': self.t_now,
                                      'notes': {r: [[(round(start + n['t'], 3), n['midi']) for n in ln] for ln in ls] for r, ls in lines.items()}}
         self.blocks.append(blk)
         job = (blk, lines, dur, bid)
@@ -480,6 +516,7 @@ class Engine:
         audio, meta = self.render(lines, dur, 1.8)
         path = self.block_path(bid); self.write(path, audio)
         blk.update(meta); blk['path'] = path; blk['render_ms'] = int((time.time() - t0) * 1000); blk['ready'] = time.time()
+        with self.lock: self.note_render(blk['n_lines'], blk['render_ms'])
 
     def renderer(self):
         while True:
@@ -538,12 +575,12 @@ def box_stream(path, seconds, rundown, load):
 
 def rehearse(make_engine, path, out, write_room, load, detect_all, seconds=80, rundown=True, chunk=2.5, out_sr=32000):
     box, rates = box_stream(path, seconds, rundown, load)
-    eng = make_engine(); t = 0.0; feeds = []; total = len(box) / SR
+    eng = make_engine(); eng.tick = chunk; t = 0.0; feeds = []; total = len(box) / SR
     while t + chunk <= total + 1e-6:
         a = time.time(); eng.feed(box[int(t * SR):int((t + chunk) * SR)], t); feeds.append(time.time() - a); t += chunk
     # assemble what the room hears: the box + every block that was ready in time (cut where the box stopped)
-    N = int((total + 8) * SR); boards = np.zeros((N, 2), np.float32); late = 0; used = []
-    sim = {}
+    N = int((total + 8) * SR); boards = np.zeros((N, 2), np.float32); used = []
+    late = 0
     for b in eng.blocks:
         if b.get('kind') != 'music' or 'path' not in b: continue
         y = b['audio_cache'] if 'audio_cache' in b else None
@@ -557,6 +594,7 @@ def rehearse(make_engine, path, out, write_room, load, detect_all, seconds=80, r
         s = int(b['start'] * SR); e = min(N, s + len(y))
         if s < 0 or s >= N: continue
         boards[s:e] += y[:e - s]; used.append(b)
+        if b.get('planned_at') is not None and b['planned_at'] + b.get('render_ms', 0) / 1000.0 > b['start'] - 1.0: late += 1
     from scipy.signal import resample_poly
     up = out_sr // SR; room = resample_poly(boards, up, 1, axis=0).astype(np.float32)
     bx = resample_poly(box, up, 1).astype(np.float32); room[:len(bx)] += (bx / (np.abs(bx).max() + 1e-9) * 0.55)[:, None]
@@ -587,8 +625,8 @@ def rehearse(make_engine, path, out, write_room, load, detect_all, seconds=80, r
         if lv > 2e-3 and first is None: first = i / SR
         if first is not None: run = run + 0.25 if lv < 2e-3 else 0.0; gap = max(gap, run)
     return {'seconds': round(total, 1), 'box_rates': rates, 'status': eng.status(), 'trace': eng.trace,
-            'blocks': [{'start': round(b['start'], 2), 'dur': round(b['dur'], 2), 'section': b['section'], 'render_ms': b.get('render_ms'), 'roles': b.get('roles')} for b in used],
-            'first_board_at': first and round(first, 1), 'longest_gap_s': gap, 'stopped_at': eng.stopped_at and round(eng.stopped_at, 2),
+            'blocks': [{'start': round(b['start'], 2), 'dur': round(b['dur'], 2), 'section': b['section'], 'render_ms': b.get('render_ms'), 'roles': b.get('roles'), 'n_lines': b.get('n_lines'), 'planned_at': b.get('planned_at') and round(b['planned_at'], 1)} for b in used],
+            'first_board_at': first and round(first, 1), 'longest_gap_s': gap, 'late_blocks': late, 'stopped_at': eng.stopped_at and round(eng.stopped_at, 2),
             'in_step': {'violin_notes': len(vio), 'violin_within_50ms': round(float(np.mean([d <= 0.05 for d in vio])) if vio else 0, 3),
                         'violin_median_ms': round(float(np.median(vio)) * 1000, 1) if vio else None,
                         'all_onsets_within_60ms_of_a_box_note': round(float(np.mean([d <= 0.06 for d in allon])) if allon else 0, 3)},

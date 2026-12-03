@@ -11,7 +11,7 @@ Status note: tasks 1–8 were written by hand (another AI coding assistant) on D
 - [x] 6. Clock: grid search near the prediction + two-window least squares (speed and its trend). _R3, R6_ (by hand)
 - [x] 7. Planner: render queue; half-loop blocks when steady, 2 s blocks while the speed changes. _R5, R6_ (by hand)
 - [x] 8. Rehearsal at 32 kHz with a smooth spring run-down. _R9_ (by hand)
-- [ ] 9. **On time (R7).** In `tools/concert_engine.py`: keep an estimate of render time per block (exponential average of
+- [x] 9. **On time (R7).** In `tools/concert_engine.py`: keep an estimate of render time per block (exponential average of
   `render_ms` per number of lines); plan each block so that it is ready at least `render estimate + 2.5 s` before its
   start (the phone polls every 0.5 s and must download and decode it); run the planner on a timer every 0.5 s in live
   mode (not only when a piece of sound arrives). In `rehearse()`: count a block as late when `ready_sim > start - 1.0`
