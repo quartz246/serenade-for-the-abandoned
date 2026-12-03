@@ -403,7 +403,7 @@ def start_stream(b):
             def on_piece(n, path):
                 with STREAM_LOCK: st['pieces'].append(os.path.basename(path))
             r = CE.rehearse(lambda: make_engine(live=False, prefix='rehearse'), b['box'], b['out'], lambda p, a, r=SR: sf.write(p, a, r, subtype='PCM_16'), load16,
-                            lambda x: detect(x), seconds=float(b.get('seconds', 80)), rundown=bool(b.get('rundown', True)), feel=b.get('feel'),
+                            lambda x: detect(x), seconds=float(b.get('seconds', 80)), rundown=bool(b.get('rundown', True)), feel=b.get('feel'), no_loop=bool(b.get('no_loop', False)),
                             piece_path=lambda n: os.path.join(LAB, f'rehearse-{rid}-{n}.wav'), on_piece=on_piece)
             r['ms'] = int((time.time() - t0) * 1000)
             with STREAM_LOCK: st['report'] = r; st['full'] = os.path.basename(b['out']); st['done'] = True
@@ -459,7 +459,7 @@ class H(BaseHTTPRequestHandler):
             if op == 'rehearse':
                 b = json.loads(raw or b'{}'); t0 = time.time()
                 r = CE.rehearse(lambda: make_engine(live=False, prefix='rehearse'), b['box'], b['out'], lambda p, a, r=SR: sf.write(p, a, r, subtype='PCM_16'), load16,
-                                lambda x: detect(x), seconds=float(b.get('seconds', 80)), rundown=bool(b.get('rundown', True)), feel=b.get('feel'))
+                                lambda x: detect(x), seconds=float(b.get('seconds', 80)), rundown=bool(b.get('rundown', True)), feel=b.get('feel'), no_loop=bool(b.get('no_loop', False)))
                 r['ms'] = int((time.time() - t0) * 1000); return self.send_json(200, r)
             return self.send_json(404, {'error': 'unknown op'})
         except Exception as e:

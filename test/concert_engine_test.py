@@ -104,4 +104,28 @@ assert err_final <= 0.01, final
 worst = max(abs(c - tr) / tr for tm_, _, c, tr in trace if tm_ > locked_at + 5)
 print(f"clock: locked at {locked_at:.1f} s (loop {eng.loop['L']:.3f} s); at the end of the slow-down (t={at_end[0]:.1f} s) speed {s_clock:.4f} vs true {s_true:.4f} (error {100 * err_clock:.2f}%); "
       f"at the end of the run {final[2]:.4f} vs 1.1 ({100 * err_final:.2f}%); worst error after lock+5 s {100 * worst:.2f}%")
+
+# 6. free mode: a tune that never repeats (random notes, a bar of 3 beats of 0.5 s, the accent on beat 1) for 60 s. The drone starts, and
+#    after 20 s of it the state becomes "free": blocks of 4 bars on the beat with several roles, the first one right where the drone ends
+rng = np.random.default_rng(21)
+SC = [60, 62, 64, 65, 67, 69, 71, 72, 74, 76]
+free_notes = [{'t': 0.5 * i + 0.1, 'end': 0.5 * i + 0.45, 'midi': int(rng.choice(SC)), 'amp': 0.9 if i % 3 == 0 else 0.55} for i in range(130)]
+eng2 = None
+def detect2(seg):
+    t_end = eng2.t_now; w0 = t_end - len(seg) / CE.SR
+    return [{'t': n['t'] - w0, 'end': n['end'] - w0, 'midi': n['midi'], 'amp': n['amp']} for n in free_notes if w0 <= n['t'] < t_end]
+eng2 = CE.Engine(detect2, render, lambda path, audio: None, lambda i: f'/tmp/concert_engine_test_free_{i}.wav', live=False)
+t = 0.0; st = None; seen = set()
+while t + 2.5 <= 60:
+    st = eng2.feed(np.zeros(int(2.5 * CE.SR), np.float32), t); t += 2.5; seen.add(st['state'])
+assert st['state'] == 'free' and eng2.loop is None, (st['state'], eng2.loop, st['log'])
+assert 'drone' in seen and eng2.drone_at is not None
+fb = [b for b in eng2.blocks if b.get('free')]; roles = set(r for b in fb for r in b['roles'])
+assert len(fb) >= 3 and len(roles) >= 4, (len(fb), roles)
+assert eng2.blocks[-1]['section'] in CE.SECTIONS and st['section'] == eng2.section()
+firstf = fb[0]; lastd = max((b for b in eng2.blocks if b.get('section') == 'drone'), key=lambda b: b['start'])
+assert abs(firstf['start'] - (lastd['start'] + lastd['dur'])) < 0.3, (firstf['start'], lastd['start'] + lastd['dur'])
+assert all(abs(b['start'] + b['dur'] - c['start']) < 0.3 for b, c in zip(fb, fb[1:]))              # no gap between free blocks
+assert firstf['start'] >= eng2.drone_at + 20 - 8, (firstf['start'], eng2.drone_at)
+print(f"free mode: drone at {eng2.drone_at:.1f} s, {len(fb)} free blocks from {firstf['start']:.1f} s, roles {sorted(roles)}, sections {[b['section'] for b in fb]}")
 print('ok')
