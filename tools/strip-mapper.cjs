@@ -9,7 +9,7 @@ const path = require('path');
 const PORT = +(process.argv[2] || 8193), B1 = process.argv[3] || '192.168.2.25';
 const ROOT = path.join(__dirname, '..');
 const MAP = path.join(ROOT, 'data', 'lamp-map.json'), LOCK = path.join(ROOT, 'data', 'kit-strip.lock');
-const PAGE = path.join(__dirname, 'strip-mapper.html');
+const PAGE = path.join(__dirname, 'strip-mapper.html'), SHOW = path.join(__dirname, 'show.html');
 const DEFAULT = {
   leds: 150, board1: B1,
   rack: { top: ['G1'], middle: ['G3', 'G2'], bottom: ['G6', 'G5', 'G4'] },   // left -> right as you face the rack
@@ -34,12 +34,65 @@ function status() {
     r.on('error', () => ok(null)); r.on('timeout', () => { r.destroy(); ok(null); });
   });
 }
+
+// ---------------- senses: heart (winding) + light (candle), server-side, every 200 ms -> web/mystery/live/senses.json ----------------
+const LIVE = path.join(ROOT, 'web', 'mystery', 'live'), SENSES = path.join(LIVE, 'senses.json'), CFG = path.join(ROOT, 'data', 'senses-config.json');
+let cfg = { heartThr: 2.8, teach: { still: [], wind: [], dark: [], candle: [] }, candleThr: null };
+try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(CFG, 'utf8')) }; } catch (e) {}
+const saveCfg = () => { fs.writeFileSync(CFG + '.tmp', JSON.stringify(cfg, null, 1)); fs.renameSync(CFG + '.tmp', CFG); };
+const rd = f => { try { return JSON.parse(fs.readFileSync(path.join(LIVE, f), 'utf8')); } catch (e) { return null; } };
+const mean = a => a.reduce((x, y) => x + y, 0) / (a.length || 1);
+const sd = a => { const m = mean(a); return Math.sqrt(mean(a.map(v => (v - m) ** 2))); };
+function buckets(d, sec, pick) {             // 1-s means of pick(i) over the last `sec` seconds
+  const end = d.now - d.t0, out = [];
+  for (let k = 0; k < sec; k++) { const v = []; for (let i = d.at.length - 1; i >= 0; i--) { const a = end - d.at[i]; if (a < k * 1000) continue; if (a >= (k + 1) * 1000) break; const x = pick(i); if (x != null) v.push(x); } if (v.length < 3) return null; out.push(mean(v)); }
+  return out;
+}
+let heartState = { winding: false, since: Date.now(), above: 0, below: 0 }, collect = null;
+function heartSense() {
+  const d = rd('g2.json'); if (!d || !d.latest) return { fresh: false };
+  const fresh = Date.now() - d.latest[0] < 2000;
+  const bm = buckets(d, 10, i => d.mm[i] < 8000 ? d.mm[i] : null), bs = buckets(d, 10, i => d.mm[i] < 8000 ? d.sig[i] : null);
+  if (!bm || !bs) return { fresh, score: null };
+  const score = (Math.max(...bm) - Math.min(...bm)) + 6 * (Math.max(...bs) - Math.min(...bs));
+  if (score > cfg.heartThr) { heartState.above++; heartState.below = 0; } else { heartState.below++; heartState.above = 0; }
+  const next = heartState.above >= 3 ? true : heartState.below >= 8 ? false : heartState.winding;   // ~0.6 s to say winding, ~1.6 s to say still
+  if (next !== heartState.winding) { heartState.winding = next; heartState.since = Date.now(); }
+  return { fresh, winding: fresh && heartState.winding, score: +score.toFixed(2), thr: +cfg.heartThr.toFixed(2), since: heartState.since, mm: d.med[d.med.length - 1] };
+}
+function lightSense() {
+  const d = rd('g3.json'); if (!d || !d.latest || !d.amb) return { fresh: false, candle: null };
+  const fresh = Date.now() - d.latest[0] < 2000, last = d.amb.slice(-50), level = mean(last);
+  const b = buckets(d, 30, i => d.amb[i]) || [level], base = Math.min(...b), flicker = level > 0 ? sd(last) / level : 0;
+  const candle = cfg.candleThr == null ? null : fresh && level > cfg.candleThr;
+  return { fresh, candle, level: +level.toFixed(3), base: +base.toFixed(3), ratio: +(base > 0 ? level / base : 1).toFixed(2), flicker: +flicker.toFixed(3), thr: cfg.candleThr, mm: d.med[d.med.length - 1] };
+}
+function senseTick() {
+  const heart = heartSense(), light = lightSense();
+  if (collect) {
+    const v = collect.kind === 'still' || collect.kind === 'wind' ? heart.score : light.level;
+    if (v != null) cfg.teach[collect.kind].push(v);
+    if (Date.now() > collect.until) {
+      const t = cfg.teach;
+      if (t.still.length && t.wind.length && mean(t.wind) > mean(t.still)) cfg.heartThr = (mean(t.still) + mean(t.wind)) / 2;
+      if (t.dark.length && t.candle.length && mean(t.candle) > mean(t.dark)) cfg.candleThr = (mean(t.dark) + mean(t.candle)) / 2;
+      collect = null; saveCfg();
+    }
+  }
+  const doc = { now: Date.now(), heart, light, teaching: collect ? { kind: collect.kind, left: Math.max(0, Math.ceil((collect.until - Date.now()) / 1000)) } : null,
+    taught: Object.fromEntries(Object.entries(cfg.teach).map(([k, v]) => [k, v.length])) };
+  try { fs.writeFileSync(SENSES + '.tmp', JSON.stringify(doc)); fs.renameSync(SENSES + '.tmp', SENSES); } catch (e) {}
+}
+setInterval(senseTick, 200);
+
 const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
 http.createServer((req, res) => {
   // routes work with or without an /api or /strip prefix (direct on :8193, or forwarded from the public site)
   const url = '/api' + (req.url.split('?')[0].replace(/^\/strip(?=\/|$)/, '').replace(/^\/api(?=\/|$)/, '') || '/');
+  if (req.method === 'GET' && (url === '/api/show' || url === '/api/show/')) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return fs.createReadStream(SHOW).pipe(res); }
   if (url === '/api/' || url === '/api/index.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return fs.createReadStream(PAGE).pipe(res); }
   if (req.method === 'GET' && url === '/api/map') return json(res, 200, readMap());
+  if (req.method === 'GET' && url === '/api/senses') { try { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return fs.createReadStream(SENSES).pipe(res); } catch (e) { return json(res, 503, {}); } }
   if (req.method === 'GET' && url === '/api/status') { hold(); return status().then(s => json(res, 200, { board1: B1, online: !!s, strip: s && s.strip, lights: s && s.lights, tempC: s && s.tempC, hubPausedUntil: +fs.readFileSync(LOCK, 'utf8') || 0 })); }
   if (req.method === 'POST') {
     let body = ''; req.on('data', d => { body += d; if (body.length > 100000) req.destroy(); });
@@ -55,6 +108,11 @@ http.createServer((req, res) => {
         const out = { ...cur, lamps: { ...cur.lamps, ...lamps }, savedAt: new Date().toISOString() };
         fs.writeFileSync(MAP + '.tmp', JSON.stringify(out, null, 1)); fs.renameSync(MAP + '.tmp', MAP);
         return json(res, 200, out);
+      }
+      if (url === '/api/teach') {   // {kind: still|wind|dark|candle, seconds?} records that many seconds of examples; {reset:true} forgets them
+        if (m.reset) { cfg.teach = { still: [], wind: [], dark: [], candle: [] }; cfg.heartThr = 2.8; cfg.candleThr = null; saveCfg(); return json(res, 200, { reset: true }); }
+        if (!['still', 'wind', 'dark', 'candle'].includes(m.kind)) return json(res, 400, { error: 'kind: still|wind|dark|candle' });
+        collect = { kind: m.kind, until: Date.now() + 1000 * Math.max(3, Math.min(30, +m.seconds || 10)) }; return json(res, 200, { recording: m.kind });
       }
       if (url === '/api/release') { fs.writeFileSync(LOCK, '0'); return json(res, 200, { released: true }); }
       json(res, 404, { error: 'not found' });

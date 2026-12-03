@@ -90,7 +90,6 @@ async function startStream(b) {
   const s = st[b.g]; if (s.via !== 'local') return; // streams run from this box; boards behind fleet1 not wired for it yet
   streams[b.g] = 'starting';
   const O = [...SSHO, '-i', KEY];
-  await run('scp', [...O, path.join(ROOT, 'kit/board/vl53l0x.js'), path.join(ROOT, 'tools/sensor-live-board.js'), `root@${s.ip}:/tmp/`], 20000);
   const p = spawn('node', [path.join(__dirname, 'sensor-live.cjs'), s.ip, path.join(WEB, 'live', b.stream + '.json')], { stdio: 'ignore' });
   streams[b.g] = p; p.on('exit', () => { streams[b.g] = null; });
 }

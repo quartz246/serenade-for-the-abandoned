@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Serenade Control Room</title>
+<style>
+:root{--bg:#121116;--panel:#1c1b21;--ink:#eeeaf2;--muted:#9e98a8;--line:#2e2c35;--wood:#6e5134;--accent:#ff5d7d;--ok:#6fd59f;--warn:#f0c46a}
+:root[data-theme="light"]{--bg:#f6f3ee;--panel:#fffdf9;--ink:#1d1b20;--muted:#6a6470;--line:#e2dcd3;--wood:#b98a5a;--accent:#c0304f;--ok:#1f7a4d;--warn:#a26200}
+*{box-sizing:border-box}
+html{color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:14.5px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1280px;margin:0 auto;padding-inline:16px;padding-block:16px 40px}
+header{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin-bottom:12px}
+h1{font:600 1.5rem/1.1 Georgia,serif;margin:0}
+.pill{font-size:13px;color:var(--muted)}
+.pill b{color:var(--ink)}
+.spring{flex:1;min-width:220px}
+.bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#ffd27a);width:0;transition:width .3s}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+svg{width:100%;height:auto;display:block}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-top:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:6px;transition:box-shadow .4s,border-color .4s;min-width:0}
+.card.awake{border-color:var(--c)}
+.card.thinking{box-shadow:0 0 0 2px var(--c),0 0 26px -6px var(--c)}
+.head{display:flex;gap:8px;align-items:center}
+.chip{font:700 12.5px system-ui;color:#111;padding:3px 8px;border-radius:6px}
+.head h3{margin:0;font:600 1.05rem Georgia,serif;text-transform:capitalize}
+.state{margin-left:auto;font:700 11.5px system-ui;letter-spacing:.06em;text-transform:uppercase;padding:3px 7px;border-radius:5px;background:var(--line);color:var(--muted)}
+.state.awake{background:color-mix(in srgb,var(--c) 30%,transparent);color:var(--ink)}
+.state.thinking{background:var(--c);color:#111;animation:pulse 1s infinite alternate}
+@keyframes pulse{from{opacity:.55}to{opacity:1}}
+.sense{font-size:13px;background:var(--bg);border-radius:8px;padding:7px 9px}
+.sense b{font-variant-numeric:tabular-nums}
+.big{font:800 1.25rem system-ui}
+.note{font:italic 14px/1.4 Georgia,serif;color:var(--ink);min-height:1.4em}
+.ctx{font-size:12px;color:var(--muted)}
+.roll{display:grid;grid-template-columns:repeat(24,1fr);grid-template-rows:repeat(7,6px);gap:1px;background:var(--bg);border-radius:6px;padding:4px}
+.roll i{border-radius:1px}
+.journal{max-height:360px;overflow:auto;font-size:13px}
+.journal div{padding:5px 0;border-bottom:1px solid var(--line)}
+.journal small{color:var(--muted)}
+.teach{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+button{appearance:none;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 12.5px system-ui;padding:5px 9px;border-radius:7px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+.muted{color:var(--muted)}
+@media (max-width:860px){.top{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Serenade · control room</h1>
+    <span class="pill">link <b id="link">connecting…</b></span>
+    <span class="pill">play <b id="plays">–</b></span>
+    <span class="pill">waltz <b id="rps">–</b></span>
+    <div class="spring"><span class="pill">spring <b id="springTxt">–</b></span><div class="bar"><i id="springBar"></i></div></div>
+  </header>
+  <div class="top">
+    <div class="panel"><svg id="rack" viewBox="0 0 600 470" role="img" aria-label="The rack: each board's lamp lights when it is awake"></svg>
+      <div class="muted" style="font-size:12.5px">Lamps glow in each board's colour while it is awake; a pulsing ring = its agent is thinking right now.</div></div>
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>What the boards say</b><span class="muted" style="font-size:12px">newest first</span></div>
+      <div class="journal" id="journal"><div class="muted">waiting for the first wind…</div></div>
+    </div>
+  </div>
+  <div class="cards" id="cards"></div>
+  <p class="muted" style="font-size:12.5px;margin-top:14px">Real: heart (distance sensor at the wind key), light (infrared level at the candle), lamps (LED strip on G1), the boards' notes and parts (written live by each board's agent). The phone is the row's ear and mouth: its mic listens for the ears board, its Bluetooth speaker plays the music the boards wrote.</p>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const BOARD_COLOR = { 1: '#ffcc00', 2: '#ff0030', 3: '#ff7a00', 4: '#00ff40', 5: '#0080ff', 6: '#ff40c0', 7: '#c45bff' };
+let state = null, senses = null, map = null, thinking = {}, lastNote = {}, journal = [];
+const api = p => fetch(p + (p.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' });
+
+function connect() {
+  const host = location.port === '8193' ? location.hostname + ':8190' : location.host;
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${host}/heart/ws`);
+  ws.onopen = () => { $('link').textContent = 'live'; $('link').style.color = 'var(--ok)'; };
+  ws.onclose = () => { $('link').textContent = 'reconnecting…'; $('link').style.color = 'var(--warn)'; setTimeout(connect, 2000); };
+  ws.onmessage = e => {
+    let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+    if (m.type === 'state') { state = m; if (m.log && !journal.length) { journal = m.log.slice(); for (const e of journal) if (e.kind === 'note' && e.from) lastNote[e.from] = e.text; } render(); }
+    else if (m.type === 'say') { journal.push(m); if (journal.length > 80) journal.shift(); if (m.kind === 'note' && m.from) lastNote[m.from] = m.text; render(); }
+    else if (m.type === 'think') { thinking[m.organ] = m; render(); }
+    else if (m.type === 'thought') { delete thinking[m.organ]; if (m.phase === 'note' && m.text) lastNote[m.organ] = m.text; render(); }
+  };
+}
+function senseBlock(o) {
+  const H = senses && senses.heart, L = senses && senses.light, n = o.organ;
+  if (n === 'heart') return H && H.fresh ? `<div class="sense"><span class="big" style="color:${H.winding ? 'var(--accent)' : 'var(--muted)'}">${H.winding ? 'WINDING' : 'STILL'}</span> · score <b>${H.score ?? '–'}</b> / ${H.thr} · arm <b>${H.mm ? (H.mm / 10).toFixed(1) : '–'} cm</b></div>` : `<div class="sense muted">sensor not reading</div>`;
+  if (n === 'light' || n === 'pulse') return L && L.fresh ? `<div class="sense"><span class="big" style="color:${L.candle ? 'var(--warn)' : 'var(--muted)'}">${L.candle == null ? 'LIGHT' : L.candle ? 'CANDLE' : 'DARK'}</span> · infrared <b>${L.level}</b> (×${L.ratio}) · flicker <b>${(L.flicker * 100).toFixed(1)}%</b>${L.candle == null ? ' · <span class="muted">candle not taught yet</span>' : ''}</div>` : `<div class="sense muted">sensor not reading</div>`;
+  if (n === 'ears') return `<div class="sense">listens through the phone's mic${state && state.ears ? ` · loudness <b>${state.ears.rms}</b>` : ''}</div>`;
+  if (n === 'voice') return `<div class="sense">sings through the phone → Bluetooth speaker</div>`;
+  if (n === 'lights') return `<div class="sense">drives the LED strip through every lamp</div>`;
+  return `<div class="sense muted">no sense wired yet</div>`;
+}
+function roll(part, color) {
+  if (!part) return '';
+  let s = '<div class="roll">';
+  for (let r = 7; r >= 1; r--) for (let c = 0; c < 24; c++) s += `<i style="background:${part[c] === r ? color : 'transparent'}"></i>`;
+  return s + '</div>';
+}
+function render() {
+  if (!state) return;
+  $('plays').textContent = state.plays ?? '–';
+  const sp = state.spring ?? 0; $('springTxt').textContent = Math.round(sp * 100) + ' %'; $('springBar').style.width = (sp * 100) + '%';
+  $('rps').textContent = state.waltz ? state.waltz.rps.toFixed(2) + ' turns/s' : '–';
+  const organs = state.organs || [], order = state.chain || organs.map(o => o.organ);
+  $('cards').innerHTML = order.map(n => organs.find(o => o.organ === n)).filter(Boolean).map(o => {
+    const c = BOARD_COLOR[o.board] || o.color, th = thinking[o.organ], st = th ? 'thinking' : o.alive ? (o.part ? 'singing' : 'waking') : 'asleep';
+    return `<article class="card ${o.alive ? 'awake' : ''} ${th ? 'thinking' : ''}" style="--c:${c}">
+      <div class="head"><span class="chip" style="background:${c}">G${o.board}</span><h3>${esc(o.organ)}</h3><span class="state ${th ? 'thinking' : o.alive ? 'awake' : ''}">${st}</span></div>
+      ${senseBlock(o)}
+      ${th ? `<div class="ctx">writing its ${th.phase === 'part' ? 'part' : 'note'}… ${th.context ? esc(JSON.stringify(th.context)).slice(0, 160) : ''}</div>` : ''}
+      <div class="note">${lastNote[o.organ] ? '“' + esc(lastNote[o.organ]) + '”' : '<span class="muted" style="font-style:normal;font-size:12.5px">' + (o.alive ? 'listening…' : 'asleep') + '</span>'}</div>
+      ${roll(o.part, c)}
+    </article>`;
+  }).join('');
+  $('journal').innerHTML = journal.slice().reverse().slice(0, 40).map(e => `<div><small>${new Date(e.at).toLocaleTimeString()} · ${esc(e.from || e.kind)}</small><br>${esc(e.text)}</div>`).join('') || '<div class="muted">waiting for the first wind…</div>';
+  rack();
+}
+function rack() {
+  if (!map || !state) return;
+  const W = 600, shelfY = [120, 270, 420], wood = getComputedStyle(document.documentElement).getPropertyValue('--wood');
+  const pos = {}; [map.rack.top, map.rack.middle, map.rack.bottom].forEach((row, r) => row.forEach((g, k) => { pos[g] = { x: W / (row.length + 1) * (k + 1), y: shelfY[r] }; }));
+  let s = '';
+  shelfY.forEach(y => { s += `<rect x="20" y="${y}" width="${W - 40}" height="10" rx="3" fill="${wood}"/>`; });
+  s += `<rect x="16" y="20" width="8" height="${shelfY[2] - 10}" fill="${wood}"/><rect x="${W - 24}" y="20" width="8" height="${shelfY[2] - 10}" fill="${wood}"/>`;
+  const pts = map.order.map(g => pos[g]).filter(Boolean);
+  s += `<polyline points="${pts.map(p => `${p.x},${p.y - 30}`).join(' ')}" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="2" stroke-dasharray="5 5"/>`;
+  for (const g of map.order) {
+    const p = pos[g]; if (!p) continue; const b = +g.slice(1), o = (state.organs || []).find(x => x.board === b), on = o && o.alive, th = o && thinking[o.organ], c = BOARD_COLOR[b];
+    const lvl = on ? 0.55 + 0.45 * (state.spring || 0) : 0.08;
+    s += `<g>${th ? `<circle cx="${p.x}" cy="${p.y - 62}" r="40" fill="none" stroke="${c}" stroke-width="3"><animate attributeName="r" values="34;44;34" dur="1.2s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;.2;1" dur="1.2s" repeatCount="indefinite"/></circle>` : ''}
+      ${on ? `<ellipse cx="${p.x}" cy="${p.y - 64}" rx="46" ry="34" fill="${c}" opacity="${0.25 * lvl}"/>` : ''}
+      <rect x="${p.x - 55}" y="${p.y - 60}" width="110" height="60" rx="4" fill="#c49a6c" stroke="#8a6a44"/>
+      <text x="${p.x}" y="${p.y - 34}" font-size="15" font-weight="700" text-anchor="middle" fill="#3b2a18">${g}</text>
+      <text x="${p.x}" y="${p.y - 16}" font-size="11" text-anchor="middle" fill="#3b2a18">${o ? esc(o.organ) : ''}</text>
+      <path d="M ${p.x - 30} ${p.y - 60} A 30 26 0 0 1 ${p.x + 30} ${p.y - 60} Z" fill="${on ? c : '#4a4752'}" fill-opacity="${on ? lvl : .6}" stroke="${on ? c : '#666'}"/></g>`;
+  }
+  $('rack').innerHTML = s;
+}
+async function pollSenses() { try { senses = await (await api('senses')).json(); render(); } catch (e) {} setTimeout(pollSenses, 500); }
+(async () => { try { map = await (await api('map')).json(); } catch (e) {} connect(); pollSenses(); })();
+</script>
+</body>
+</html>

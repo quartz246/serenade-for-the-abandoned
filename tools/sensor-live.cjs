@@ -10,7 +10,9 @@ const BOARD = process.argv[2] || '192.168.2.24';
 const OUT = process.argv[3] || path.join(__dirname, '..', 'web', 'mystery', 'live', 'g2.json');
 const KEY = path.join(process.env.HOME, '.ssh', 'galileo_ed25519');
 const SSH = ['-o', 'ConnectTimeout=6', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR', '-o', 'ServerAliveInterval=5', '-i', KEY];
-const REMOTE = 'cd /tmp && exec node sensor-live-board.js'; // tools/sensor-live-board.js + kit/board/vl53l0x.js copied to /tmp
+const DIR = '/home/root/senses';   // survives reboots (/tmp does not); the files are re-copied on every (re)connect
+const REMOTE = `cd ${DIR} && exec node sensor-live-board.js`;
+const FILES = [path.join(__dirname, '..', 'kit', 'board', 'vl53l0x.js'), path.join(__dirname, 'sensor-live-board.js')];
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 
 const KEEP_MS = 40000;
@@ -30,6 +32,13 @@ setInterval(write, 150);
 
 function run() {
   status = 'connecting';
+  const cp = spawn('ssh', [...SSH, 'root@' + BOARD, `mkdir -p ${DIR}`], { stdio: 'ignore' });
+  cp.on('exit', () => {
+    const sc = spawn('scp', [...SSH, ...FILES, `root@${BOARD}:${DIR}/`], { stdio: 'ignore' });
+    sc.on('exit', start);
+  });
+}
+function start() {
   const p = spawn('ssh', [...SSH, 'root@' + BOARD, REMOTE], { stdio: ['pipe', 'pipe', 'pipe'] });
   let rest = '';
   p.stdout.on('data', d => {

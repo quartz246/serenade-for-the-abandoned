@@ -235,7 +235,10 @@ function score() {
   const drift = Math.max(...bm) - Math.min(...bm), echo = Math.max(...bs) - Math.min(...bs);
   return { v: drift + 6 * echo, drift, echo };
 }
+let serverSense = null;
+setInterval(async () => { try { serverSense = await (await fetch('senses.json?t=' + Date.now(), { cache: 'no-store' })).json(); } catch (e) {} }, 500);
 function threshold() {
+  if (serverSense && serverSense.heart && serverSense.heart.thr != null) return { thr: serverSense.heart.thr, sep: null, mine: serverSense.taught && serverSense.taught.still > 0 && serverSense.taught.wind > 0, server: true };
   if (teach.still.length >= 10 && teach.wind.length >= 10) {
     const a = mean(teach.still), b = mean(teach.wind);
     if (b > a) return { thr: (a + b) / 2, sep: (b - a) / (sd(teach.still) + sd(teach.wind) + 1e-6), mine: true };
@@ -249,7 +252,7 @@ function verdict() {
   if (!sc) { $('scoretxt').textContent = 'collecting 10 s of readings…'; return; }
   $('scorei').style.width = Math.min(100, sc.v / top * 100) + '%';
   $('scoretxt').textContent = `score ${sc.v.toFixed(2)} (drift ${sc.drift.toFixed(1)} mm, echo change ${sc.echo.toFixed(2)}) · threshold ${T.thr.toFixed(2)} ` +
-    (T.mine ? `from your examples · separation ${T.sep.toFixed(1)} (${T.sep > 2 ? 'strong' : T.sep > 1 ? 'ok' : 'weak'})` : '· starting value from Dec 2 recordings, weak: teach it');
+    (T.server ? (T.mine ? '· taught (the show uses this)' : '· starting value, teach it: the show uses this') : T.mine ? `from your examples · separation ${T.sep.toFixed(1)} (${T.sep > 2 ? 'strong' : T.sep > 1 ? 'ok' : 'weak'})` : '· starting value from Dec 2 recordings, weak: teach it');
   if (sc.v > T.thr) { above++; below = 0; } else { below++; above = 0; }
   const next = above >= 3 ? 'winding' : below >= 8 ? 'still' : stateNow; // ~0.6 s to say winding, ~1.6 s to say still
   if (next !== stateNow) { stateNow = next; stateSince = Date.now(); }
@@ -262,10 +265,14 @@ function verdict() {
     if (Date.now() >= collecting.until) { collecting = null; saveTeach(); document.querySelectorAll('.teach button').forEach(b => b.disabled = false); teachInfo(); }
   }
 }
-function teachInfo() { $('teachtxt').textContent = `my examples: still ${teach.still.length}, winding ${teach.wind.length}` + (teach.still.length >= 10 && teach.wind.length >= 10 ? '' : ' · need both to use them'); }
-function startTeach(kind) { collecting = { kind, until: Date.now() + 10000 }; document.querySelectorAll('.teach button').forEach(b => b.disabled = true); }
+function teachInfo() { const t = serverSense && serverSense.taught; $('teachtxt').textContent = t ? `taught on the server: still ${t.still}, winding ${t.wind} samples` + (t.still && t.wind ? '' : ' · teach both') : ''; }
+setInterval(() => { if (!collecting) teachInfo(); }, 1000);
+function startTeach(kind) {   // the server records 10 s of examples and sets the threshold the show uses
+  fetch('/strip/teach', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind, seconds: 10 }) });
+  collecting = { kind, until: Date.now() + 10000 }; document.querySelectorAll('.teach button').forEach(b => b.disabled = true);
+}
 $('tStill').onclick = () => startTeach('still'); $('tWind').onclick = () => startTeach('wind');
-$('tReset').onclick = () => { teach = { still: [], wind: [] }; saveTeach(); teachInfo(); };
+$('tReset').onclick = () => { teach = { still: [], wind: [] }; saveTeach(); fetch('/strip/teach', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reset: true }) }); teachInfo(); };
 teachInfo();
 addEventListener('resize', draw);
 poll();
