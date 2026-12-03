@@ -32,7 +32,13 @@ canvas{display:block}
 <div class="bar" style="background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px">
   <button class="go" id="reh">Rehearse live (test ground)</button>
   <button id="pReh" disabled>▶ Rehearsal: box + boards</button>
+  <button id="again" disabled>Same again</button>
   <label style="color:var(--dim);font-size:13px"><input type="checkbox" id="rundown" checked> the spring runs down at the end</label>
+  <div style="flex-basis:100%;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <input id="feelText" type="text" placeholder="how should it feel? e.g. tender and sad, grand and joyful, a quiet lullaby with no trumpet" aria-label="Feel" style="flex:1;min-width:220px;font:inherit;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:8px 12px">
+    <button id="setFeel">Set the feel</button>
+    <span id="feelChips" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--dim)"></span>
+  </div>
   <span id="rstatus">Feeds the chosen recording, 2.5 s at a time, through the live concert engine: it finds the beat and the box's loop, follows its speed, and the boards build up loop by loop. Then plays what the room would hear.</span>
 </div>
 <audio id="rehA" controls style="width:100%;margin:6px 0" hidden></audio>
@@ -169,21 +175,41 @@ $('pCon').onclick = () => { stop(); con.currentTime = 0; con.play(); requestAnim
 con.onpause = () => fetch('api/show', { method: 'POST', body: JSON.stringify({ stop: true }) });
 // ---------- rehearsal: the live concert engine in simulated real time ----------
 const reh = new Audio();
-$('reh').onclick = async () => {
-  stop(); $('reh').disabled = true; $('rstatus').textContent = 'rehearsing: the engine listens 2.5 s at a time and plays along (about 40 s)…'; const t = performance.now();
-  try { const r = await (await fetch('api/rehearse', { method: 'POST', body: JSON.stringify({ source: $('src').value, rundown: $('rundown').checked }) })).json(); if (r.error) throw new Error(r.error);
+let FEEL = {}, LASTRUN = null;      // the current feel (from "Set the feel"), and the seed + feel of the last rehearsal
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function chips(feel, by, why) {
+  const items = Object.entries(feel).filter(([k]) => k !== 'seed').map(([k, v]) => `${k}: ${Array.isArray(v) ? (v.length ? v.join(' → ') : 'none') : v}`);
+  $('feelChips').innerHTML = items.map((x) => `<span style="border:1px solid var(--line);border-radius:999px;padding:2px 9px;background:var(--card);color:var(--fg)">${esc(x)}</span>`).join('')
+    + (by ? `<span>${by === 'kiro' ? 'by Kiro' : 'default' + (why ? ' (' + esc(why) + ')' : '')}</span>` : '');
+}
+$('setFeel').onclick = async () => {
+  const text = $('feelText').value.trim(); if (!text) { FEEL = {}; chips(FEEL, 'default'); return; }
+  $('setFeel').disabled = true; $('feelChips').textContent = 'Kiro is reading your words…';
+  try { const r = await (await fetch('api/feel', { method: 'POST', body: JSON.stringify({ text }) })).json(); if (r.error) throw new Error(r.error);
+    FEEL = r.feel || {}; chips(FEEL, r.by, r.why); }
+  catch (e) { FEEL = {}; $('feelChips').textContent = 'could not set the feel: ' + e.message; }
+  $('setFeel').disabled = false;
+};
+async function rehearse(seed) {
+  stop(); $('reh').disabled = $('again').disabled = true; $('rstatus').textContent = 'rehearsing: the engine listens 2.5 s at a time and plays along (about 40 s)…'; const t = performance.now();
+  try { const body = { source: $('src').value, rundown: $('rundown').checked, feel: seed === undefined ? FEEL : LASTRUN.feel }; if (seed !== undefined) body.seed = seed;
+    const r = await (await fetch('api/rehearse', { method: 'POST', body: JSON.stringify(body) })).json(); if (r.error) throw new Error(r.error);
+    LASTRUN = { seed: r.seed, feel: Object.fromEntries(Object.entries(r.feel || {}).filter(([k]) => k !== 'seed')) };
     const bl = await (await fetch(r.url + '?' + Date.now())).blob(); reh.src = URL.createObjectURL(bl); $('pReh').disabled = false;
     const A = $('rehA'); A.src = reh.src; A.hidden = false; A.play().catch(() => {});
     const st = r.status, ins = r.in_step;
-    $('rstatus').textContent = `made in ${((performance.now() - t) / 1000).toFixed(0)} s · ${r.seconds} s of concert · boards in step with the box: ${Math.round(ins.violin_within_50ms * 100)}% of the violin's notes within 50 ms (median ${ins.violin_median_ms} ms) · longest silence ${r.longest_gap_s} s`;
+    $('rstatus').textContent = `made in ${((performance.now() - t) / 1000).toFixed(0)} s · seed ${r.seed} · ${r.seconds} s of concert · boards in step with the box: ${Math.round(ins.violin_within_50ms * 100)}% of the violin's notes within 50 ms (median ${ins.violin_median_ms} ms) · longest silence ${r.longest_gap_s} s`;
+    $('again').disabled = false;
     const sec = []; for (const b of r.blocks) if (!sec.length || sec[sec.length - 1].s !== b.section) sec.push({ s: b.section, t: b.start });
     $('rrep').innerHTML = `<b>Heard:</b> beat ${st.beat ? st.beat.bpm + ' bpm' : '?'}, ${st.meter || '?'}/4, key ${st.key}, the box's tune repeats every ${st.loop ? st.loop.seconds + ' s' : '?'} (found at ${st.loop ? st.loop.found_at + ' s' : '?'})`
       + `<br><b>Chords:</b> ${(st.chords || []).join(' · ')}<br><b>The concert:</b> ${sec.map((x) => `${x.t.toFixed(0)} s ${x.s}`).join(' → ')}${r.stopped_at ? ` → ${r.stopped_at.toFixed(0)} s the box stops: final chord` : ''}`
       + `<br><b>Speed followed:</b> ${r.box_rates.includes('1.00->0.75') ? 'the spring ran down to 0.75×; the boards ended at ' + st.tempo + '×' : 'steady'}<br><b>In step per block:</b> ${r.per_block.map((x) => `${x.start.toFixed(0)} s ${Math.round(x.violin_within_50ms * 100)}%`).join(' · ')}`
       + `<br><b>Log:</b> ${(st.log || []).join(' · ')}`;
   } catch (e) { $('rstatus').textContent = e.message; }
-  $('reh').disabled = false;
-};
+  $('reh').disabled = false; if (LASTRUN) $('again').disabled = false;
+}
+$('reh').onclick = () => rehearse();
+$('again').onclick = () => { if (LASTRUN) rehearse(LASTRUN.seed); };
 $('pReh').onclick = () => { stop(); const A = $('rehA'); A.currentTime = 0; A.play(); };
 // ---------- live: the concert engine listens on this phone and the boards play along on the same clock ----------
 let L = null;
@@ -202,7 +228,7 @@ $('live').onclick = async () => {
     out.connect(ctx.destination); const mute = ctx.createGain(); mute.gain.value = 0; proc.connect(mute); mute.connect(ctx.destination);
     srcN.connect(an); srcN.connect(proc);
     let buf = [], n = 0, last = 0, alive = true, playing = [], busy = false;
-    await fetch('api/engine/start', { method: 'POST' });
+    await fetch('api/engine/start', { method: 'POST', body: JSON.stringify({ feel: FEEL }) });
     const lat = () => (ctx.outputLatency || ctx.baseLatency || 0.08) + 0.04 - (+$('sync').value) / 1000;   // speaker + mic delay, plus your sync
     proc.onaudioprocess = (e) => { const d = e.inputBuffer.getChannelData(0); buf.push(new Float32Array(d)); n += d.length;
       if (n >= ctx.sampleRate * 2.5) { const all = new Float32Array(n); let o = 0; for (const x of buf) { all.set(x, o); o += x.length; } buf = []; const t0 = ctx.currentTime - n / ctx.sampleRate; n = 0;

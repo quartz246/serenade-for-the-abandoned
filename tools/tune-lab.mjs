@@ -4,7 +4,7 @@
 //   node tools/tune-lab.mjs          (127.0.0.1:8197; the hub proxies /ears/ here: server/kit-server.js)
 import http from 'node:http';
 import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -146,6 +146,42 @@ sf.write(sys.argv[2], np.concatenate(o, axis=1)[0], 22050, subtype='PCM_16')
   return res;
 }
 
+// ---------- feel: the owner's words -> the concert's settings, written by the no-tools Kiro agent .kiro/agents/concert-feel.json ----------
+const KIRO = process.env.KIRO_BIN || (process.env.HOME + '/.local/bin/kiro-cli');
+const SECTION_NAMES = ['soft', 'melody', 'counter', 'tutti', 'breath', 'grand'], ROLE_NAMES = ['strings', 'violin', 'bass', 'flute', 'trumpet', 'inner'];
+function cleanFeel(f) {     // keep only the known keys, inside their ranges
+  const o = {}; if (!f || typeof f !== 'object') return o;
+  const num = (v, lo, hi) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : undefined);
+  if (Array.isArray(f.form)) { const form = f.form.filter((s) => SECTION_NAMES.includes(s)).slice(0, 8); if (form.length >= 3) { if (form[0] !== 'soft') form.unshift('soft'); o.form = form.slice(0, 8); } }
+  if (Array.isArray(f.mute)) o.mute = [...new Set(f.mute.filter((r) => ROLE_NAMES.includes(r)))];
+  const i = num(f.intensity, 0.4, 1.3); if (i !== undefined) o.intensity = i;
+  if (['auto', 'waltz', 'legato'].includes(f.style)) o.style = f.style;
+  if (['auto', 'bright', 'dark'].includes(f.harmony)) o.harmony = f.harmony;
+  const rv = num(f.reverb, 0.15, 0.8); if (rv !== undefined) o.reverb = rv;
+  if (typeof f.drone === 'boolean') o.drone = f.drone;
+  const v = num(f.variety, 0, 1); if (v !== undefined) o.variety = v;
+  return o;
+}
+function firstJson(s) {     // the first balanced {...} that parses
+  for (let a = s.indexOf('{'); a >= 0; a = s.indexOf('{', a + 1)) { let d = 0, str = false, esc = false;
+    for (let k = a; k < s.length; k++) { const ch = s[k];
+      if (str) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') str = false; continue; }
+      if (ch === '"') str = true; else if (ch === '{') d++; else if (ch === '}' && --d === 0) { try { return JSON.parse(s.slice(a, k + 1)); } catch { break; } } } }
+  return null;
+}
+function kiroFeel(text) {
+  return new Promise((resolve) => {
+    let p, out = '', done = false; const end = (r) => { if (!done) { done = true; clearTimeout(t); resolve(r); } };
+    try { p = spawn(KIRO, ['chat', '--no-interactive', '--agent', 'concert-feel'], { cwd: ROOT, stdio: ['pipe', 'pipe', 'ignore'] }); } catch (e) { return resolve({ why: 'cannot start kiro-cli' }); }
+    const t = setTimeout(() => { try { p.kill('SIGKILL'); } catch {} end({ why: 'kiro timed out (45 s)' }); }, 45000);
+    p.on('error', () => end({ why: 'cannot start kiro-cli' }));
+    p.stdout.on('data', (d) => (out += d));
+    p.on('close', (code) => { const j = firstJson(out.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')), feel = j && cleanFeel(j);
+      end(code === 0 && feel && Object.keys(feel).length ? { feel } : { why: code !== 0 ? 'kiro exited with ' + code : 'no usable settings in the answer' }); });
+    p.stdin.on('error', () => {}); p.stdin.end(text);
+  });
+}
+
 const PAGE = fs.readFileSync(ROOT + 'web/ears/index.html', 'utf8');
 http.createServer(async (req, res) => {
   const p = new URL(req.url, 'http://x').pathname.replace(/^\/ears/, '') || '/';
@@ -162,9 +198,14 @@ http.createServer(async (req, res) => {
       let r; try { r = await fetch(VIOLIN_URL + '/concert', { method: 'POST', body: JSON.stringify({ melody: d.melody, seconds: d.seconds, original: src.path, out: WORK + key + '-concert.wav' }), signal: AbortSignal.timeout(120000) }); }
       catch { return json(503, { error: 'the instruments are not running' }); }
       const v = await r.json(); if (v.error) return json(500, v); SHOW[key] = v; return json(200, { ...v, url: 'api/audio/' + key + '-concert.wav', detected: d }); }
+    if (p === '/api/feel' && req.method === 'POST') { let b = ''; for await (const c of req) b += c; const text = String(JSON.parse(b || '{}').text || '').trim().slice(0, 500); if (!text) return json(400, { error: 'no text' });
+      const t0 = Date.now(), out = await kiroFeel(text);
+      if (out.feel) return json(200, { feel: out.feel, by: 'kiro', ms: Date.now() - t0 });
+      return json(200, { feel: {}, by: 'default', why: out.why, ms: Date.now() - t0 }); }
     if (p === '/api/rehearse' && req.method === 'POST') { let b = ''; for await (const c of req) b += c; const q = JSON.parse(b || '{}'), src = SOURCES[q.source]; if (!src) return json(400, { error: 'unknown source' });
-      const r = await (await fetch(VIOLIN_URL + '/engine/rehearse', { method: 'POST', body: JSON.stringify({ box: src.path, out: WORK + q.source + '-rehearse.wav', seconds: q.seconds || 80, rundown: q.rundown !== false }), signal: AbortSignal.timeout(170000) })).json();
-      return json(r.error ? 500 : 200, { ...r, url: 'api/audio/' + q.source + '-rehearse.wav' }); }
+      const seed = Number.isSafeInteger(q.seed) && q.seed >= 0 ? q.seed : Math.floor(Math.random() * 1e9), feel = { ...cleanFeel(q.feel), seed };
+      const r = await (await fetch(VIOLIN_URL + '/engine/rehearse', { method: 'POST', body: JSON.stringify({ box: src.path, out: WORK + q.source + '-rehearse.wav', seconds: q.seconds || 80, rundown: q.rundown !== false, feel }), signal: AbortSignal.timeout(170000) })).json();
+      return json(r.error ? 500 : 200, { ...r, feel, seed, url: 'api/audio/' + q.source + '-rehearse.wav' }); }
     if (p.startsWith('/api/engine/')) {        // the concert engine (tools/concert_engine.py in the instruments worker): feed, blocks, status, set
       const ch = []; for await (const c of req) ch.push(c); const q = new URL(req.url, 'http://x').search;
       const r = await fetch(VIOLIN_URL + '/engine/' + p.slice('/api/engine/'.length) + q, req.method === 'POST' ? { method: 'POST', body: Buffer.concat(ch) } : {});

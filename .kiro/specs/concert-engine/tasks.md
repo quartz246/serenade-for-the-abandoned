@@ -31,7 +31,7 @@ Status note: tasks 1–8 were written by hand (another AI coding assistant) on D
   template, harmony dark gives more minor chords than bright; mute removes the role from arrange's output; the same seed
   gives the same arrangement and a different seed a different one (voicing or form) when variety is 1; intensity scales the
   note amps. Then restart the worker and check a rehearsal still reports `late_blocks: 0` and `longest_gap_s: 0`. _R10, R11_
-- [ ] 13. **Feel from words (R10).** `.kiro/agents/concert-feel.json` (no tools; prompt: turn the owner's words into the feel
+- [x] 13. **Feel from words (R10).** (built by Kiro; API checks run on Dec 3, page not tried in a browser) `.kiro/agents/concert-feel.json` (no tools; prompt: turn the owner's words into the feel
   JSON of the design, only that JSON); `tools/tune-lab.mjs` `POST /api/feel` and the feel/seed on `/api/rehearse` per design;
   `web/ears/index.html`: Feel box, "Set the feel" with the settings as chips, Rehearse with a new seed each press, "Same
   again", Live concert sends the feel. Test: `curl -s -X POST localhost:8190/ears/api/feel -d '{"text":"tender and sad, no
