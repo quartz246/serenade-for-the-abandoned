@@ -29,3 +29,31 @@
 ## Measured (commit cdffd56, owner's box recording, 80 s steady + smooth run-down to 0.75×)
 - Loop found at 15 s (10.532 s, match 0.87); 0 s gaps; steady blocks 90–100% of violin notes within 50 ms (median 3–28 ms).
 - Run-down blocks 0–100% (mixed). Live (headless Chrome, fake mic): 4 of 14 blocks reached the page 0.3–1.4 s late.
+
+## Feel (R10, R11)
+A feel is a JSON object; every key optional, missing keys = the engine's defaults:
+```json
+{"form": ["soft", "melody", "counter", "tutti", "breath", "grand"],
+ "mute": ["trumpet"], "intensity": 1.0, "style": "auto", "harmony": "auto", "reverb": 0.42,
+ "drone": true, "variety": 0.5, "seed": 1234}
+```
+- `form`: the sections in order once the loop is found (names from SECTIONS); after the last, it keeps going round its
+  last three. `mute`: roles never used (strings, violin, bass, flute, trumpet, inner). `intensity`: 0.4–1.3, scales every
+  section's intensity. `style`: auto | waltz | legato. `harmony`: auto | bright (favour major chords) | dark (favour minor
+  chords) — a bias in the chord choice (± 0.12 × the bar's weight). `reverb`: 0.15–0.8, the hall's wet level in
+  `render_block`. `drone`: whether the strings hold a chord while the tune is being learned. `variety`: 0–1, how much each
+  performance varies. `seed`: integer; same seed + feel + recording = same concert.
+- Variety, all drawn from `numpy.random.default_rng(seed * 7919 + block_number)` so it is repeatable:
+  form — with probability `variety`, swap two neighbouring sections after the first (the first never moves) and pick the
+  repeating tail's next section at random among its last three; strings — pick among the 3 cheapest voicings with
+  probability `variety` (else the cheapest); flute — pick between the 2 nearest notes with probability `variety / 2`;
+  bass passing notes — on with probability `0.5 + variety / 2`; with style auto, flip waltz/legato for a section with
+  probability `0.3 × variety`.
+- Engine: `Engine(..., feel=None)`, `set_feel(feel)` (re-analyses the loop if already found), feel in `status()`.
+  Worker: `POST /engine/start {"feel": …}`, `POST /engine/rehearse {…, "feel": …}`; `render_block(…, reverb=…)`.
+- Words → feel: a Kiro agent `.kiro/agents/concert-feel.json` (no tools) returns only the JSON above; `tools/tune-lab.mjs`
+  `POST /api/feel {"text"}` runs `kiro-cli chat --no-interactive --agent concert-feel`, keeps only known keys within their
+  ranges, and answers `{feel, by: "kiro" | "default", ms}`. `/api/rehearse` takes `{source, rundown, feel, seed}` (a new
+  random seed when none) and answers with the feel and seed used.
+- Page `/ears/`: a Feel box + "Set the feel" (shows the settings as chips); Rehearse uses the feel and a new seed every
+  press; "Same again" repeats the last seed; Live concert sends the feel with `api/engine/start`.

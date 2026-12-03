@@ -23,3 +23,16 @@ Status note: tasks 1–8 were written by hand (another AI coding assistant) on D
 - [ ] 11. **Unit tests** `test/concert_engine_test.py` (plain asserts, runnable with the ddsp venv python): find_beat on a
   synthetic 0.5 s grid (±2 ms), find_loop on a repeated random note pattern (±10 ms), analyse picks I–IV–V–I on a
   synthetic cadence, voicing moves the least, the clock follows a synthetic 10% slow-down within 1%. _R2, R3, R4_
+- [ ] 12. **Feel + variety in the engine (R10, R11).** Per design "Feel": `tools/concert_engine.py` (feel in Engine,
+  set_feel, form/mute/intensity/style/harmony/drone/variety/seed, seeded variety in arrange and the form; feel in status;
+  `rehearse(..., feel=None)` passes it to the engine) and `tools/violin-worker.py` (`render_block(..., reverb=)`, feel on
+  `/engine/start` and `/engine/rehearse`). Test file `test/concert_feel_test.py` (plain asserts, run with
+  `~/venvs/ddsp/bin/python test/concert_feel_test.py`, importing `tools/concert_engine.py` only — no models): on a synthetic
+  template, harmony dark gives more minor chords than bright; mute removes the role from arrange's output; the same seed
+  gives the same arrangement and a different seed a different one (voicing or form) when variety is 1; intensity scales the
+  note amps. Then restart the worker and check a rehearsal still reports `late_blocks: 0` and `longest_gap_s: 0`. _R10, R11_
+- [ ] 13. **Feel from words (R10).** `.kiro/agents/concert-feel.json` (no tools; prompt: turn the owner's words into the feel
+  JSON of the design, only that JSON); `tools/tune-lab.mjs` `POST /api/feel` and the feel/seed on `/api/rehearse` per design;
+  `web/ears/index.html`: Feel box, "Set the feel" with the settings as chips, Rehearse with a new seed each press, "Same
+  again", Live concert sends the feel. Test: `curl -s -X POST localhost:8190/ears/api/feel -d '{"text":"tender and sad, no
+  trumpet"}'` returns a feel with harmony dark and trumpet muted; a rehearsal with that feel reports it back. _R10, R11_

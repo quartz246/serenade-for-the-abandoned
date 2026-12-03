@@ -22,3 +22,9 @@ what is heard. Kiro agents can read the concert and steer it while it plays.
   end) through the kit MCP server; changes apply from the next block.
 - **R9 Test ground.** `/ears/` "Rehearse live" runs the exact engine in simulated real time on a recording (optionally
   with the spring running down) and reports what was heard, the sections, in-step per block, gaps and late blocks.
+- **R10 Feel.** The owner says the feel he wants in plain words ("tender and sad", "grand and joyful", "a quiet lullaby,
+  no trumpet"); a Kiro agent turns the words into the concert's settings (see design: feel), shown back to him; rehearsals
+  and the live concert play with that feel.
+- **R11 Each time different.** Every rehearsal varies (the build-up order, voicings, counter-melody choices, waltz or
+  legato per section) from a seed, while staying in step with the box; the same seed + feel + recording plays the same
+  concert again ("Same again").
