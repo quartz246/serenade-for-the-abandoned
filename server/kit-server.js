@@ -92,7 +92,7 @@ export function attachKit({ say = () => {} } = {}) {
     if (p === '/strip') { res.writeHead(301, { location: '/strip/' }); res.end(); return true; }   // the page uses relative paths
     if (p.startsWith('/strip/')) return strip(req, res, url, out);
     if (p === '/minds') { res.writeHead(301, { location: '/minds/' }); res.end(); return true; }
-    if (p.startsWith('/minds/')) return local(req) ? strip(req, res, url, out, MINDS, 'the board minds pipe (kit/host/brain.cjs)') : out(403, { error: 'only on the owner\'s machine' });
+    if (p.startsWith('/minds/')) return strip(req, res, url, out, MINDS, 'the board minds pipe (kit/host/brain.cjs)');   // owner: the public domain is IP-locked to him at Cloudflare
     if (!p.startsWith('/kit/')) return false;
     if (p === '/kit/recipe.js') { res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' }); res.end(ENGINE); return true; }
     if (p === '/kit/api/examples') return out(200, examples());
