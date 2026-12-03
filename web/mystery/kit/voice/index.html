@@ -164,7 +164,7 @@
           pcm.push(out); have += n; $('lvl').style.width = Math.min(100, peak * 160) + '%';
         };
         src.connect(proc); proc.connect(ctx.destination);
-        clipTimer = setInterval(flush, 5000);
+        clipTimer = setInterval(flush, 2500);   // short clips: the boards answer sooner
         openEyes();                                                              // the back camera, for when the eyes are asked to look
         $('earsBtn').textContent = 'Stop listening'; $('earsBtn').className = 'on'; earsState('Listening');
         keepAwake();

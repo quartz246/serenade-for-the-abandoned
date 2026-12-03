@@ -121,8 +121,8 @@ export class Scene {
   }
   async hear(f) {
     const path = EARS + f;
-    let end; try { end = statSync(path).mtimeMs; } catch { return; }
-    const start = end - 5000;
+    let end, size; try { const st = statSync(path); end = st.mtimeMs; size = st.size; } catch { return; }
+    const clipMs = Math.max(1000, Math.round((size - 44) / 32)), start = end - clipMs;   // 16 kHz mono 16-bit
     const echo = start < this.speakingUntil || f.includes('-talking');   // a board was talking during this clip (the phone marks it)
     let r = null;
     try { r = await (await fetch(WORKER + '/hear', { method: 'POST', body: JSON.stringify({ path, speech: !echo }), signal: AbortSignal.timeout(20000) })).json(); } catch { return; }
@@ -135,7 +135,7 @@ export class Scene {
     else if (this.utter) { const u = this.utter.text; this.utter = null; this.onWords(u); }
     // music: a clip full of short tonal notes and no words
     const ns = r.music.notes;
-    if (start >= this.speakingUntil && !text && ns.length >= 5 && r.music.tonal >= 8) {   // not while a board is talking: its voice is not the box
+    if (start >= this.speakingUntil && !text && ns.length >= Math.max(3, Math.round(clipMs / 1000)) && r.music.tonal >= 8) {   // not while a board is talking: its voice is not the box
       for (const n of ns) this.notes.push({ at: start + n.t * 1000, midi: n.midi, amp: n.amp });
       this.musicClips.push(end);
       if (!this.tune && this.musicClips.length === 1) { this.lastActive = this.now(); this.hush(); }
@@ -146,7 +146,7 @@ export class Scene {
     if (this.musicClips.length >= 3 && !this.tune) this.event({ kind: 'music' });
     if (this.playing && !this.musicClips.some((t) => now - t < 12000)) this.event({ kind: 'music-stopped' });
   }
-  flushWords() { if (this.utter && this.now() - this.utter.at > 7000) { const u = this.utter.text; this.utter = null; this.onWords(u); } }
+  flushWords() { if (this.utter && this.now() - this.utter.at > 3000) { const u = this.utter.text; this.utter = null; this.onWords(u); } }
 
   // ---------- senses while watching ----------
   readings() {
@@ -278,7 +278,9 @@ export class Scene {
   async handle(e) {
     if (this.now() < (this.hushUntil || 0) && e.kind !== 'music') return;
     if (e.kind === 'words') { const lr = parseLight(e.text); if (lr) { const said = await applyLight(lr); this.speak('lights', said); return; }
-      const o = addressed(e.text, this.organs); if (o && BOARD_IPS[o.board]) return this.direct(o, e.text); return this.round(`The person just said: "${e.text}"`); }
+      const o = addressed(e.text, this.organs);
+      if (!o) this.speak('lights', ['Yes, sir?', 'Mm, one moment, sir.', 'I am here, sir.'][Math.floor(Math.random() * 3)]);   // at once, while Kiro thinks
+      if (o && BOARD_IPS[o.board]) return this.direct(o, e.text); return this.round(`The person just said: "${e.text}"`); }
     if (e.kind === 'sense') {
       const t = await this.sense(e.organ, 'something changed, tell board 1', e.change);
       if (t) this.speak(e.organ, t);
