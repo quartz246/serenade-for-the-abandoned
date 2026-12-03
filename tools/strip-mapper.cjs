@@ -37,7 +37,7 @@ function status() {
 
 // ---------------- senses: heart (winding) + light (candle), server-side, every 200 ms -> web/mystery/live/senses.json ----------------
 const LIVE = path.join(ROOT, 'web', 'mystery', 'live'), SENSES = path.join(LIVE, 'senses.json'), CFG = path.join(ROOT, 'data', 'senses-config.json');
-let cfg = { heartThr: 5, teach: { still: [], wind: [], dark: [], candle: [] }, candleThr: null };
+let cfg = { heartThr: 5, heartOffsetMm: -125, teach: { still: [], wind: [], dark: [], candle: [] }, candleThr: null };
 try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(CFG, 'utf8')) }; } catch (e) {}
 const saveCfg = () => { fs.writeFileSync(CFG + '.tmp', JSON.stringify(cfg, null, 1)); fs.renameSync(CFG + '.tmp', CFG); };
 const rd = f => { try { return JSON.parse(fs.readFileSync(path.join(LIVE, f), 'utf8')); } catch (e) { return null; } };
@@ -57,13 +57,13 @@ function heartSense() {
   if (!bm || !bs) return { fresh, score: null };
   const score = (Math.max(...bm) - Math.min(...bm)) + 6 * (Math.max(...bs) - Math.min(...bs));
   // too far / weak echo over the last 2 s (e.g. the glass box at ~23 cm gives ~2.3): too noisy to feel the arm, so it never says winding
-  const echo2 = median(d.sig.slice(-50)), aimed = echo2 >= 3;   // measured: arm area echo ~23, glass box ~10, empty space ~1.3
+  const echo2 = median(d.sig.slice(-50)), aimed = echo2 >= 0.8;   // only truly empty space counts as not aimed (owner Dec 2: box at 10 cm, echo ~2.3, is the setup)   // measured: arm area echo ~23, glass box ~10, empty space ~1.3
   if (!aimed) { heartState.above = 0; heartState.below++; if (heartState.winding) { heartState.winding = false; heartState.since = Date.now(); }
     return { fresh, winding: false, aimed: false, echo: +echo2.toFixed(2), score: +score.toFixed(2), thr: +cfg.heartThr.toFixed(2), since: heartState.since, mm: d.med[d.med.length - 1] }; }
   if (score > cfg.heartThr) { heartState.above++; heartState.below = 0; } else { heartState.below++; heartState.above = 0; }
   const next = heartState.above >= 3 ? true : heartState.below >= 8 ? false : heartState.winding;   // ~0.6 s to say winding, ~1.6 s to say still
   if (next !== heartState.winding) { heartState.winding = next; heartState.since = Date.now(); }
-  return { fresh, winding: fresh && heartState.winding, aimed: true, echo: +echo2.toFixed(2), score: +score.toFixed(2), thr: +cfg.heartThr.toFixed(2), since: heartState.since, mm: d.med[d.med.length - 1] };
+  return { fresh, winding: fresh && heartState.winding, aimed: true, echo: +echo2.toFixed(2), score: +score.toFixed(2), thr: +cfg.heartThr.toFixed(2), since: heartState.since, mm: d.med[d.med.length - 1] + (cfg.heartOffsetMm || 0) };
 }
 function lightSense() {
   const d = rd('g3.json'); if (!d || !d.latest || !d.amb) return { fresh: false, candle: null };

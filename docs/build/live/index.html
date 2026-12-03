@@ -133,7 +133,8 @@ function render() {
   $('link').innerHTML = `<i class="dot" style="background:${fresh ? css('--ok') : css('--bad')}"></i>${fresh ? 'live' : (data ? (data.status === 'live' ? 'stale' : data.status) : 'no data')}`;
   $('rate').textContent = data ? data.rate : '–';
   if (!data || !data.mm.length) { draw(); return; }
-  const mm = data.latest[1], cm = mm / 10;
+  const OFFSET = -125;   // calibration: owner measured the box at 10 cm where the sensor reports ~22.5 cm
+  const mm = data.latest[1] + OFFSET, cm = mm / 10;
   $('mm').innerHTML = (mm >= 8000 ? '–' : cm.toFixed(1)) + '<small>cm</small>';
   const last5 = data.mm.slice(-150), lo = Math.min(...last5), hi = Math.max(...last5);
   $('range').textContent = `${(lo / 10).toFixed(1)}–${(hi / 10).toFixed(1)} cm`;
@@ -179,7 +180,7 @@ const HALF = 12.5 * Math.PI / 180;
 function sees() {
   const svg = $('side');
   if (!data || !data.latest) { svg.innerHTML = ''; return; }
-  const n = data.med.length, d = data.med[n - 1], none = d >= 8000;
+  const n = data.med.length, d = data.med[n - 1] >= 8000 ? 9999 : data.med[n - 1] - 125, none = d >= 8000;
   const sig = data.sig.slice(-10).reduce((a, b) => a + b, 0) / Math.min(10, n), amb = data.amb[n - 1];
   const scaleMax = none ? 400 : Math.max(300, Math.ceil(d * 1.25 / 100) * 100); // mm across the drawing
   const X0 = 70, X1 = 580, CY = 130, k = (X1 - X0) / scaleMax, dx = none ? X1 : X0 + d * k;
