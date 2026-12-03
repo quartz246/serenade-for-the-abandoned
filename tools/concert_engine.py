@@ -798,6 +798,23 @@ def rehearse(make_engine, path, out, write_room, load, detect_all, seconds=80, r
         if b['id'] not in cache:
             y, _ = sf.read(b['path'], dtype='float32'); cache[b['id']] = np.stack([y, y], 1) if y.ndim == 1 else y
         return cache[b['id']]
+    def piece_lamps(n):
+        """per-board loudness for piece n's time span at 10 fps: the max over the blocks that sound in it, 0 where nothing plays"""
+        fps = 10; nfr = int(piece_s * fps); t_a = n * piece_s; env = {}; tracks = {}
+        for b in eng.blocks:
+            if b.get('kind') != 'music' or b.get('dropped') or 'path' not in b or not b.get('env'): continue
+            bf = b.get('fps') or fps; end = b['start'] + max(len(e) for e in b['env'].values()) / bf
+            if b.get('cut') is not None: end = min(end, b['cut'] + 0.5)
+            if b['start'] >= t_a + piece_s or end <= t_a: continue
+            for k in b.get('tracks', []): tracks[k['board']] = k.get('color')
+            for bd, e in b['env'].items():
+                row = env.setdefault(int(bd), [0.0] * nfr)
+                for j in range(nfr):
+                    t = t_a + j / fps
+                    if t < b['start'] or t >= end: continue
+                    i = int((t - b['start']) * bf)
+                    if i < len(e): row[j] = max(row[j], e[i])
+        return {'env': {str(k): v for k, v in env.items()}, 'fps': fps, 'tracks': [{'board': k, 'color': c} for k, c in tracks.items()]}
     def write_piece(n):
         a, e = n * piece_s * SR, min(N, (n + 1) * piece_s * SR); m = int(0.1 * SR); a0 = max(0, a - m); e0 = min(N, e + m)
         bd = np.zeros((e0 - a0, 2), np.float32)
@@ -814,7 +831,7 @@ def rehearse(make_engine, path, out, write_room, load, detect_all, seconds=80, r
         bs = bx_up[a * up:e * up]; r[:len(bs)] += bs[:, None]
         peak[0] = max(peak[0], float(np.abs(r).max())); r = np.clip(r / max(1.0, peak[0] / 0.95), -1, 1)
         write_room(piece_path(n), r, out_sr); pcs.append(r)
-        if on_piece: on_piece(n, piece_path(n))
+        if on_piece: on_piece(n, piece_path(n), piece_lamps(n))
     while t + chunk <= total + 1e-6:
         a = time.time(); eng.feed(box[int(t * SR):int((t + chunk) * SR)], t); feeds.append(time.time() - a); t += chunk
         while stream and (len(pcs) + 1) * piece_s <= t - 3.0 and (len(pcs) + 1) * piece_s * SR <= N: write_piece(len(pcs))

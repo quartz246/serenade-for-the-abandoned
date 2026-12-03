@@ -194,7 +194,12 @@ async function applyFeel() {     // the Feel box's words -> settings (Kiro), unl
 }
 $('setFeel').onclick = () => { FEELTEXT = '\u0000'; return applyFeel(); };      // pressing the button always asks again
 let RAC = null, RUN = 0;     // the AudioContext the streamed rehearsal plays on, and the id of the run that owns it
-function stopReh() { RUN++; if (RAC) { RAC.close().catch(() => {}); RAC = null; } }
+let RPLAY = [];      // the streamed rehearsal's pieces with their lamp envelopes: {start, dur, b}
+function stopReh() { const had = !!RAC; RUN++; RPLAY = []; if (RAC) { RAC.close().catch(() => {}); RAC = null; } if (had) fetch('api/show', { method: 'POST', body: JSON.stringify({ stop: true }) }); lampsOff(); }
+function lampsOff() { for (const [b, , , c] of LBOARDS) lamp(b, c, 0); }
+function rehAnim() { if (!RAC) return; const now = RAC.currentTime; RPLAY = RPLAY.filter((p) => p.start + p.dur > now - 1);
+  for (const [b, , , c] of LBOARDS) { let v = 0; for (const p of RPLAY) if (p.start <= now && now < p.start + p.dur && p.b.env[b]) v = Math.max(v, p.b.env[b][Math.floor((now - p.start) * p.b.fps)] || 0); lamp(b, c, v); }
+  requestAnimationFrame(rehAnim); }
 function showReport(r, t) {
   const st = r.status, ins = r.in_step;
   $('rstatus').textContent = `made in ${((performance.now() - t) / 1000).toFixed(0)} s · seed ${LASTRUN.seed} · ${r.seconds} s of concert · boards in step with the box: ${Math.round(ins.violin_within_50ms * 100)}% of the violin's notes within 50 ms (median ${ins.violin_median_ms} ms) · longest silence ${r.longest_gap_s} s`;
@@ -210,7 +215,7 @@ async function rehearse(seed) {
   try { const body = { source: $('src').value, rundown: $('rundown').checked, stream: true, feel: seed === undefined ? FEEL : LASTRUN.feel }; if (seed !== undefined) body.seed = seed;
     const r = await (await fetch('api/rehearse', { method: 'POST', body: JSON.stringify(body) })).json(); if (r.error) throw new Error(r.error);
     LASTRUN = { seed: r.seed, feel: Object.fromEntries(Object.entries(r.feel || {}).filter(([k]) => k !== 'seed')) };
-    const ctx = RAC = new AudioContext(); let t0 = null, got = 0, last = null;   // piece n plays at t0 + 4 n on one clock
+    const ctx = RAC = new AudioContext(); RPLAY = []; rehAnim(); let t0 = null, got = 0, last = null;   // piece n plays at t0 + 4 n on one clock
     for (;;) {
       if (run !== RUN) return;
       const s = await (await fetch('api/engine/rehearse-status?id=' + r.id + '&' + Date.now())).json(); if (s.error) throw new Error(s.error);
@@ -218,7 +223,9 @@ async function rehearse(seed) {
       while (got < s.pieces.length) {
         const n = got++, buf = await ctx.decodeAudioData(await (await fetch(s.pieces[n])).arrayBuffer()); if (run !== RUN) return;
         if (t0 === null) { t0 = ctx.currentTime + 1.5; $('rstatus').textContent = 'playing while the engine is still rehearsing…'; }
-        const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.start(Math.max(ctx.currentTime + 0.02, t0 + n * s.piece_seconds));
+        const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); const at = Math.max(ctx.currentTime + 0.02, t0 + n * s.piece_seconds); src.start(at);
+        const lp = (s.lamps || [])[n]; if (lp && lp.env) { const pc = { start: at, dur: s.piece_seconds, b: lp }; RPLAY.push(pc);
+          setTimeout(() => run === RUN && fetch('api/live/playing', { method: 'POST', body: JSON.stringify({ block: { tracks: lp.tracks, env: lp.env, fps: lp.fps, seconds: s.piece_seconds } }) }), Math.max(0, (at - ctx.currentTime) * 1000)); }
       }
       if (s.done) { if (run !== RUN) return; if (s.error) throw new Error(s.error); last = s; break; }
       await new Promise((ok) => setTimeout(ok, 500));

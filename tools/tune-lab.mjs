@@ -213,7 +213,7 @@ http.createServer(async (req, res) => {
       const ch = []; for await (const c of req) ch.push(c); const q = new URL(req.url, 'http://x').search;
       const r = await fetch(VIOLIN_URL + '/engine/' + p.slice('/api/engine/'.length) + q, req.method === 'POST' ? { method: 'POST', body: Buffer.concat(ch) } : {});
       let v = await r.json();
-      if (v && Array.isArray(v.pieces)) v = { ...v, pieces: v.pieces.map((f) => 'api/audio/' + f), url: v.full ? 'api/audio/' + v.full : undefined, full: undefined };   // rehearse-status
+      if (v && Array.isArray(v.pieces)) v = { ...v, pieces: v.pieces.map((f) => 'api/audio/' + f), lamps: v.lamps, url: v.full ? 'api/audio/' + v.full : undefined, full: undefined };   // rehearse-status
       if (Array.isArray(v)) v = v.map((b) => b.path ? { ...b, url: 'api/audio/' + b.path.split('/').pop(), path: undefined } : b);
       return json(r.status, v); }
     if (p === '/api/live/clip' && req.method === 'POST') { const ch = []; for await (const c of req) ch.push(c); return json(200, await liveClip(Buffer.concat(ch))); }

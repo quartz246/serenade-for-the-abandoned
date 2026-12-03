@@ -390,7 +390,7 @@ STREAMS = {}; STREAM_LOCK = threading.Lock()   # streamed rehearsals by id (the 
 def start_stream(b):
     """a rehearsal in a thread that writes its 4 s pieces as they become final; see CE.rehearse"""
     import uuid
-    rid = uuid.uuid4().hex[:10]; st = {'pieces': [], 'done': False}
+    rid = uuid.uuid4().hex[:10]; st = {'pieces': [], 'info': [], 'done': False}
     with STREAM_LOCK:
         STREAMS[rid] = st
         for old in list(STREAMS)[:-4]:
@@ -400,8 +400,8 @@ def start_stream(b):
     def run():
         try:
             t0 = time.time()
-            def on_piece(n, path):
-                with STREAM_LOCK: st['pieces'].append(os.path.basename(path))
+            def on_piece(n, path, info=None):
+                with STREAM_LOCK: st['pieces'].append(os.path.basename(path)); st['info'].append(info or {})
             r = CE.rehearse(lambda: make_engine(live=False, prefix='rehearse'), b['box'], b['out'], lambda p, a, r=SR: sf.write(p, a, r, subtype='PCM_16'), load16,
                             lambda x: detect(x), seconds=float(b.get('seconds', 80)), rundown=bool(b.get('rundown', True)), feel=b.get('feel'), no_loop=bool(b.get('no_loop', False)),
                             piece_path=lambda n: os.path.join(LAB, f'rehearse-{rid}-{n}.wav'), on_piece=on_piece)
@@ -474,7 +474,7 @@ class H(BaseHTTPRequestHandler):
             if op == 'rehearse-status':
                 st = STREAMS.get((q.get('id') or [''])[0])
                 if st is None: return self.send_json(404, {'error': 'unknown rehearsal'})
-                with STREAM_LOCK: return self.send_json(200, {'pieces': list(st['pieces']), 'piece_seconds': 4, 'done': st['done'], **{k: st[k] for k in ('report', 'full', 'error') if k in st}})
+                with STREAM_LOCK: return self.send_json(200, {'pieces': list(st['pieces']), 'lamps': list(st['info']), 'piece_seconds': 4, 'done': st['done'], **{k: st[k] for k in ('report', 'full', 'error') if k in st}})
             if op == 'blocks': return self.send_json(200, ENGINE.blocks_after(int(q.get('after', ['0'])[0])))
             return self.send_json(404, {'error': 'unknown op'})
         o = b'{"ok":true}'; self.send_response(200); self.send_header('content-type', 'application/json'); self.end_headers(); self.wfile.write(o)
