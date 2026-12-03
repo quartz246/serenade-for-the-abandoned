@@ -33,6 +33,7 @@ canvas{display:block}
   <button id="pReh" disabled>▶ Rehearsal: box + boards</button>
   <span id="rstatus">Feeds the chosen recording through the exact live process and plays what the room would hear.</span>
 </div>
+<audio id="rehA" controls style="width:100%;margin:6px 0" hidden></audio>
 <div class="mel" id="rrep"></div>
 <p class="s">Press the button: the ML ears (basic-pitch) listen to the recording and write down every note they hear. On the waltz the real notes are known, so the lab scores the ears.</p>
 <div class="bar">
@@ -170,12 +171,13 @@ $('reh').onclick = async () => {
   stop(); $('reh').disabled = true; $('rstatus').textContent = 'rehearsing: listening to 64 s in 8 s windows, the boards playing each…'; const t = performance.now();
   try { const r = await (await fetch('api/rehearse', { method: 'POST', body: JSON.stringify({ source: $('src').value }) })).json(); if (r.error) throw new Error(r.error);
     const bl = await (await fetch(r.url + '?' + Date.now())).blob(); reh.src = URL.createObjectURL(bl); $('pReh').disabled = false;
+    const A = $('rehA'); A.src = reh.src; A.hidden = false; A.play().catch(() => {});   // a player right there, playing at once
     $('rstatus').textContent = `rehearsal made in ${((performance.now() - t) / 1000).toFixed(1)} s · ${r.seconds} s · longest silence from the boards: ${r.longest_gap_s} s · first board at ${r.first_board_at} s`;
     $('rrep').innerHTML = r.windows.map((w) => w.fill !== undefined ? `window ${w.window}: no music heard → ${w.fill ? 'the boards repeat the last phrase' : 'quiet'}` : `window ${w.window}: ${w.count} instrument${w.count > 1 ? 's' : ''} · chords ${w.chords.join(' ')} · levels ${Object.entries(w.levels).map(([k, v]) => k + ' ' + v + ' dB').join(', ')}`).join('<br>');
   } catch (e) { $('rstatus').textContent = e.message; }
   $('reh').disabled = false;
 };
-$('pReh').onclick = () => { stop(); reh.currentTime = 0; reh.play(); };
+$('pReh').onclick = () => { stop(); const A = $('rehA'); A.currentTime = 0; A.play(); };
 // ---------- live: phrases on a fixed timeline, never a gap (a window with no music repeats the last phrase) ----------
 let L = null;
 const LBOARDS = [[3, 'light', 'music box (live)', '#ff9f1c'], [4, 'voice', 'violin', '#3dff8a'], [2, 'heart', 'sax', '#ff4d6d'], [5, 'eyes', 'flute', '#2ec4ff'], [1, 'lights', 'trumpet', '#ffd27a'], [6, 'ears', 'flute 2', '#f8bbd0']];
