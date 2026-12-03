@@ -9,6 +9,7 @@ import { readdirSync, readFileSync, writeFileSync, existsSync, statSync } from '
 import { fileURLToPath } from 'node:url';
 import { askAgent, writePart, look } from './serenade-ai.js';
 import { MOOD_ASK, parseMood } from './moods.js';
+import { parseLight, applyLight } from './light-ask.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const EARS = ROOT + 'data/ears/phone/';
@@ -276,7 +277,8 @@ export class Scene {
   }
   async handle(e) {
     if (this.now() < (this.hushUntil || 0) && e.kind !== 'music') return;
-    if (e.kind === 'words') { const o = addressed(e.text, this.organs); if (o && BOARD_IPS[o.board]) return this.direct(o, e.text); return this.round(`The person just said: "${e.text}"`); }
+    if (e.kind === 'words') { const lr = parseLight(e.text); if (lr) { const said = await applyLight(lr); this.speak('lights', said); return; }
+      const o = addressed(e.text, this.organs); if (o && BOARD_IPS[o.board]) return this.direct(o, e.text); return this.round(`The person just said: "${e.text}"`); }
     if (e.kind === 'sense') {
       const t = await this.sense(e.organ, 'something changed, tell board 1', e.change);
       if (t) this.speak(e.organ, t);
