@@ -385,6 +385,33 @@ def load16(path):
 def write_block(path, audio): sf.write(path, audio, SR, subtype='PCM_16')
 def make_engine(live=True, prefix='engine', feel=None): return CE.Engine(detect, render_block, write_block, lambda i: os.path.join(LAB, f'{prefix}-{i % 40}.wav'), live=live, feel=feel)
 ENGINE = None
+STREAMS = {}; STREAM_LOCK = threading.Lock()   # streamed rehearsals by id (the last 4 are kept)
+
+def start_stream(b):
+    """a rehearsal in a thread that writes its 4 s pieces as they become final; see CE.rehearse"""
+    import uuid
+    rid = uuid.uuid4().hex[:10]; st = {'pieces': [], 'done': False}
+    with STREAM_LOCK:
+        STREAMS[rid] = st
+        for old in list(STREAMS)[:-4]:
+            for pth in STREAMS.pop(old)['pieces']:
+                try: os.remove(os.path.join(LAB, pth))
+                except OSError: pass
+    def run():
+        try:
+            t0 = time.time()
+            def on_piece(n, path):
+                with STREAM_LOCK: st['pieces'].append(os.path.basename(path))
+            r = CE.rehearse(lambda: make_engine(live=False, prefix='rehearse'), b['box'], b['out'], lambda p, a, r=SR: sf.write(p, a, r, subtype='PCM_16'), load16,
+                            lambda x: detect(x), seconds=float(b.get('seconds', 80)), rundown=bool(b.get('rundown', True)), feel=b.get('feel'),
+                            piece_path=lambda n: os.path.join(LAB, f'rehearse-{rid}-{n}.wav'), on_piece=on_piece)
+            r['ms'] = int((time.time() - t0) * 1000)
+            with STREAM_LOCK: st['report'] = r; st['full'] = os.path.basename(b['out']); st['done'] = True
+        except Exception as e:
+            import traceback; traceback.print_exc()
+            with STREAM_LOCK: st['error'] = f'{type(e).__name__}: {e}'; st['done'] = True
+    threading.Thread(target=run, daemon=True).start()
+    return rid
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -428,6 +455,7 @@ class H(BaseHTTPRequestHandler):
                 if sr != SR: import librosa; x = librosa.resample(x, orig_sr=sr, target_sr=SR)
                 return self.send_json(200, ENGINE.feed(x, float(q.get('t', ['0'])[0])))
             if op == 'set': return self.send_json(200, ENGINE.set(json.loads(raw or b'{}')))
+            if op == 'rehearse' and json.loads(raw or b'{}').get('stream'): return self.send_json(200, {'id': start_stream(json.loads(raw))})
             if op == 'rehearse':
                 b = json.loads(raw or b'{}'); t0 = time.time()
                 r = CE.rehearse(lambda: make_engine(live=False, prefix='rehearse'), b['box'], b['out'], lambda p, a, r=SR: sf.write(p, a, r, subtype='PCM_16'), load16,
@@ -443,6 +471,10 @@ class H(BaseHTTPRequestHandler):
             u = urlparse(self.path); q = parse_qs(u.query); op = u.path[len('/engine/'):]
             if ENGINE is None: ENGINE = make_engine(live=True)
             if op == 'status': return self.send_json(200, ENGINE.status())
+            if op == 'rehearse-status':
+                st = STREAMS.get((q.get('id') or [''])[0])
+                if st is None: return self.send_json(404, {'error': 'unknown rehearsal'})
+                with STREAM_LOCK: return self.send_json(200, {'pieces': list(st['pieces']), 'piece_seconds': 4, 'done': st['done'], **{k: st[k] for k in ('report', 'full', 'error') if k in st}})
             if op == 'blocks': return self.send_json(200, ENGINE.blocks_after(int(q.get('after', ['0'])[0])))
             return self.send_json(404, {'error': 'unknown op'})
         o = b'{"ok":true}'; self.send_response(200); self.send_header('content-type', 'application/json'); self.end_headers(); self.wfile.write(o)

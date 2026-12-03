@@ -36,7 +36,7 @@ Status note: tasks 1–8 were written by hand (another AI coding assistant) on D
   `web/ears/index.html`: Feel box, "Set the feel" with the settings as chips, Rehearse with a new seed each press, "Same
   again", Live concert sends the feel. Test: `curl -s -X POST localhost:8190/ears/api/feel -d '{"text":"tender and sad, no
   trumpet"}'` returns a feel with harmony dark and trumpet muted; a rehearsal with that feel reports it back. _R10, R11_
-- [ ] 14. **Rehearse plays as it goes (R12).** Per design "Rehearse streaming": `tools/concert_engine.py` (rehearse
+- [x] 14. (built by Kiro; streamed + non-streamed rehearsal checked through the lab on Dec 3, page parsed but not tried in a browser) **Rehearse plays as it goes (R12).** Per design "Rehearse streaming": `tools/concert_engine.py` (rehearse
   writes pieces as they become final, keeps the full file and report at the end), `tools/violin-worker.py` (stream flag,
   thread, `/engine/rehearse-status`), `tools/tune-lab.mjs` (passthrough, `stream`), `web/ears/index.html` (play pieces as
   they arrive, report + full player at the end). Test: a streamed rehearsal of `box` gives its first piece within 8 s of the

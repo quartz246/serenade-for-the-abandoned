@@ -663,21 +663,49 @@ def box_stream(path, seconds, rundown, load):
         s = np.concatenate([s] + out + [np.zeros(int(6 * SR), np.float32)]); rates += ['1.00->0.75']
     return s, rates
 
-def rehearse(make_engine, path, out, write_room, load, detect_all, seconds=80, rundown=True, chunk=2.5, out_sr=32000, feel=None):
+def rehearse(make_engine, path, out, write_room, load, detect_all, seconds=80, rundown=True, chunk=2.5, out_sr=32000, feel=None, piece_path=None, on_piece=None, piece_s=4):
+    """piece_path(n) + on_piece(n, path): stream mode. The room mix is written in final pieces of piece_s seconds as soon as it
+    is final (up to t - 3 s after a feed that ends at t); the full file is the pieces joined (same sound, same levels)"""
     box, rates = box_stream(path, seconds, rundown, load)
     eng = make_engine()
     if feel is not None: eng.set_feel(feel)
     eng.tick = chunk; t = 0.0; feeds = []; total = len(box) / SR
+    import soundfile as sf
+    from scipy.signal import resample_poly
+    up = out_sr // SR; N = int((total + 8) * SR)
+    stream = piece_path is not None; pcs = []; peak = [0.0]; cache = {}
+    if stream:
+        bx_up = resample_poly(box, up, 1).astype(np.float32); bx_up = bx_up / (np.abs(bx_up).max() + 1e-9) * 0.55
+    def block_y(b):
+        if b['id'] not in cache:
+            y, _ = sf.read(b['path'], dtype='float32'); cache[b['id']] = np.stack([y, y], 1) if y.ndim == 1 else y
+        return cache[b['id']]
+    def write_piece(n):
+        a, e = n * piece_s * SR, min(N, (n + 1) * piece_s * SR); m = int(0.1 * SR); a0 = max(0, a - m); e0 = min(N, e + m)
+        bd = np.zeros((e0 - a0, 2), np.float32)
+        for b in eng.blocks:
+            if b.get('kind') != 'music' or b.get('dropped') or 'path' not in b: continue
+            y = block_y(b); s0 = int(b['start'] * SR)
+            if 'cut' in b:
+                c = int((b['cut'] - b['start']) * SR); f = int(0.5 * SR)
+                if c <= 0: continue
+                y = y[:c + f].copy(); y[c:c + f] *= np.linspace(1, 0, len(y[c:c + f]))[:, None]
+            lo, hi = max(s0, a0), min(s0 + len(y), e0)
+            if s0 >= 0 and hi > lo: bd[lo - a0:hi - a0] += y[lo - s0:hi - s0]
+        r = resample_poly(bd, up, 1, axis=0).astype(np.float32)[(a - a0) * up:(a - a0) * up + (e - a) * up]
+        bs = bx_up[a * up:e * up]; r[:len(bs)] += bs[:, None]
+        peak[0] = max(peak[0], float(np.abs(r).max())); r = np.clip(r / max(1.0, peak[0] / 0.95), -1, 1)
+        write_room(piece_path(n), r, out_sr); pcs.append(r)
+        if on_piece: on_piece(n, piece_path(n))
     while t + chunk <= total + 1e-6:
         a = time.time(); eng.feed(box[int(t * SR):int((t + chunk) * SR)], t); feeds.append(time.time() - a); t += chunk
+        while stream and (len(pcs) + 1) * piece_s <= t - 3.0 and (len(pcs) + 1) * piece_s * SR <= N: write_piece(len(pcs))
     # assemble what the room hears: the box + every block that was ready in time (cut where the box stopped)
     N = int((total + 8) * SR); boards = np.zeros((N, 2), np.float32); used = []
     late = 0
     for b in eng.blocks:
         if b.get('kind') != 'music' or b.get('dropped') or 'path' not in b: continue
-        y = b['audio_cache'] if 'audio_cache' in b else None
-        import soundfile as sf
-        y, _ = sf.read(b['path'], dtype='float32')
+        y = block_y(b) if stream else sf.read(b['path'], dtype='float32')[0]
         if y.ndim == 1: y = np.stack([y, y], 1)
         if 'cut' in b:
             c = int((b['cut'] - b['start']) * SR); f = int(0.5 * SR)
@@ -687,10 +715,13 @@ def rehearse(make_engine, path, out, write_room, load, detect_all, seconds=80, r
         if s < 0 or s >= N: continue
         boards[s:e] += y[:e - s]; used.append(b)
         if b.get('planned_at') is not None and b['planned_at'] + b.get('render_ms', 0) / 1000.0 > b['start'] - 1.0: late += 1
-    from scipy.signal import resample_poly
-    up = out_sr // SR; room = resample_poly(boards, up, 1, axis=0).astype(np.float32)
-    bx = resample_poly(box, up, 1).astype(np.float32); room[:len(bx)] += (bx / (np.abs(bx).max() + 1e-9) * 0.55)[:, None]
-    write_room(out, room / max(1.0, np.abs(room).max() / 0.95), out_sr)
+    if stream:
+        while len(pcs) * piece_s * SR < N: write_piece(len(pcs))
+        write_room(out, np.concatenate(pcs), out_sr)
+    else:
+        room = resample_poly(boards, up, 1, axis=0).astype(np.float32)
+        bx = resample_poly(box, up, 1).astype(np.float32); room[:len(bx)] += (bx / (np.abs(bx).max() + 1e-9) * 0.55)[:, None]
+        write_room(out, room / max(1.0, np.abs(room).max() / 0.95), out_sr)
     # how in step: the violin's notes against the box's notes (heard on the whole recording at once)
     truth = detect_all(box); tr = sorted(n['t'] for n in truth)
     tpc = {}

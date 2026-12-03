@@ -204,12 +204,16 @@ http.createServer(async (req, res) => {
       return json(200, { feel: {}, by: 'default', why: out.why, ms: Date.now() - t0 }); }
     if (p === '/api/rehearse' && req.method === 'POST') { let b = ''; for await (const c of req) b += c; const q = JSON.parse(b || '{}'), src = SOURCES[q.source]; if (!src) return json(400, { error: 'unknown source' });
       const seed = Number.isSafeInteger(q.seed) && q.seed >= 0 ? q.seed : Math.floor(Math.random() * 1e9), feel = { ...cleanFeel(q.feel), seed };
-      const r = await (await fetch(VIOLIN_URL + '/engine/rehearse', { method: 'POST', body: JSON.stringify({ box: src.path, out: WORK + q.source + '-rehearse.wav', seconds: q.seconds || 80, rundown: q.rundown !== false, feel }), signal: AbortSignal.timeout(170000) })).json();
+      const stream = q.stream === true;
+      const r = await (await fetch(VIOLIN_URL + '/engine/rehearse', { method: 'POST', body: JSON.stringify({ box: src.path, out: WORK + q.source + '-rehearse.wav', seconds: q.seconds || 80, rundown: q.rundown !== false, feel, stream }), signal: AbortSignal.timeout(170000) })).json();
+      if (stream) return json(r.error ? 500 : 200, { ...r, feel, seed });
       return json(r.error ? 500 : 200, { ...r, feel, seed, url: 'api/audio/' + q.source + '-rehearse.wav' }); }
     if (p.startsWith('/api/engine/')) {        // the concert engine (tools/concert_engine.py in the instruments worker): feed, blocks, status, set
       const ch = []; for await (const c of req) ch.push(c); const q = new URL(req.url, 'http://x').search;
       const r = await fetch(VIOLIN_URL + '/engine/' + p.slice('/api/engine/'.length) + q, req.method === 'POST' ? { method: 'POST', body: Buffer.concat(ch) } : {});
-      let v = await r.json(); if (Array.isArray(v)) v = v.map((b) => b.path ? { ...b, url: 'api/audio/' + b.path.split('/').pop(), path: undefined } : b);
+      let v = await r.json();
+      if (v && Array.isArray(v.pieces)) v = { ...v, pieces: v.pieces.map((f) => 'api/audio/' + f), url: v.full ? 'api/audio/' + v.full : undefined, full: undefined };   // rehearse-status
+      if (Array.isArray(v)) v = v.map((b) => b.path ? { ...b, url: 'api/audio/' + b.path.split('/').pop(), path: undefined } : b);
       return json(r.status, v); }
     if (p === '/api/live/clip' && req.method === 'POST') { const ch = []; for await (const c of req) ch.push(c); return json(200, await liveClip(Buffer.concat(ch))); }
     if (p === '/api/live/next') { const after = +new URL(req.url, 'http://x').searchParams.get('after') || 0; return json(200, LIVE.segs.filter((s) => s.id > after)); }
