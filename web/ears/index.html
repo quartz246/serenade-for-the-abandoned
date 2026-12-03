@@ -182,14 +182,17 @@ function chips(feel, by, why) {
   $('feelChips').innerHTML = items.map((x) => `<span style="border:1px solid var(--line);border-radius:999px;padding:2px 9px;background:var(--card);color:var(--fg)">${esc(x)}</span>`).join('')
     + (by ? `<span>${by === 'kiro' ? 'by Kiro' : 'default' + (why ? ' (' + esc(why) + ')' : '')}</span>` : '');
 }
-$('setFeel').onclick = async () => {
-  const text = $('feelText').value.trim(); if (!text) { FEEL = {}; chips(FEEL, 'default'); return; }
+let FEELTEXT = '';       // the Feel box's text that FEEL was made from
+async function applyFeel() {     // the Feel box's words -> settings (Kiro), unless FEEL already comes from exactly these words
+  const text = $('feelText').value.trim(); if (text === FEELTEXT) return;
+  if (!text) { FEEL = {}; FEELTEXT = ''; chips(FEEL, 'default'); return; }
   $('setFeel').disabled = true; $('feelChips').textContent = 'Kiro is reading your words…';
   try { const r = await (await fetch('api/feel', { method: 'POST', body: JSON.stringify({ text }) })).json(); if (r.error) throw new Error(r.error);
-    FEEL = r.feel || {}; chips(FEEL, r.by, r.why); }
-  catch (e) { FEEL = {}; $('feelChips').textContent = 'could not set the feel: ' + e.message; }
+    FEEL = r.feel || {}; FEELTEXT = text; chips(FEEL, r.by, r.why); }
+  catch (e) { FEEL = {}; FEELTEXT = text; $('feelChips').textContent = 'could not set the feel: ' + e.message; }
   $('setFeel').disabled = false;
-};
+}
+$('setFeel').onclick = () => { FEELTEXT = '\u0000'; return applyFeel(); };      // pressing the button always asks again
 let RAC = null, RUN = 0;     // the AudioContext the streamed rehearsal plays on, and the id of the run that owns it
 function stopReh() { RUN++; if (RAC) { RAC.close().catch(() => {}); RAC = null; } }
 function showReport(r, t) {
@@ -202,7 +205,7 @@ function showReport(r, t) {
     + `<br><b>Log:</b> ${(st.log || []).join(' · ')}`;
 }
 async function rehearse(seed) {
-  stop(); stopReh(); const run = RUN; $('reh').disabled = $('again').disabled = true; $('rrep').innerHTML = ''; $('rehA').hidden = true; $('pReh').disabled = true;
+  stop(); stopReh(); const run = RUN; $('reh').disabled = $('again').disabled = true; if (seed === undefined) await applyFeel(); $('rrep').innerHTML = ''; $('rehA').hidden = true; $('pReh').disabled = true;
   $('rstatus').textContent = 'rehearsing: the engine listens 2.5 s at a time and plays along; the sound starts in a few seconds…'; const t = performance.now();
   try { const body = { source: $('src').value, rundown: $('rundown').checked, stream: true, feel: seed === undefined ? FEEL : LASTRUN.feel }; if (seed !== undefined) body.seed = seed;
     const r = await (await fetch('api/rehearse', { method: 'POST', body: JSON.stringify(body) })).json(); if (r.error) throw new Error(r.error);
@@ -241,12 +244,13 @@ function lamp(b, color, v) { const el = document.querySelector('#ll' + b + ' .o'
 $('live').onclick = async () => {
   if (L) { L.stop(); return; }
   try {
+    await applyFeel();
     const ms = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } });
     const ctx = new AudioContext({ latencyHint: 'playback' }), srcN = ctx.createMediaStreamSource(ms), proc = ctx.createScriptProcessor(4096, 1, 1), an = ctx.createAnalyser(), out = ctx.createGain();
     out.connect(ctx.destination); const mute = ctx.createGain(); mute.gain.value = 0; proc.connect(mute); mute.connect(ctx.destination);
     srcN.connect(an); srcN.connect(proc);
     let buf = [], n = 0, last = 0, alive = true, playing = [], busy = false; const dropped = new Set();
-    await fetch('api/engine/start', { method: 'POST', body: JSON.stringify({ feel: FEEL }) });
+    await fetch('api/engine/start', { method: 'POST', body: JSON.stringify({ feel: { variety: 0.5, ...FEEL, seed: Math.floor(Math.random() * 1e9) } }) });
     const lat = () => (ctx.outputLatency || ctx.baseLatency || 0.08) + 0.04 - (+$('sync').value) / 1000;   // speaker + mic delay, plus your sync
     proc.onaudioprocess = (e) => { const d = e.inputBuffer.getChannelData(0); buf.push(new Float32Array(d)); n += d.length;
       if (n >= ctx.sampleRate * 2.5) { const all = new Float32Array(n); let o = 0; for (const x of buf) { all.set(x, o); o += x.length; } buf = []; const t0 = ctx.currentTime - n / ctx.sampleRate; n = 0;

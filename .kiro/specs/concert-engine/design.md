@@ -35,7 +35,7 @@ A feel is a JSON object; every key optional, missing keys = the engine's default
 ```json
 {"form": ["soft", "melody", "counter", "tutti", "breath", "grand"],
  "mute": ["trumpet"], "intensity": 1.0, "style": "auto", "harmony": "auto", "reverb": 0.42,
- "drone": true, "variety": 0.5, "seed": 1234}
+ "drone": true, "variety": 0.5, "motion": "still", "seed": 1234}
 ```
 - `form`: the sections in order once the loop is found (names from SECTIONS); after the last, it keeps going round its
   last three. `mute`: roles never used (strings, violin, bass, flute, trumpet, inner). `intensity`: 0.4–1.3, scales every
@@ -43,6 +43,15 @@ A feel is a JSON object; every key optional, missing keys = the engine's default
   chords) — a bias in the chord choice (± 0.12 × the bar's weight). `reverb`: 0.15–0.8, the hall's wet level in
   `render_block`. `drone`: whether the strings hold a chord while the tune is being learned. `variety`: 0–1, how much each
   performance varies. `seed`: integer; same seed + feel + recording = same concert.
+- `motion`: still | flowing | lively. Strings hold / break the chord on the beats / play eighth-note figures (never faster
+  than 0.2 s, else on the beats); the flute holds / moves per beat / adds passing notes between beats (never faster than 0.12 s).
+- Register: dark feels (harmony dark, or intensity ≤ 0.7 without a harmony) sit lower — strings, bass, inner, trumpet, and
+  the violin's melody an octave down; bright feels (harmony bright, or intensity ≥ 1.1 or lively) sit higher.
+- The opening (drone) follows the feel: dark = low strings + bass, bright = higher strings + flute, loudness from the
+  intensity (compressed below 1 so a quiet feel stays audible); with style waltz (or auto + lively) the waltz texture, the low
+  or high note on 1 and the strings' chord on 2 and 3. An empty feel opens as before (strings only, held).
+- The lab adds `variety: 0.5` when the feel has none and no longer forces the form to start with "soft"; the page turns the
+  Feel box's text into settings before Rehearse and Live when it changed since the last "Set the feel".
 - Variety, all drawn from `numpy.random.default_rng(seed * 7919 + block_number)` so it is repeatable:
   form — with probability `variety`, swap two neighbouring sections after the first (the first never moves) and pick the
   repeating tail's next section at random among its last three; strings — pick among the 3 cheapest voicings with

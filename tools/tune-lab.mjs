@@ -152,7 +152,7 @@ const SECTION_NAMES = ['soft', 'melody', 'counter', 'tutti', 'breath', 'grand'],
 function cleanFeel(f) {     // keep only the known keys, inside their ranges
   const o = {}; if (!f || typeof f !== 'object') return o;
   const num = (v, lo, hi) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : undefined);
-  if (Array.isArray(f.form)) { const form = f.form.filter((s) => SECTION_NAMES.includes(s)).slice(0, 8); if (form.length >= 3) { if (form[0] !== 'soft') form.unshift('soft'); o.form = form.slice(0, 8); } }
+  if (Array.isArray(f.form)) { const form = f.form.filter((s) => SECTION_NAMES.includes(s)).slice(0, 8); if (form.length >= 3) o.form = form; }
   if (Array.isArray(f.mute)) o.mute = [...new Set(f.mute.filter((r) => ROLE_NAMES.includes(r)))];
   const i = num(f.intensity, 0.4, 1.3); if (i !== undefined) o.intensity = i;
   if (['auto', 'waltz', 'legato'].includes(f.style)) o.style = f.style;
@@ -160,6 +160,7 @@ function cleanFeel(f) {     // keep only the known keys, inside their ranges
   const rv = num(f.reverb, 0.15, 0.8); if (rv !== undefined) o.reverb = rv;
   if (typeof f.drone === 'boolean') o.drone = f.drone;
   const v = num(f.variety, 0, 1); if (v !== undefined) o.variety = v;
+  if (['still', 'flowing', 'lively'].includes(f.motion)) o.motion = f.motion;
   return o;
 }
 function firstJson(s) {     // the first balanced {...} that parses
@@ -203,7 +204,7 @@ http.createServer(async (req, res) => {
       if (out.feel) return json(200, { feel: out.feel, by: 'kiro', ms: Date.now() - t0 });
       return json(200, { feel: {}, by: 'default', why: out.why, ms: Date.now() - t0 }); }
     if (p === '/api/rehearse' && req.method === 'POST') { let b = ''; for await (const c of req) b += c; const q = JSON.parse(b || '{}'), src = SOURCES[q.source]; if (!src) return json(400, { error: 'unknown source' });
-      const seed = Number.isSafeInteger(q.seed) && q.seed >= 0 ? q.seed : Math.floor(Math.random() * 1e9), feel = { ...cleanFeel(q.feel), seed };
+      const seed = Number.isSafeInteger(q.seed) && q.seed >= 0 ? q.seed : Math.floor(Math.random() * 1e9), feel = { variety: 0.5, ...cleanFeel(q.feel), seed };
       const stream = q.stream === true;
       const r = await (await fetch(VIOLIN_URL + '/engine/rehearse', { method: 'POST', body: JSON.stringify({ box: src.path, out: WORK + q.source + '-rehearse.wav', seconds: q.seconds || 80, rundown: q.rundown !== false, feel, stream }), signal: AbortSignal.timeout(170000) })).json();
       if (stream) return json(r.error ? 500 : 200, { ...r, feel, seed });

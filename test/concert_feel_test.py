@@ -57,4 +57,25 @@ assert sum(c.endswith('m') for c in st['chords']) >= sum(c.endswith('m') for c i
 e.block_id = 4; parts = e.block_parts(0, L); assert 'trumpet' not in parts
 assert [e.sect(j) for j in range(14)] == [e.sect(j) for j in range(14)]
 assert set(e.sect(j) for j in range(6, 40)) <= set(base[-3:])
+
+# task 15: motion, register, and the drone follow the feel
+def stats(out, role):
+    ns = [n for ln in out.get(role, []) for n in ln]; return len(set(round(n['t'], 3) for n in ns)), (np.mean([n['midi'] for n in ns]) if ns else 0)   # onsets (a chord is one)
+still, flow, lively = [CE.arrange(A, 'counter', 'legato', 0.6, None, 0, L, motion=m) for m in ('still', 'flowing', 'lively')]
+assert stats(still, 'strings')[0] < stats(flow, 'strings')[0] < stats(lively, 'strings')[0], [stats(o, 'strings')[0] for o in (still, flow, lively)]
+assert stats(still, 'flute')[0] < stats(flow, 'flute')[0] < stats(lively, 'flute')[0], [stats(o, 'flute')[0] for o in (still, flow, lively)]
+assert CE.arrange(A, 'counter', None, None, None, 0, L) == CE.arrange(A, 'counter', None, None, None, 0, L, lean=0, motion='still')
+dk, br = CE.arrange(A, 'counter', 'legato', 0.6, None, 0, L, lean=-1), CE.arrange(A, 'counter', 'legato', 0.6, None, 0, L, lean=1)
+for r in ('strings', 'bass', 'flute'): assert stats(dk, r)[1] < stats(br, r)[1], r
+assert CE.norm_feel({'motion': 'lively'})['motion'] == 'lively' and CE.norm_feel({'motion': 'x'})['motion'] == 'still'
+assert (CE.feel_lean(CE.norm_feel({'harmony': 'dark'})), CE.feel_lean(CE.norm_feel({'harmony': 'bright'})), CE.feel_lean(CE.norm_feel({}))) == (-1, 1, 0)
+def drone(feel):
+    d = CE.Engine(noop, noop, noop, noop, live=False, feel=feel); d.key = (0, 'major'); d.beat = {'period': 0.5, 'phase': 0.0}; d.notes = []
+    return d.drone_lines(0.0, 3.0)
+dd, db, d0 = drone({'harmony': 'dark', 'intensity': 0.6}), drone({'harmony': 'bright', 'intensity': 1.2, 'motion': 'lively'}), drone({})
+assert 'bass' in dd and 'flute' not in dd and 'flute' in db and 'bass' not in db and set(d0) == {'strings'}
+assert dd['strings'][0][0]['midi'] < db['strings'][0][0]['midi']
+assert drone({'harmony': 'dark', 'intensity': 0.6})['strings'][0][0]['amp'] < drone({'harmony': 'dark', 'intensity': 1.2})['strings'][0][0]['amp']   # the opening's loudness follows the feel
+assert len(db['flute'][0]) > 1 and len(dd['bass'][0]) == 1       # lively: a pulse on the beats; dark and still: a held note
+dw = drone({'style': 'waltz'}); assert len(dw['bass'][0]) == 2 and all(round(n['t'] / 0.5) % 3 for n in dw['strings'][0]) and len(dw['strings'][0]) == 4   # 1: bass, 2 and 3: the chord
 print('ok')
