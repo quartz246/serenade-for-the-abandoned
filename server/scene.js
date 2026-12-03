@@ -92,7 +92,7 @@ export class Scene {
     try { for (const f of readdirSync(EARS)) this.seen.add(f); } catch {}   // only clips from now on
   }
   get active() { return this.now() - this.lastActive < 180000 || this.playing; }
-  state() { return { active: this.active, watching: !!this.watch, tune: this.tune, playing: this.playing, talk: this.talk.slice(-12), parts: this.playParts }; }
+  state() { return { active: this.active, watching: !!this.watch, tune: this.tune, playing: this.playing, talk: this.talk.slice(-12), parts: this.playParts, heard: this.lastHeard || null, look: this.lastLook || null }; }
 
   // a board speaks: its voice, the journal, and the self-echo guard (the phone's mic hears the speaker too)
   speak(organ, text, kind = 'talk') {

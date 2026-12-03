@@ -80,7 +80,7 @@ export function attachHeart() {
   // each board's mind, for its lamp: is its agent thinking (polled from agentd :8301), is it speaking, what mood did it end in
   const minds = {};                                // organ -> {thinking, speakingUntil, mood, moodUntil, lastTask}
   const mind = (o) => (minds[o] = minds[o] || {});
-  let agentIps = {}; try { agentIps = Object.fromEntries(Object.entries(JSON.parse(readFileSync(ROOT + 'boards/boards.json', 'utf8'))).filter(([n]) => +n <= 5).map(([n, b]) => [+n, b.ip])); } catch {}
+  let agentIps = {}; try { agentIps = Object.fromEntries(Object.entries(JSON.parse(readFileSync(ROOT + 'boards/boards.json', 'utf8'))).filter(([n]) => +n <= 6).map(([n, b]) => [+n, b.ip])); } catch {}
   const pollMinds = async () => {
     if (SIM) return;
     await Promise.all(Object.entries(agentIps).map(async ([n, ip]) => {
@@ -123,7 +123,7 @@ export function attachHeart() {
     if (play) s.spring = Math.max(s.spring, 0.85);   // the real box is playing: the boards play at full voice
     const sc = scene ? scene.state() : null;
     return { type: 'state', title: rules.title, ...s, plays, viewers: wss.clients.size, chain, log: log.slice(-14), senses, serverNow: Date.now(),
-      tune: play ? play.tune : null, choir: choirPlan(), scene: sc && { active: sc.active, watching: sc.watching, playing: sc.playing, tune: sc.tune, talk: sc.talk } };
+      tune: play ? play.tune : null, choir: choirPlan(), scene: sc && { active: sc.active, watching: sc.watching, playing: sc.playing, tune: sc.tune, talk: sc.talk, heard: sc.heard, look: sc.look } };
   };
   const broadcast = (m) => { const s = JSON.stringify(m); for (const c of wss.clients) if (c.readyState === 1) c.send(s); };
 
