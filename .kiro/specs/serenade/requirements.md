@@ -29,3 +29,17 @@ Each requirement names the test or measurement that holds it.
 ## Safety
 17. THE SYSTEM SHALL accept wind/sleep/wake/say API calls only from the local machine, never through the public tunnel. *(heart-server.js local())*
 18. THE SYSTEM SHALL keep every board reachable: system config changes are validated on the board before they are applied.
+
+## The spring chain with the scene (review B2, Dec 3)
+19. THE SYSTEM SHALL let the spring own waking and sleeping at all times: WHEN the box is wound, the boards wake in the
+    steering order even while the scene is active. WHEN a person spoke to board 1 in the last 60–180 s, THEN new wakes
+    SHALL wait (a conversation comes first); music SHALL never pause the chain. WHILE a hush or a conversation is on,
+    notes and sleep lines SHALL go to the journal without being spoken. WHILE an eligible board still waits to wake, the
+    spring SHALL hold its run-down. WHILE Kiro writes a board's note, that board's lamp SHALL blink. *(e2e: winding a
+    scene-mode hub with a 15.6 s fake Kiro gives notes, "full", sleeps and the zero line)*
+20. WHEN the music stops, THE SYSTEM SHALL clear the scene's play-along and hums (the music-stopped fix in scene.js) so
+    the spring's parts play again.
+21. THE SYSTEM SHALL include board 7 (memory) and the eyes everywhere the chain, the minds and the scene list boards
+    (heart-server.js, kit/host/brain.cjs, server/scene.js), not only boards 1–6.
+22. WHEN the box is wound for the first time after 10 minutes of rest, THE heart SHALL say "Is anyone there?" (a new
+    steering line).
