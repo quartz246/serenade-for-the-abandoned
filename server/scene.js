@@ -1,17 +1,18 @@
 // The scene: a person talks to board 1, and the boards work it out together with their senses.
 //   person (phone mic -> ears worker -> words) -> board 1 (LIGHTS, the host) answers and asks the others
 //   heart (distance at the key), light (light level + distance), ears (phone mic: loudness, notes, tune), memory (tunes it
-//   heard before), eyes (no camera yet: says so) answer from THEIR OWN reading only; board 1 puts it together.
+//   heard before), eyes (the phone's camera, seen by a Kiro agent) answer from THEIR OWN reading only; board 1 puts it together.
 //   While it watches, a change in any sense makes that board speak up. When the ears hear a music box, they learn its
 //   tune (key, tempo, notes); every board then writes a part against that tune and the phone plays them along.
 // Everything a board says goes out through say() (own voice per board) and every agent call shows as think/thought.
 import { readdirSync, readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { askAgent, writePart } from './serenade-ai.js';
+import { askAgent, writePart, look } from './serenade-ai.js';
 import { MOOD_ASK, parseMood } from './moods.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const EARS = ROOT + 'data/ears/phone/';
+const EYES = ROOT + 'data/eyes/';
 const TUNES = ROOT + 'data/tunes.json';
 const WORKER = process.env.EARS_WORKER || 'http://127.0.0.1:8194';
 const HOST_MODEL = process.env.SCENE_MODEL || 'claude-sonnet-5-5';
@@ -22,9 +23,9 @@ const NUM = { one: 1, two: 2, to: 2, too: 2, three: 3, four: 4, for: 4, five: 5,
 export function addressed(text, organs) {
   const t = String(text).toLowerCase();
   const m = t.match(/\b(?:board|bored|bord)\s*(one|two|to|too|three|four|for|five|[1-5])\b/);
-  if (m) { const o = organs.find((x) => x.board === NUM[m[1]]); if (o) return o; }
+  if (m) { const o = organs.find((x) => x.board === NUM[m[1]]); if (o) return o.organ === 'lights' ? null : o; }   // board 1 is the host: its words go to the host
   const n = t.match(/^\W*(?:hey|hi|hello|ok|okay)?\W*(lights|light|heart|voice|eyes|ears|memory)\b\W/);
-  return n ? organs.find((x) => x.organ === n[1]) || null : null;
+  return n && n[1] !== 'lights' ? organs.find((x) => x.organ === n[1]) || null : null;
 }
 
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -74,8 +75,8 @@ const parseJSON = (s) => { if (!s) return null; try { return JSON.parse(s.slice(
 
 export class Scene {
   // say(text, kind, organ), broadcast(msg), senses() -> {heart, light, ears}, organs: [{board, organ, timbre}], onPlay(parts, tune)
-  constructor({ say, broadcast, senses, organs, onPlay = () => {}, onWake = () => {}, now = Date.now }) {
-    Object.assign(this, { say, broadcast, senses, organs, onPlay, onWake, now });
+  constructor({ say, broadcast, senses, organs, onPlay = () => {}, onWake = () => {}, hum = () => {}, now = Date.now }) {
+    Object.assign(this, { say, broadcast, senses, organs, onPlay, onWake, hum, now });
     this.seen = new Set(); this.queue = []; this.busyHear = false;
     this.talk = [];                    // the conversation: {who, text}
     this.utter = null;                 // words being collected across clips
@@ -177,10 +178,10 @@ export class Scene {
       on('light') && 'light (board 3): a light sensor and a distance sensor on its own shelf',
       on('ears') && 'ears (board 6): the room microphone; it can tell words from music, hear notes, and learn a tune',
       on('memory') && 'memory (board 7): remembers tunes heard before',
-      on('eyes') && 'eyes (board 5): has NO camera yet, it cannot see'].filter(Boolean).join('\n');
+      on('eyes') && 'eyes (board 5): the camera; it looks at what was placed and says what it sees'].filter(Boolean).join('\n');
   }
   async host(situation) {
-    const system = `You are board 1, the LIGHTS: the host of seven old Intel Galileo computers on a shelf, brought back to life. A person is talking to you. You cannot see; you only know what the other boards tell you from their sensors:\n${this.capabilities()}\nSpeak plainly and warmly, like a curious child-scientist. The person is "sir". When he says he will place, put or show something, your say MUST start with "Yes sir." and set watch=true. The other boards are asleep until you ask them: asking a board wakes it. Never pretend to know what no sensor told you. Do not repeat what was already said; ask only what would change your mind; ask nothing if nothing new would help. Output ONLY JSON: {"say": "what you say out loud, under 22 words, plain", "ask": [{"organ": "heart|light|ears|memory|eyes", "question": "short question"}], "watch": true|false, "guess": "your best guess of what the thing is, or null", "sure": 0..1, "play": true|false}. Set watch=true when the person is about to place or show something (then the boards watch for changes). Set play=true only when you are sure it is a music box that is playing and the ears know its tune: then all boards play along.`;
+    const system = `You are board 1, the LIGHTS: the host of seven old Intel Galileo computers on a shelf, brought back to life. A person is talking to you. You cannot see; you only know what the other boards tell you from their sensors:\n${this.capabilities()}\nSpeak plainly and warmly, like a curious child-scientist. The person is "sir". When he says he will place, put or show something, your say MUST start with "Yes sir." and set watch=true. The other boards are asleep until you ask them: asking a board wakes it. Never pretend to know what no sensor told you. Do not repeat what was already said; ask only what would change your mind; ask nothing if nothing new would help. Output ONLY JSON: {"say": "what you say out loud, under 22 words, plain", "ask": [{"organ": "heart|light|ears|memory|eyes", "question": "short question"}], "watch": true|false, "guess": "your best guess of what the thing is, or null", "sure": 0..1, "play": true|false}. Set watch=true when the person is about to place or show something (then the boards watch for changes, and the eyes will look by themselves a few seconds later). Set play=true only when you are sure it is a music box that is playing and the ears know its tune: then all boards hum along with it.`;
     const prompt = `The conversation so far:\n${this.talk.slice(-14).map((t) => `${t.who}: ${t.text}`).join('\n') || '(nothing yet)'}\n\nNow: ${situation}\nThe ears' tune: ${this.tune ? `${this.tune.keyName}, about ${this.tune.bpm} beats a minute, notes ${this.tune.names.slice(0, 12).join(' ')}` : 'not learned yet'}.`;
     const raw = await this.think('lights', 'talk', { situation }, askAgent(system, prompt, { model: HOST_MODEL }));
     return parseJSON(raw) || { say: 'Hmm. Give me a moment, my wires are slow.', ask: [] };
@@ -193,11 +194,31 @@ export class Scene {
       ears: () => `the room is ${r.loud == null ? 'unknown' : r.loud > 0.02 ? 'loud' : r.loud > 0.004 ? 'softly sounding' : 'quiet'}; ${this.lastHeard ? `last 5 s: ${this.lastHeard.notes >= 5 && this.lastHeard.tonal >= 8 ? `${this.lastHeard.notes} bright clear notes` : this.lastHeard.notes ? 'a few scattered sounds' : 'no notes'}${this.lastHeard.words ? `, words "${this.lastHeard.words}"` : ''}` : 'nothing heard yet'}; ${this.tune ? `you learned a tune: ${this.tune.keyName}, ${this.tune.bpm} beats a minute, notes ${this.tune.names.slice(0, 12).join(' ')}` : this.musicClips.length ? `you are hearing music-box notes (${this.musicClips.length} clips) and still learning the tune` : 'no music right now'}`,
       memory: () => { const m = this.tune && this.memory.map((t) => ({ t, s: sameTune(this.tune, t) })).sort((a, b) => b.s - a.s)[0];
         return this.memory.length ? `you remember ${this.memory.length} tune(s) heard before${m ? `; the closest to now matches ${Math.round(m.s * 100)}% (${m.t.keyName}, heard ${new Date(m.t.at).toLocaleString()})` : ''}` : 'you remember no tunes yet: this would be the first'; },
-      eyes: () => 'you have no camera yet, you see nothing',
+
     }[organ];
     return own || null;
   }
+  // the eyes: ask the phone for a photo, wait for it (up to 10 s), and let Kiro's eyes agent look at it
+  async see(question) {
+    if (this.lastLook && this.now() - this.lastLook.at < 30000) return this.lastLook.text;     // looked a moment ago: same answer, no second photo
+    if (this.watch && this.now() - this.watch.since < 6000) await new Promise((r) => setTimeout(r, this.watch.since + 6000 - this.now()));   // let the hand move away
+    const waking = !this.woken.has('eyes');
+    if (waking) { this.woken.add('eyes'); this.lastActive = this.now(); this.onWake('eyes'); }
+    const t0 = this.now(); this.broadcast({ type: 'look', at: t0 });
+    let photo = null;
+    for (let i = 0; i < 40 && !photo; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      try { const f = readdirSync(EYES).filter((x) => x.endsWith('.jpg')).sort().pop(); if (f && statSync(EYES + f).mtimeMs > t0) photo = EYES + f; } catch {}
+    }
+    if (!photo) return 'I opened my eyes, but the camera did not send me a picture.';
+    this.lastPhoto = photo;
+    const raw = await this.think('eyes', 'look', { photo, question }, look(photo, question || 'What has the person placed in front of you?', { waking }));
+    const text = raw ? raw.replace(/["“”*]/g, '').replace(/\s+/g, ' ').trim().slice(0, 220) : 'I looked, but my thoughts got tangled.';
+    if (raw) this.lastLook = { at: this.now(), text };
+    return text;
+  }
   async sense(organ, question, change) {
+    if (organ === 'eyes') return this.see(question);
     const own = this.ownReading(organ);
     if (!own) return null;
     const waking = !this.woken.has(organ);
@@ -210,7 +231,10 @@ export class Scene {
   async round(situation, depth = 0) {
     const h = await this.host(situation);
     this.speak('lights', h.say);
-    if (h.watch && !this.watch) { this.watch = { since: this.now(), until: this.now() + 180000, base: this.readings(), fired: new Set() }; this.broadcast({ type: 'watch', on: true, base: this.watch.base }); }
+    if (h.watch && !this.watch) {
+      this.watch = { since: this.now(), until: this.now() + 180000, base: this.readings(), fired: new Set() }; this.broadcast({ type: 'watch', on: true, base: this.watch.base });
+      if (this.organs.some((o) => o.organ === 'eyes')) setTimeout(() => { if (this.watch && !this.watch.fired.has('eyes')) { this.watch.fired.add('eyes'); this.event({ kind: 'sense', organ: 'eyes', change: 'the person has put something in front of the camera' }); } }, 8000);
+    }
     if (h.play && this.tune && !this.playing) return this.playAlong();
     const asks = (Array.isArray(h.ask) ? h.ask : []).filter((a) => a && this.organs.some((o) => o.organ === a.organ) && a.organ !== 'lights').slice(0, 3);
     if (!asks.length || depth >= 2) return;
@@ -272,23 +296,21 @@ export class Scene {
     }
     if (e.kind === 'music-stopped') {
       this.playing = false; this.playParts = {}; this.onPlay(null, null);
+      for (const o of this.organs) this.hum(o.organ, 'hum', 0);
       this.speak('ears', 'The music box has stopped. Wind it again and we will play with it.');
     }
   }
-  async playAlong() {
+  async playAlong() {               // everyone hums along with the box (the phone plays the boards' hum while any board hums)
     this.playing = true; this.playParts = {};
     const players = this.organs.filter((o) => o.organ !== 'eyes');
-    this.speak('lights', `It is a music box in ${this.tune.keyName}. Everyone, write a part and play along!`);
-    for (const o of players) this.woken.add(o.organ);
-    await Promise.all(players.map(async (o) => {                 // all write at once; each joins in as soon as its part is ready
-      const r = await this.think(o.organ, 'part', { tune: this.tune.keyName, bpm: this.tune.bpm }, writePart(o.organ, o.timbre, { tune: this.tune, others: {}, seed: o.board }));
-      if (!this.playing) return;
-      this.playParts[o.organ] = r.part;
-      this.onPlay({ ...this.playParts }, this.tune);
-    }));
+    this.speak('lights', `It is a music box in ${this.tune.keyName}. Everyone, hum along with it!`);
+    for (const o of players) { this.woken.add(o.organ); this.hum(o.organ, 'hum', 60); }
+    this.humAt = this.now(); this.onWake(null);
   }
+
   tick() {
     this.poll(); this.flushWords(); this.checkSenses();
+    if (this.playing && this.now() - (this.humAt || 0) > 30000) { this.humAt = this.now(); for (const o of this.organs) if (o.organ !== 'eyes') this.hum(o.organ, 'hum', 60); }
     if (!this.active && this.woken.size > 1) { this.woken = new Set(['lights']); this.watch = null; this.onWake(null); }   // quiet for 3 min: back to sleep
   }
 }

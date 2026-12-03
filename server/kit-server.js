@@ -27,6 +27,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SAVED = ROOT + 'data/recipes/';
 const LOG = ROOT + 'data/kit_make.jsonl';
 const EARS = ROOT + 'data/ears/phone/';
+const EYES = ROOT + 'data/eyes/';
 const CODE_FILE = ROOT + 'data/kit-ear.code';
 const STRIP = new URL(process.env.STRIP_MAPPER || 'http://127.0.0.1:8193');
 const MINDS = new URL(process.env.BRAIN_CTL || 'http://127.0.0.1:8303');   // the board minds' provider switch (kit/host/brain.cjs)
@@ -68,7 +69,7 @@ export function attachKit({ say = () => {} } = {}) {
     return null;
   };
   // the phone's ears: a pairing code only the owner can read (this machine), so a public page cannot feed the lamp sound
-  mkdirSync(EARS, { recursive: true });
+  mkdirSync(EARS, { recursive: true }); mkdirSync(EYES, { recursive: true });
   if (!existsSync(CODE_FILE)) writeFileSync(CODE_FILE, String(randomInt(100000, 1000000)) + '\n', { mode: 0o600 });
   const CODE = Buffer.from(readFileSync(CODE_FILE, 'utf8').trim());
   const wrong = new Map();                         // client -> [times of wrong codes]
@@ -123,6 +124,18 @@ export function attachKit({ say = () => {} } = {}) {
       const all = readdirSync(EARS).filter((f) => f.endsWith('.wav')).sort();
       for (const f of all.slice(0, Math.max(0, all.length - 720))) rmSync(EARS + f, { force: true });   // keep the newest hour or so
       return out(200, { saved: name, loudness: loudness(buf) });
+    }
+    if (p === '/kit/api/eyes' && req.method === 'POST') {          // the phone's camera: one JPEG when the hub asks the eyes to look
+      const why = paired(req, url); if (why) return out(403, { error: why });
+      const parts = []; let size = 0;
+      for await (const c of req) { size += c.length; if (size > 3000000) return out(413, { error: 'photo too big (max 3 MB)' }); parts.push(c); }
+      const buf = Buffer.concat(parts);
+      if (buf.length < 1000 || buf[0] !== 0xff || buf[1] !== 0xd8) return out(400, { error: 'send a JPEG' });
+      const name = new Date().toISOString().replace(/[:.]/g, '-') + '.jpg';
+      writeFileSync(EYES + name, buf);
+      const all = readdirSync(EYES).filter((f) => f.endsWith('.jpg')).sort();
+      for (const f of all.slice(0, Math.max(0, all.length - 50))) rmSync(EYES + f, { force: true });
+      return out(200, { saved: name, bytes: buf.length });
     }
     if (p === '/kit/api/ears/latest') {
       if (!local(req)) return out(403, { error: 'local only' });

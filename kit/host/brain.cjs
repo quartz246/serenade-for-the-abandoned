@@ -42,8 +42,14 @@ function run(bin, args, input, ms) {
 }
 const clean = (s) => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/\r/g, '').trim();
 
+// at most MAX_KIRO model calls at once (each kiro-cli is a big process; 5 boards thinking together once ran this out of memory)
+const MAX_KIRO = +process.env.MAX_KIRO || 3;
+let running = 0; const waiting = [];
+const slot = () => new Promise((ok) => { if (running < MAX_KIRO) { running++; ok(); } else waiting.push(ok); });
+const free = () => { const next = waiting.shift(); if (next) next(); else running--; };
+async function think(messages) { await slot(); try { return await thinkNow(messages); } finally { free(); } }
 // one model call: the board's system message + its transcript so far -> the next reply
-async function think(messages) {
+async function thinkNow(messages) {
   const { provider, model } = state();
   const sys = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
   const talk = messages.filter((m) => m.role !== 'system').map((m) => (m.role === 'assistant' ? 'YOU:\n' : 'BOARD SHELL / TASK:\n') + m.content).join('\n\n')

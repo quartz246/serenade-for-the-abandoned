@@ -165,11 +165,34 @@
         };
         src.connect(proc); proc.connect(ctx.destination);
         clipTimer = setInterval(flush, 5000);
+        openEyes();                                                              // the back camera, for when the eyes are asked to look
         $('earsBtn').textContent = 'Stop listening'; $('earsBtn').className = 'on'; earsState('Listening');
         keepAwake();
       });
     }).catch(function (e) { earsState('No microphone: ' + e.message); });
   };
+  // ---------- the eyes: the back camera; when the hub asks the eyes to look, send one photo ----------
+  var cam = null, camVideo = null;
+  function openEyes() {
+    if (cam) return Promise.resolve(cam);
+    return navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 } } }).then(function (st) {
+      cam = st; camVideo = document.createElement('video'); camVideo.muted = true; camVideo.playsInline = true; camVideo.srcObject = st; camVideo.play();
+      earsState('Listening · camera ready'); return cam;
+    }).catch(function (e) { earsState('Listening · no camera: ' + e.message); });
+  }
+  function snap() {
+    var code = $('code').value.trim();
+    openEyes().then(function () {
+      if (!camVideo || !camVideo.videoWidth) return setTimeout(snap, 300);
+      var c = document.createElement('canvas'); c.width = camVideo.videoWidth; c.height = camVideo.videoHeight;
+      c.getContext('2d').drawImage(camVideo, 0, 0);
+      c.toBlob(function (b) {
+        fetch('/kit/api/eyes?code=' + encodeURIComponent(code), { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: b })
+          .then(function (r) { return r.json(); }).then(function (j) { earsState('Listening · the eyes looked (' + Math.round((j.bytes || 0) / 1024) + ' KB)'); })
+          .catch(function (e) { earsState('Could not send the photo: ' + e.message); });
+      }, 'image/jpeg', 0.85);
+    });
+  }
   // ---------- the music box: the awake boards' parts from /heart/ws, played here -> Bluetooth speaker ----------
   // The real box plays its own melody; this phone adds what the boards wrote. Tempo follows the spring, like the box.
   var H = null, hws = null, music = false, nextStep = 0, step = 0, mOut = null, mVerb = null, heardAt = Date.now();
@@ -294,6 +317,7 @@
     hws.onmessage = function (e) {
       var m; try { m = JSON.parse(e.data); } catch (x) { return; }
       if (m.type === 'state') { H = m; if (m.serverNow) offset = m.serverNow - Date.now(); showMusic(); }
+      else if (m.type === 'look') snap();
       else if (m.type === 'say' && m.at > heardAt) { heardAt = m.at; queue.push({ text: m.text, at: m.at, from: m.from || 'the box', voice: m.voice }); next(); }
     };
     hws.onclose = function () { hws = null; if (music || started) { if (music) musicState('Lost the hub, reconnecting…'); setTimeout(connectHeart, 1500); } };

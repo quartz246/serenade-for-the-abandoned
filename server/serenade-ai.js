@@ -32,8 +32,14 @@ function run(bin, args, input, cwd, timeoutMs) {
 }
 const claudeRaw = (model, system, prompt, timeoutMs) => run('claude', ['-p', '--model', model, '--tools', '', '--no-session-persistence', '--setting-sources', 'local', '--system-prompt', system], prompt, CWD, timeoutMs);
 const kiroRaw = (system, prompt, timeoutMs) => run(KIRO, ['chat', '--no-interactive', '--agent', 'serenade-voice'], `${system}\n\n---\n\n${prompt}`, ROOT, timeoutMs);
+// at most MAX_KIRO model calls at once: each kiro-cli is a big process and the hub runs under a memory cap
+const MAX_KIRO = +process.env.MAX_KIRO || 3;
+let running = 0; const waiting = [];
+const slot = () => new Promise((ok) => { if (running < MAX_KIRO) { running++; ok(); } else waiting.push(ok); });
+const free = () => { const next = waiting.shift(); if (next) next(); else running--; };
 // one model call: Kiro first (when the switch says kiro), Claude if Kiro fails; logged either way
-async function think(system, prompt, { model = MODEL, timeoutMs = 20000, what = '' } = {}) {
+async function think(system, prompt, opts = {}) { await slot(); try { return await thinkNow(system, prompt, opts); } finally { free(); } }
+async function thinkNow(system, prompt, { model = MODEL, timeoutMs = 20000, what = '' } = {}) {
   if (OFFLINE) return null;
   const t0 = Date.now(), want = provider();
   let out = null, used = want, fellBack = false;
@@ -111,3 +117,15 @@ export async function writePart(organ, timbre, ctx) {
 
 // one agent call with any system prompt (the scene: boards talking with a person). Returns the raw text or null.
 export const askAgent = (system, prompt, { model, timeoutMs = 25000, what = 'scene' } = {}) => think(system, prompt, { model: model || MODEL, timeoutMs, what });
+
+// board 5, the eyes: Kiro (agent eyes, read-only) opens one photo from the phone's camera and says what it sees. Logged like every call.
+export async function look(photo, question = 'What has the person placed in front of you?', { waking = false } = {}) {
+  if (OFFLINE) return null;
+  await slot(); const t0 = Date.now();
+  const out = await run(KIRO, ['chat', '--no-interactive', '--agent', 'eyes'], `Here is the photo: ${photo} . ${waking ? 'You were asleep and board 1 just woke you: start with a short sleepy waking word. ' : ''}Board 1 asks: ${question}`, ROOT, 45000);
+  free();
+  const text = out ? out.split('\n').filter((l) => !/^\[tool\]/.test(l.trim())).join(' ').replace(/\s+/g, ' ').trim() : null;
+  const e = { at: new Date(t0).toISOString(), provider: 'kiro', ms: Date.now() - t0, ok: !!text, what: 'look eyes' };
+  calls.push(e); if (calls.length > 50) calls.shift(); try { appendFileSync(CALLS, JSON.stringify(e) + '\n'); } catch {}
+  return text;
+}

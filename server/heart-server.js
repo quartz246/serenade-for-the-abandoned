@@ -204,7 +204,8 @@ export function attachHeart() {
 
   // ---- the scene: the person talks to board 1, the boards work it out with their senses, then play along ----
   const scene = SIM ? null : new Scene({ say, broadcast: (m) => broadcast(m), senses: () => senses, organs: heart.organs.filter((o) => o.board !== 7),
-    onPlay: (p, tune) => { play = p ? { parts: p, tune } : null; broadcast(view()); }, onWake: () => broadcast(view()) });
+    onPlay: (p, tune) => { play = p ? { parts: p, tune } : null; broadcast(view()); }, onWake: () => broadcast(view()),
+    hum: (o, kind, secs) => { if (secs > 0) hum[o] = { kind, until: Date.now() + secs * 1000 }; else delete hum[o]; broadcast({ type: 'hum', organ: o, kind, until: hum[o] ? hum[o].until : 0 }); } });
   if (scene) setInterval(() => scene.tick(), 1000);
 
   // ---- the clock ----
