@@ -147,7 +147,7 @@
     fetch('/kit/api/ears/check?code=' + code).then(function (r) {
       if (!r.ok) return r.json().then(function (j) { earsState(j.error === 'wrong code' ? 'That code is not right.' : j.error); });
       try { localStorage.setItem('lampEarCode', code); } catch (x) {}
-      return navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (stream) {
+      return navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function (stream) {
         mic = stream; ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
         if (ctx.state === 'suspended') ctx.resume();
         src = ctx.createMediaStreamSource(stream); proc = ctx.createScriptProcessor(4096, 1, 1);
