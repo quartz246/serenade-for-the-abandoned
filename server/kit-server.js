@@ -152,10 +152,8 @@ export function attachKit({ say = () => {} } = {}) {
     }
     return false;                                  // /kit/ pages are static files
   }
-  // the strip mapper lives in its own process; only its page is public, its API needs the pairing code
+  // the strip mapper lives in its own process; open to anyone (owner's call, Dec 2: it only sets the LED strip's colours)
   function strip(req, res, url, out) {
-    const page = req.method === 'GET' && (url.pathname === '/strip/' || url.pathname === '/strip/index.html');
-    if (!page) { const why = paired(req, url, req.headers['x-kit-code']); if (why) return out(403, { error: why }); }
     return new Promise((done) => {
       const up = request({ host: STRIP.hostname, port: STRIP.port, method: req.method, path: url.pathname + url.search, timeout: 8000,
         headers: { 'content-type': req.headers['content-type'] || 'application/octet-stream', ...(req.headers['content-length'] ? { 'content-length': req.headers['content-length'] } : {}) } }, (r) => {
