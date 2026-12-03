@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTasks, parseSummary } from '../tools/kiro-index.mjs';
+import os from 'node:os';
+import { parseTasks, parseSummary, redact } from '../tools/kiro-index.mjs';
 
 const TASKS = `# Concert engine — tasks
 
@@ -75,4 +76,37 @@ test('parseSummary on an empty or partial summary gives nulls', () => {
   assert.equal(s.exit, null);
   assert.deepEqual(s.files, []);
   assert.deepEqual(s.tests, { pass: null, fail: null, exit: null });
+});
+
+const HOME = os.homedir();
+const USER = os.userInfo().username;
+const HOST = os.hostname();
+
+test('redact replaces the home folder with ~', () => {
+  assert.equal(redact(`cat ${HOME}/kaggle/x.js`), 'cat ~/kaggle/x.js');
+});
+
+test('redact replaces Claude scratch paths up to whitespace, quote or backtick', () => {
+  assert.equal(redact('see /tmp/scratch/abc/scratchpad/a.txt now'), 'see <scratch> now');
+  assert.equal(redact('"/tmp/scratch/x y"'), '"<scratch> y"');
+  assert.equal(redact('`/tmp/scratch/q`'), '`<scratch>`');
+});
+
+test('redact replaces the user name as a whole word', () => {
+  assert.equal(redact(`owner ${USER} ran it`), 'owner <user> ran it');
+  assert.equal(redact(`${USER}x and x${USER}`), `${USER}x and x${USER}`);
+});
+
+test('redact replaces the machine name', () => {
+  assert.equal(redact(`on ${HOST}: ok`), 'on <pc>: ok');
+});
+
+test('redact replaces e-mail addresses', () => {
+  assert.equal(redact('mail a.b+c@example.co.uk please'), 'mail <email> please');
+});
+
+test('redact handles home and scratch before user name, and leaves clean text alone', () => {
+  assert.equal(redact(`${HOME}/${USER}.txt`), '~/<user>.txt');
+  const clean = 'Pass: 100, files tools/kiro-index.mjs';
+  assert.equal(redact(clean), clean);
 });

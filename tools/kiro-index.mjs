@@ -2,6 +2,7 @@
 // Builds the data for web/mystery/kiro/ (the "what is Kiro building" page). Read-only on
 // .kiro/specs/*/tasks.md and docs/kiro-log/<dir>/{prompt,summary,output}. No dependencies.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -71,6 +72,29 @@ export function parseSummary(text) {
     tests: { pass: f2('Pass'), fail: f2('Fail'), exit: f2('Exit code') }, files, ticked };
 }
 
+const escRe = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const wordRe = (v) => new RegExp('(?<![A-Za-z0-9_])' + escRe(v) + '(?![A-Za-z0-9_])', 'gi');
+const safe = (f) => { try { return f(); } catch { return ''; } };
+
+// Removes what must not reach the public page: home folder, Claude scratch paths, e-mail addresses,
+// then the machine and user names (the machine name may contain the user name; home folder and scratch first, so paths collapse whole).
+export function redact(text) {
+  let s = String(text === null || text === undefined ? '' : text);
+  const home = safe(() => os.homedir());
+  if (home && home.length > 1) s = s.split(home.replace(/\/+$/, '')).join('~');
+  s = s.replace(/\/tmp\/claude-[^\s'"`]*/g, '<scratch>');
+  s = s.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g, '<email>');
+  const host = safe(() => os.hostname());
+  if (host) s = s.replace(wordRe(host), '<pc>');
+  const user = safe(() => os.userInfo().username);
+  if (user) s = s.replace(wordRe(user), '<user>');
+  return s;
+}
+
+const redactDeep = (v) => Array.isArray(v) ? v.map(redactDeep)
+  : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [redact(k), redactDeep(x)]))
+  : typeof v === 'string' ? redact(v) : v;
+
 const read = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
 const tailLines = (t, n) => { const a = String(t || '').split(/\r?\n/); if (a.length && a[a.length - 1] === '') a.pop(); return a.slice(-n); };
 const dirTime = (dir) => { const m = dir.match(DIR_RE); return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]); };
@@ -100,19 +124,33 @@ function readSpecs() {
 
 export function build(now = Date.now()) {
   let dirs = [];
-  try { dirs = fs.readdirSync(LOGS).filter((d) => DIR_RE.test(d)).sort().reverse(); } catch {}
+  const plain = new Map();
+  try {
+    const all = fs.readdirSync(LOGS);
+    dirs = all.filter((d) => DIR_RE.test(d));
+    for (const f of all) {
+      const id = f.endsWith('.log') ? f.slice(0, -4) : null;
+      if (id && DIR_RE.test(id) && !dirs.includes(id)) {
+        let isFile = false;
+        try { isFile = fs.statSync(path.join(LOGS, f)).isFile(); } catch {}
+        if (isFile) { dirs.push(id); plain.set(id, path.join(LOGS, f)); }
+      }
+    }
+    dirs.sort().reverse();
+  } catch {}
   const starts = chatStarts(now);
   const runs = [], nowList = [], details = {};
   for (const dir of dirs) {
     const base = path.join(LOGS, dir);
     const t0 = dirTime(dir);
-    const prompt = read(path.join(base, 'prompt.md')) || '';
-    const sumText = read(path.join(base, 'summary.md'));
-    const outText = read(path.join(base, 'output.log')) || '';
+    const logFile = plain.get(dir) || path.join(base, 'output.log');
+    const prompt = plain.has(dir) ? '' : read(path.join(base, 'prompt.md')) || '';
+    const sumText = plain.has(dir) ? null : read(path.join(base, 'summary.md'));
+    const outText = read(logFile) || '';
     let running = false;
     if (sumText === null) {
       let mt = null;
-      try { mt = fs.statSync(path.join(base, 'output.log')).mtimeMs; } catch {}
+      try { mt = fs.statSync(logFile).mtimeMs; } catch {}
       const young = now - t0 < 2 * 3600e3;
       running = starts.some((s) => s >= t0 - 5000 && s <= t0 + 120000)
         || (young && mt !== null && now - mt < 600e3)
@@ -125,7 +163,7 @@ export function build(now = Date.now()) {
     details[dir] = { prompt, summary: sumText || '', output: tailLines(outText, 400).join('\n') };
     if (running) nowList.push({ dir, slug: dir.replace(DIR_RE, '$7'), started, seconds_so_far: seconds, tail: tailLines(outText, 25) });
   }
-  return { data: { updated: iso(now), specs: readSpecs(), runs, now: nowList }, details };
+  return redactDeep({ data: { updated: iso(now), specs: readSpecs(), runs, now: nowList }, details });
 }
 
 function writeAtomic(file, text) {
