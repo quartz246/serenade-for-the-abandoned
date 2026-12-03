@@ -13,7 +13,7 @@ import { WebSocketServer } from 'ws';
 import { Heart, loadRules } from './heart.js';
 import { writeNote, writePart, senseLine } from './serenade-ai.js';
 import { Scene } from './scene.js';
-import { design, parseMood, MOOD_WORDS } from './moods.js';
+import { design, parseMood, MOOD_WORDS, THINKING } from './moods.js';
 import { register } from './tts.js';
 import { Fleet } from '../kit/host/fleet.js';
 import { STRIP_LOCK } from '../kit/host/runner.js';
@@ -53,6 +53,7 @@ const SIM = process.env.HEART_SIM === '1';          // never touch any boards (t
 const openFleet = () => SIM ? Promise.resolve(null) : process.env.KIT_SIM === '1' ? Fleet.sim({ basePort: +process.env.KIT_SIM_PORT || 8300 })
   : Promise.resolve(Fleet.real());
 
+const REST_MS = 10 * 60 * 1000;                   // rest before the heart asks "Is anyone there?" on the next wind
 export function attachHeart() {
   const rules = loadRules();
   const heart = new Heart({ rules, now: Date.now(), spring: 0 });
@@ -66,7 +67,7 @@ export function attachHeart() {
   const forced = {};                               // board -> {alive, until}
   const log = [];                                  // the boards' own journal, newest last
   let senses = { heart: null, light: null, ears: null };
-  let plays = 0, waking = false, lastNote = '', lastPush = 0, lastSig = '';
+  let plays = 0, waking = false, lastNote = '', lastPush = 0, lastSig = '', lastWindAt = 0;   // lastWindAt 0: a hub that just started has been resting
 
   const organ = (name) => heart.organs.find((o) => o.organ === name);
   const say = (text, kind, from, speak = true) => {
@@ -80,7 +81,7 @@ export function attachHeart() {
   // each board's mind, for its lamp: is its agent thinking (polled from agentd :8301), is it speaking, what mood did it end in
   const minds = {};                                // organ -> {thinking, speakingUntil, mood, moodUntil, lastTask}
   const mind = (o) => (minds[o] = minds[o] || {});
-  let agentIps = {}; try { agentIps = Object.fromEntries(Object.entries(JSON.parse(readFileSync(ROOT + 'boards/boards.json', 'utf8'))).filter(([n]) => +n <= 6).map(([n, b]) => [+n, b.ip])); } catch {}
+  let agentIps = {}; try { agentIps = Object.fromEntries(Object.entries(JSON.parse(readFileSync(ROOT + 'boards/boards.json', 'utf8'))).map(([n, b]) => [+n, b.ip])); } catch {}
   const pollMinds = async () => {
     if (SIM) return;
     await Promise.all(Object.entries(agentIps).map(async ([n, ip]) => {
@@ -114,7 +115,8 @@ export function attachHeart() {
     return { hum: { ...hum }, chords, beatMs, anchorAt, by };
   };
   let play = null;                                 // the scene's play-along: {parts:{organ:[24]}, tune}
-  const isAwake = (o) => { if (play && play.parts[o.organ]) return true; if (scene) return scene.woken.has(o.organ); const f = forced[o.board]; return f ? f.alive : !!awake[o.organ]; };
+  const isAwake = (o) => { if (play && play.parts[o.organ]) return true; const f = forced[o.board]; if (f) return f.alive; return !!awake[o.organ] || !!(scene && scene.holds(o.organ)); };
+  const quiet = () => !!scene && (scene.talking || Date.now() < (scene.hushUntil || 0));   // a conversation or the ears listening: boards write, but do not speak
   const partOf = (o) => play && play.parts[o.organ] ? play.parts[o.organ] : parts[o.organ] ? parts[o.organ].part : null;
   const view = () => {
     const s = heart.state();
@@ -136,12 +138,12 @@ export function attachHeart() {
     const ctx = { spring: heart.spring, turns: heart.turns, rps: heart.waltz().rps, plays, viewers: wss.clients.size, prev, singing: Object.keys(parts).length, senses };
     const others = Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.part]));
     // the control room shows each board thinking: what it senses when its agent starts, what it wrote when it ends
-    const think = (phase, job) => { const t0 = Date.now(); broadcast({ type: 'think', organ: who, board: organ(who).board, phase, at: t0, context: { sense: senseLine(who, ctx), prev: prev || null, spring: +heart.spring.toFixed(3) } });
+    const think = (phase, job) => { const t0 = Date.now(); mind(who).composing = (mind(who).composing || 0) + 1; job.finally(() => { mind(who).composing--; }).catch(() => {}); broadcast({ type: 'think', organ: who, board: organ(who).board, phase, at: t0, context: { sense: senseLine(who, ctx), prev: prev || null, spring: +heart.spring.toFixed(3) } });
       return job.then((r) => { broadcast({ type: 'thought', organ: who, board: organ(who).board, phase, ms: Date.now() - t0, ...(phase === 'note' ? { text: r } : { part: r.part, by: r.by }) }); return r; }); };
     return Promise.all([think('note', writeNote(who, to, ctx)), think('part', writePart(who, organ(who).timbre, { ...ctx, others, seed: plays * 7 + i }))]);
   };
   async function wakeNext() {
-    if (waking || scene) return;                     // scene mode: board 1 wakes the others, not the spring   // a conversation with the person comes first
+    if (waking || (scene && scene.talking)) return;                     // scene mode: board 1 wakes the others, not the spring   // a conversation with the person comes first
     const next = chain.find((n) => organ(n).alive && !awake[n]);
     if (!next) return;
     const i = chain.indexOf(next);
@@ -158,7 +160,7 @@ export function attachHeart() {
       if (!awake[next]) return;                                                  // fell asleep while it was writing
       parts[next] = part;
       lastNote = note;
-      say(note, 'note', next);
+      say(note, 'note', next, !quiet());
       broadcast(view());
       if (chain.every((n) => awake[n])) say(rules.lines.full, 'full');               // the 7th board just woke
       const after = chain[i + 1];
@@ -183,9 +185,9 @@ export function attachHeart() {
     const v = view(), lightsAwake = v.organs.find((o) => o.organ === 'lights').alive;
     // while the LIGHTS board sleeps the strip stays dark, except the heart's segment, which keeps a faint beat
     const now = Date.now();
-    const organs = v.organs.map((o) => { const d = design(o.color, minds[o.organ], now);
+    const organs = v.organs.map((o) => { const d = design(o.color, minds[o.organ], now) || (minds[o.organ] && minds[o.organ].composing > 0 ? { color: o.color, ...THINKING } : null);
       return d ? { organ: o.organ, color: d.color, alive: true, level: d.level, part: d.pattern, flicker: !!d.flicker, mind: true }
-        : { organ: o.organ, color: o.color, alive: o.alive && (lightsAwake || o.organ === 'heart'), level: lightsAwake ? 1 : 0.25, part: o.part }; });
+        : { organ: o.organ, color: o.color, alive: o.alive, level: lightsAwake ? 1 : 0.25, part: o.part }; });
     const step = 0.25 / (0.35 + 0.65 * heart.spring);
     const lamps = readLamps();
     const sig = JSON.stringify(organs.map((o) => [o.alive, o.part && o.part.join(''), o.color, o.level, o.flicker])) + Math.round(heart.spring * 20) + JSON.stringify(lamps);
@@ -203,7 +205,7 @@ export function attachHeart() {
   const windFromSenses = () => { if (senses.heart && senses.heart.winding) heart.wind(1); };
 
   // ---- the scene: the person talks to board 1, the boards work it out with their senses, then play along ----
-  const scene = SIM ? null : new Scene({ say, broadcast: (m) => broadcast(m), senses: () => senses, organs: heart.organs.filter((o) => o.board !== 7),
+  const scene = SIM ? null : new Scene({ say, broadcast: (m) => broadcast(m), senses: () => senses, organs: heart.organs,
     onPlay: (p, tune) => { play = p ? { parts: p, tune } : null; broadcast(view()); }, onWake: () => broadcast(view()),
     hum: (o, kind, secs) => { if (secs > 0) hum[o] = { kind, until: Date.now() + secs * 1000 }; else delete hum[o]; broadcast({ type: 'hum', organ: o, kind, until: hum[o] ? hum[o].until : 0 }); } });
   if (scene) setInterval(() => scene.tick(), 1000);
@@ -211,12 +213,16 @@ export function attachHeart() {
   // ---- the clock ----
   setInterval(() => {
     const now = Date.now();
-    heart.tick(now);
+    const pending = waking || chain.some((n) => organ(n).alive && !awake[n]);
+    if (pending && !(scene && scene.talking) && heart.spring > 0) heart.t = now; else heart.tick(now);
     for (const [b, f] of Object.entries(forced)) if (now > f.until) delete forced[b];
     for (const e of heart.drain()) {
-      if (scene) continue;                            // scene mode: the spring does not talk
-      if (e.type === 'sleep') { if (awake[e.organ]) { delete awake[e.organ]; say(e.line, 'sleep', e.organ); } }
-      else if (e.type === 'low' || e.type === 'zero') say(e.line, e.type, e.type === 'zero' ? 'heart' : null);
+      if (e.type === 'wind') {                        // the first wind after 10 minutes of rest: the heart asks if anyone is there
+        if (now - lastWindAt > REST_MS) say(rules.lines.anyone || 'Is anyone there?', 'anyone', 'heart', !quiet());
+        lastWindAt = now;
+      }
+      else if (e.type === 'sleep') { if (awake[e.organ]) { delete awake[e.organ]; say(e.line, 'sleep', e.organ, !quiet()); } }
+      else if (e.type === 'low' || e.type === 'zero') say(e.line, e.type, e.type === 'zero' ? 'heart' : null, !quiet());
     }
     wakeNext();
     pushLights();

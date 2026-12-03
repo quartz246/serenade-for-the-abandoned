@@ -6,7 +6,7 @@
   "license": "MIT",
   "scripts": {
     "start": "node server/index.js",
-    "test": "node --test test/*.test.js",
+    "test": "node --test test/*.test.js test/*.test.mjs",
     "serenade": "node server/mystery-server.js",
     "try": "KIT_SIM=1 SERENADE_AI=off MYSTERY_AI=test TTS=off PORT=${PORT:-8190} node server/mystery-server.js",
     "kit:vitals": "KIT_SIM=1 node kit/examples/vitals.js",

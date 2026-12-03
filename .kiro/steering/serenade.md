@@ -54,6 +54,7 @@ This file is the single source of truth. `server/heart.js` loads the JSON block 
   ],
   "lines": {
     "full": "All seven of us are awake. We are singing for you.",
+    "anyone": "Is anyone there?",
     "low": "Please. Wind me.",
     "zero": "Thank you for coming back. Wind me again."
   },

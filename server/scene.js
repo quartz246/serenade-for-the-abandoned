@@ -92,6 +92,8 @@ export class Scene {
     try { this.memory = JSON.parse(readFileSync(TUNES, 'utf8')); } catch { this.memory = []; }
     try { for (const f of readdirSync(EARS)) this.seen.add(f); } catch {}   // only clips from now on
   }
+  get talking() { return this.now() - (this.talkAt || 0) < 180000; }   // a person spoke in the last 3 min
+  holds(organ) { return this.woken.has(organ) && (this.talking || this.playing); }
   get active() { return this.now() - this.lastActive < 180000 || this.playing; }
   state() { return { active: this.active, watching: !!this.watch, tune: this.tune, playing: this.playing, talk: this.talk.slice(-12), parts: this.playParts, heard: this.lastHeard || null, look: this.lastLook || null }; }
 
@@ -144,7 +146,7 @@ export class Scene {
     this.notes = this.notes.filter((n) => now - n.at < 45000);
     this.musicClips = this.musicClips.filter((t) => now - t < 20000);
     if (this.musicClips.length >= 3 && !this.tune) this.event({ kind: 'music' });
-    if (this.playing && !this.musicClips.some((t) => now - t < 12000)) this.event({ kind: 'music-stopped' });
+    if (this.playing && start >= this.speakingUntil && !this.musicClips.some((t) => now - t < 12000)) this.event({ kind: 'music-stopped' });   // a clip under a board's own voice says nothing about the box
   }
   flushWords() { if (this.utter && this.now() - this.utter.at > 3000) { const u = this.utter.text; this.utter = null; this.onWords(u); } }
 
@@ -166,7 +168,7 @@ export class Scene {
 
   // ---------- the conversation ----------
   event(e) { if (this.events.some((x) => x.kind === e.kind && x.organ === e.organ)) return; this.events.push(e); this.lastActive = this.now(); this.run(); }
-  onWords(text) { this.broadcast({ type: 'heard-words', text, at: this.now() }); this.talk.push({ who: 'person', text }); this.event({ kind: 'words', text }); }
+  onWords(text) { this.talkAt = this.now(); this.broadcast({ type: 'heard-words', text, at: this.now() }); this.talk.push({ who: 'person', text }); this.event({ kind: 'words', text }); }
   async run() {
     if (this.busy) return;
     if (this.now() < (this.hushUntil || 0) && !this.events.some((e) => e.kind === 'music')) { setTimeout(() => this.run(), 1000); return; }   // listening to the box
@@ -300,6 +302,7 @@ export class Scene {
     }
     if (e.kind === 'music-stopped') {
       this.playing = false; this.playParts = {}; this.onPlay(null, null);
+      this.tune = null; this.notes = []; this.musicClips = [];   // the next play is learned again (and memory can recognise it)
       for (const o of this.organs) this.hum(o.organ, 'hum', 0);
       this.speak('ears', 'The music box has stopped. Wind it again and we will play with it.');
     }

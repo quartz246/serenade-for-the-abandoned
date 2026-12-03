@@ -107,7 +107,7 @@ const DREAM = 'Nobody needs you right now. Take a quiet look at yourself: your t
   + 'anything in your own files or logs that catches your eye. Then say, in two sentences as yourself, what you are thinking about and what you are dreaming of. '
   + 'Keep it true to what you actually found. Begin your final answer with your mood in square brackets, one of: '
   + '[happy] [proud] [calm] [curious] [sad] [lonely] [worried] [scared] [sleepy] [dreamy] [excited].';
-const rigs = () => Object.entries(boards).filter(([n, b]) => b.ip && +n <= 6).map(([n, b]) => ({ n: +n, name: b.name || 'board' + n, ip: b.ip }));
+const rigs = () => Object.entries(boards).filter(([n, b]) => b.ip && +n <= 7).map(([n, b]) => ({ n: +n, name: b.name || 'board' + n, ip: b.ip }));
 
 async function boardsView() {
   const heart = await getJSON(HUB + '/heart/api/state');
