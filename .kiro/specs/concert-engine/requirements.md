@@ -31,3 +31,6 @@ what is heard. Kiro agents can read the concert and steer it while it plays.
 - **R12 Rehearse plays as it goes.** Pressing Rehearse starts the sound within a few seconds and the owner hears the
   rehearsal (box + boards, the same mix as today) while it is being made, not after it is all done; it never stalls,
   because the engine builds faster than real time. The report appears when it ends.
+- **R13 Concert styles.** The owner picks a style — classical, jazz, pop (modern), ambient, cinematic — on the page, or
+  his words pick it ("jazzy", "modern", "like a movie"); the style sets the chord vocabulary, the rhythm and texture, the
+  instruments, percussion (synthesized in code for pop, jazz and cinematic) and the hall; styles sound clearly different.

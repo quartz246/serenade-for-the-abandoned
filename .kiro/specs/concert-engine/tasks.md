@@ -68,3 +68,19 @@ Status note: tasks 1–8 were written by hand (another AI coding assistant) on D
   search reaches 60 s loops. Test: a rehearsal where the box's notes are thinned to 0.5 notes/s (a rehearse option
   `thin: 0.15`, keeping 15% of the heard notes) brings every board in by 45 s with no gap; the normal rehearsal still
   locks the loop at about 15 s with late 0 and gaps 0; all tests pass. _R2, R4, R5_
+- [ ] 17. **Concert styles (R13).** A feel key `genre`: classical (today) | jazz | pop | ambient | cinematic.
+  - Chords: classical triads; jazz seventh chords (maj7, m7, 7) and ii–V motion where it fits the box's notes; pop
+    favours I–V–vi–IV-like choices among the fitting chords; ambient sus2/add9 colours; cinematic leans minor.
+  - Texture: jazz walking bass (quarter notes, chord tones and approach notes) and swung eighths, sax lead on the tune;
+    pop a steady eighth-note string/flute pulse with the tune as a hook; ambient long swells, no pulse; cinematic low
+    strings in driving eighths and a trumpet fanfare at the peak sections.
+  - Percussion: a new line kind synthesized in code in render_block (kick, snare, hi-hat, ride/brush, timpani-like low
+    hit), on the beat grid: pop kick 1+3 / snare 2+4 / hats eighths; jazz soft ride + brush; cinematic low hits on
+    downbeats at the build; none for classical and ambient. Its lamp: board 1 pulses on the hits.
+  - Hall: reverb per genre (club, short bright, huge, big hall).
+  - Page: a style picker (Classical, Jazz, Pop, Ambient, Cinematic) by the Feel box; the concert-feel agent sets genre
+    from words. Rehearse, Same again and Live use it.
+  - Test: rehearsals of `box` with each genre (same seed): late 0, gaps 0; measured differences: jazz has seventh chords
+    in its chord list, pop and jazz and cinematic have percussion (onsets/low-frequency energy) and classical/ambient
+    none, ambient has the lowest onset density and the most reverb; unit tests for the jazz chords, walking bass and
+    the drum patterns; all tests pass. _R13_
