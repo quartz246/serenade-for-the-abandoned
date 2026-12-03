@@ -14,25 +14,26 @@ for e in ev:
     if e.get('role') == 'assistant': final = c
     for i in re.findall(r'`([0-9a-f]{16})`', c):
         if i not in ids: ids.append(i)
-chords, parts, jobs, dispatch, failed = None, {}, {}, [], []
+chords, parts, jobs, dispatch, failed, place = None, {}, {}, [], [], {}
 for i in ids:
     try: task = json.load(open(f'{SUB}/{i}/state.json')).get('task', ''); res = open(f'{SUB}/{i}/result.txt').read()
     except Exception: continue
-    if 'You are the boss' in task and 'CHORDS:' in res:
-        try: chords = json.loads(res[res.index('CHORDS:') + 7:].strip().split('\n')[0])
-        except Exception: failed.append('g1 chords unreadable')
-        continue
-    b = re.search(r'You are board (\d)', task); j = re.search(r'Your job: (bass|lead|echo|third|fifth|descant)', task)
+    if 'CHORDS:' in res:
+        line = res[res.index('CHORDS:') + 7:].strip().split('\n')[0]
+        chords = [x.strip().strip('"\'') for x in line.strip().strip('[]').split(',') if x.strip()] or None   # with or without quotes
+    b = re.search(r'You are board (\d)', task); j = re.search(r'[Jj]ob: (bass|floor|fifth|lead|third|descant)', task)
     if not b: continue
     b = int(b.group(1))
     if j: jobs[b] = j.group(1)
+    o = re.search(r'You join (\d)', task)
+    if o: place[b] = int(o.group(1))
     try: parts[b] = obj(res[res.index('PART:') + 5:]); dispatch.append(b)
     except Exception: failed.append(f'board {b} part unreadable')
 order = None
 if 'ORDER:' in final:
     try: order = json.loads(final[final.index('ORDER:') + 6:].strip().split('\n')[0])
     except Exception: pass
-order = [o for o in (order or []) if isinstance(o, dict) and o.get('board') in parts] or [{'board': b} for b in dispatch]
+order = [o for o in (order or []) if isinstance(o, dict) and o.get('board') in parts] or [{'board': b} for b in sorted(dispatch, key=lambda b: place.get(b, 9))]
 for b in dispatch:
     if b not in [o['board'] for o in order]: order.append({'board': b})
 boards = [{'board': o['board'], 'job': jobs.get(o['board']) or o.get('job'), 'part': parts.get(o['board'])} for o in order]

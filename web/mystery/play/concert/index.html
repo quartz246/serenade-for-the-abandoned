@@ -42,23 +42,24 @@ fetch(`../${name}.json`).then((r) => r.json()).then((c) => {
   document.getElementById('sub').textContent = `Made by ${c.by}: each board was given a job, wrote its own hum part and its own light show, and they were stitched into one concert. ${c.boards.length} boards, ${c.stretches.length} stretches of the box's tune, checked: ${c.clashPct}% sour.`;
   row.innerHTML = c.boards.map((b) => `<div class="b" id="b${b.board}"><div class="lamp"></div><div class="n">${b.organ}</div><div class="j">board ${b.board} · ${b.job}</div><div class="t"></div></div>`).join('');
   document.getElementById('tl').innerHTML = c.timeline.map((e, i) => `<div data-at="${e.at}">${fmt(e.at)} ${e.board ? `board ${e.board} (${c.boards.find((b) => b.board === e.board).organ}, ${e.job}) ${e.what}${e.line ? `: "${e.line}"` : ''}` : e.what}</div>`).join('');
-  document.getElementById('how').textContent = `The box's tune was heard by an ML model (basic-pitch). The chords per stretch: ${c.stretches.map((s) => s.chord).join(' · ')}. Every hum sits on a tone of the chord under it.`;
+  document.getElementById('how').textContent = `The box's tune was heard by an ML model (basic-pitch). The boss chose the chords: ${c.stretches.map((s) => s.chord).join(' · ')}. Each board holds one tone of every chord, as in the waltz the boards hum together; its lamp follows the chord, its own colours for major, minor and "ah".`;
   requestAnimationFrame(draw);
 });
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const secAt = (t) => C.sections.find((s) => t >= s[1] && t < s[2]);
+const kAt = (t) => { const u = ((t % C.loop) + C.loop) % C.loop; let k = 0; C.stretches.forEach((s, i) => { if (u >= s.from) k = i; }); return k; };
 function lampAt(b, t) {
   if (t < b.enter) return null;
-  const u = ((t % C.loop) + C.loop) % C.loop; let k = 0; C.stretches.forEach((s, i) => { if (u >= s.from) k = i; });
-  const peak = t >= C.peak, L = peak ? { color: b.peak.color, pattern: b.peak.pattern, level: 1 } : b.lights[k];
-  let lv = L.level * Math.min(1, (t - b.enter) / 2.5) * (t >= b.echoes || peak ? 1 : 0.75);
-  if (!peak && b.tones[k] === 'rest') lv *= 0.25;
-  if (t > C.total - 12) lv *= Math.max(0, (C.total - t) / 12);
+  const u = ((t % C.loop) + C.loop) % C.loop, st = C.stretches[kAt(t)], sec = secAt(t), ah = sec && sec[0] === 'ah';
+  const L = ah ? b.ah : (st.minor ? b.lights.minor : b.lights.major);
+  let lv = L.level * Math.min(1, (t - b.enter) / 2.5) * (t >= C.allIn ? 1 : 0.8);
+  if (t > C.total - 8) lv *= Math.max(0, (C.total - t) / 8);
   const p = L.pattern;
   if (p === 'pulse') { let dt = 9; for (const q of C.plucks) { let d = u - q; if (d < 0) d += C.loop; dt = Math.min(dt, d); } lv *= 0.35 + 0.65 * Math.exp(-dt / 0.3); }
   else if (p === 'breathe') lv *= 0.55 + 0.45 * Math.sin(t * 1.4 + b.board);
   else if (p === 'flicker') lv *= 0.6 + 0.4 * noise(Math.floor(t * 14) + b.board * 9);
   else if (p === 'sparkle') lv *= noise(Math.floor(t * 9) + b.board * 5) > 0.82 ? 1 : 0.45;
-  return { color: L.color, lv: Math.max(0, Math.min(1, lv)) };
+  return { color: L.color, lv: Math.max(0, Math.min(1, lv)), ah };
 }
 function draw() {
   const t = au.currentTime || 0;
@@ -68,12 +69,12 @@ function draw() {
     if (L) { const [r, g, bl] = hx(L.color), a = L.lv; lamp.style.background = `rgba(${r},${g},${bl},${0.15 + 0.85 * a})`; lamp.style.boxShadow = `0 0 ${8 + 40 * a}px ${4 + 14 * a}px rgba(${r},${g},${bl},${0.6 * a})`; }
     else { lamp.style.background = '#222'; lamp.style.boxShadow = 'none'; }
     const u = ((t % C.loop) + C.loop) % C.loop; let k = 0; C.stretches.forEach((s, i) => { if (u >= s.from) k = i; });
-    el.querySelector('.t').textContent = L ? (t >= C.peak ? b.peak.vowel : `${b.tones[k]}`) : '';
+    el.querySelector('.t').textContent = L ? (L.ah ? 'ah' : b.vowel) : '';
   }
   const u = ((t % C.loop) + C.loop) % C.loop; let k = 0; C.stretches.forEach((s, i) => { if (u >= s.from) k = i; });
-  document.getElementById('chord').textContent = `chord ${C.stretches[k].chord}`;
-  const on = C.boards.filter((b) => t >= b.enter).length, echo = C.boards.filter((b) => t >= b.echoes).length;
-  document.getElementById('stage').textContent = t >= C.peak ? 'everyone together' : `${on} board${on === 1 ? '' : 's'} humming${echo ? `, ${echo} with echoes` : ''}`;
+  document.getElementById('chord').textContent = `chord ${C.stretches[kAt(t)].chord}`;
+  const on = C.boards.filter((b) => t >= b.enter).length;
+  const sec = secAt(t); document.getElementById('stage').textContent = sec ? (sec[0] === 'ah' ? 'everyone sings "ah"' : 'all six humming') : on ? `${on} board${on === 1 ? '' : 's'} humming` : 'the music box alone';
   document.getElementById('clock').textContent = `${fmt(t)} / ${fmt(C.total)}`;
   const j = C.timeline.filter((e) => e.line && t >= e.at && t < e.at + 7).pop();
   document.getElementById('say').textContent = j ? `${C.boards.find((b) => b.board === j.board).organ}: "${j.line}"` : '';

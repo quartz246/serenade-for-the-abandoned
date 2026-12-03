@@ -5,9 +5,9 @@
 //   node tools/concert.mjs stitch <dir> [seconds, default 180]      parts.json -> choir.wav, along.wav, lights.json, concert.json
 // tune:   basic-pitch notes; the melody (overtones heard as notes dropped); the loop cut into stretches of 1.2-2.6 s at the box's
 //         own notes; per stretch the chords that hold what the box plays and put no tone a half-step from a box note
-// stitch: every hum sits on a tone of the chord under it (a board picks root / third / fifth / tune / rest per stretch, so none
-//         can clash); boards come in one by one in the conductor's order, then call in octave echoes of themselves (18 voices),
-//         turn to their peak vowel at the top and fade with the box; the box stays on top in the mix. check: clash % (0 = clean)
+// stitch: video 3's "boards hum together", on this box: each board holds one tone of every chord (its job), close and steady;
+//         the box alone, the boards join one by one in the conductor's order, all hum, then humming and "ah" take turns, ending
+//         on "ah". A tone a half-step from a note the box is ringing slides to a clear tone of the chord. check: clash % (0 = clean)
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { choir, wav, triad, RATE } from './choir-synth.mjs';
@@ -17,15 +17,12 @@ const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const nm = (m) => NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
 const T0 = Date.now(), lap = (what) => console.log(`${((Date.now() - T0) / 1000).toFixed(1).padStart(5)} s  ${what}`);
 const semi = (a, b) => { const d = ((a - b) % 12 + 12) % 12; return d === 1 || d === 11; };
+// the six jobs: video 3's waltz voicing (each board holds one tone of every chord, close together, steady)
 export const JOBS = {
-  bass: 'the deep floor: a low hum under everything',
-  lead: 'hums along with the box\'s tune',
-  echo: 'answers the tune, a little behind',
-  third: 'the warm middle of each chord',
-  fifth: 'the open, steady part of each chord',
-  descant: 'a high soft voice floating above everything',
+  bass: 'the deep root under everything', floor: 'the low root, warm and close', fifth: 'the open fifth in the middle',
+  lead: 'the root up high, the clearest hum', third: 'the third up high: the colour of each chord, happy or sad', descant: 'the high fifth floating on top',
 };
-export const REG = { bass: 45, lead: 71, echo: 64, third: 62, fifth: 67, descant: 81 };   // each job's register (midi centre)
+export const VOICE = { bass: [0, 45], floor: [0, 57], fifth: [2, 64], lead: [0, 69], third: [1, 72], descant: [2, 76] };   // [chord tone 0/1/2, midi centre]
 export const COLORS = { 1: '#ffd27a', 2: '#ff4d6d', 3: '#ff9f1c', 4: '#3dff8a', 5: '#2ec4ff', 6: '#f8bbd0' };   // steering colours
 export const ORGANS = { 1: 'lights', 2: 'heart', 3: 'light', 4: 'voice', 5: 'eyes', 6: 'ears' };
 
@@ -86,18 +83,14 @@ function ringer(notes, dur) {     // box notes ringing at loop time u: [{pc, w}]
 }
 
 // a board's part as written by its agent -> the checked part (anything malformed is replaced and counted)
-const TONES = ['root', 'third', 'fifth', 'tune', 'rest'], PATTERNS = ['steady', 'pulse', 'breathe', 'flicker', 'sparkle'];
-export function cleanPart(p, board, ns) {
+const PATTERNS = ['steady', 'pulse', 'breathe', 'flicker', 'sparkle'];
+export function cleanPart(p, board) {
   let fixed = 0; const fx = (ok, v, d) => (ok ? v : (fixed++, d));
   const hex = (c) => /^#[0-9a-f]{6}$/i.test(c || '');
-  const tones = Array.from({ length: ns }, (_, i) => { const t = p && p.tones && p.tones[i]; return fx(TONES.includes(t), t, 'root'); });
-  const lights = Array.from({ length: ns }, (_, i) => { const l = (p && p.lights && p.lights[i]) || {};
-    return { color: fx(hex(l.color), l.color, COLORS[board]), level: fx(l.level >= 0 && l.level <= 1, +l.level, 0.6), pattern: fx(PATTERNS.includes(l.pattern), l.pattern, 'breathe') }; });
-  if (tones.every((t) => t === 'rest')) { tones[0] = 'root'; fixed++; }
-  const peak = (p && p.peak) || {};
-  return { tones, lights, vowel: fx(['hum', 'oo'].includes(p && p.vowel), p && p.vowel, 'hum'), motion: fx(['steady', 'pulse', 'swell'].includes(p && p.motion), p && p.motion, 'steady'),
-    peak: { vowel: fx(['ah', 'oo', 'hum'].includes(peak.vowel), peak.vowel, 'ah'), color: fx(hex(peak.color), peak.color, COLORS[board]), pattern: fx(PATTERNS.includes(peak.pattern), peak.pattern, 'breathe') },
-    line: String((p && p.line) || '').slice(0, 140), fixed };
+  const lamp = (l, lv) => ({ color: fx(hex(l && l.color), l && l.color, COLORS[board]), level: fx(l && l.level >= 0 && l.level <= 1, l && +l.level, lv), pattern: fx(PATTERNS.includes(l && l.pattern), l && l.pattern, 'breathe') });
+  const li = (p && p.lights) || {};
+  return { vowel: fx(['hum', 'oo'].includes(p && p.vowel), p && p.vowel, 'hum'), lights: { major: lamp(li.major, 0.7), minor: lamp(li.minor, 0.5) },
+    ah: { ...lamp({ level: 1, ...(p && p.ah) }, 1) }, line: String((p && p.line) || '').slice(0, 140), fixed };
 }
 
 async function stitch(dir, TOTAL) {
@@ -108,80 +101,61 @@ async function stitch(dir, TOTAL) {
   let chordFixed = 0;
   const chords = S.map((s, i) => { const c = P.chords && P.chords[i]; if (s.fits.some((f) => f.chord === c)) return c; chordFixed++; return s.fits[0].chord; });
   const chordAt = (t) => chords[sAt(loopT(t))];
-  const melAt = (u, back = 0) => { let k = -1; for (let i = 0; i < mel.length; i++) if (mel[i].t <= u) k = i; k = ((k - back) % mel.length + mel.length) % mel.length; return mel[k].midi; };
-  const toneNear = (t, target, center) => { const tri = triad(chordAt(t)); let best = null;
-    for (let m = center - 9; m <= center + 9; m++) if (tri.includes(m % 12)) { const d = Math.abs(((m - target) % 12 + 18) % 12 - 6); const s = (6 - d) * 3 - Math.abs(m - center) * 0.3; if (!best || s > best.s) best = { m, s }; }
-    return best ? best.m : center; };
   // the boards in the conductor's order; any board missing gets the job left over and a plain part (counted)
   const seen = new Set(), used = new Set(), boards = [];
-  for (const b of P.boards || []) if (ORGANS[b.board] && JOBS[b.job] && !seen.has(b.board) && !used.has(b.job)) { seen.add(b.board); used.add(b.job); boards.push({ ...b, part: cleanPart(b.part, b.board, ns) }); }
+  for (const b of P.boards || []) if (ORGANS[b.board] && JOBS[b.job] && !seen.has(b.board) && !used.has(b.job)) { seen.add(b.board); used.add(b.job); boards.push({ ...b, part: cleanPart(b.part, b.board) }); }
   const missing = Object.keys(ORGANS).map(Number).filter((b) => !seen.has(b)), left = Object.keys(JOBS).filter((j) => !used.has(j));
-  missing.forEach((b, i) => boards.push({ board: b, job: left[i], part: cleanPart(null, b, ns), missing: true }));
+  missing.forEach((b, i) => boards.push({ board: b, job: left[i], part: cleanPart(null, b), missing: true }));
   lap(`chords (${chordFixed} replaced): ${chords.join(' ')}; boards in order: ${boards.map((b) => `${b.board}:${b.job}${b.missing ? '(missing)' : ''}${b.part.fixed ? `(${b.part.fixed} fixed)` : ''}`).join(' ')}`);
 
+  // the shape of video 3's "boards hum together": the box alone, the boards join one by one humming, then all hum,
+  // then "ah" together, humming and "ah" taking turns, ending on "ah" with a fade
   const n = Math.ceil(TOTAL * RATE), L = new Float32Array(n), R = new Float32Array(n), list = [];
-  const plucks = mel.map((m) => m.t);
-  const BOX_ALONE = Math.min(8, dur), JOIN = 10, allIn = BOX_ALONE + 6 * JOIN, PEAK = TOTAL * 0.72;
-  const COPIES = [[0, 0], [12, 0.5], [-12, -0.5]];
-  const echoAt = (k, i) => allIn + 4 + (k - 1) * ((PEAK - allIn - 10) / 2) + i * 2;
+  const BOX_ALONE = Math.min(10, dur), JOIN = 4, allIn = BOX_ALONE + boards.length * JOIN, f = (x) => allIn + (TOTAL - allIn) * x;
+  const sections = [['hum', allIn, f(0.18)], ['ah', f(0.18), f(0.42)], ['hum', f(0.42), f(0.56)], ['ah', f(0.56), f(0.74)], ['hum', f(0.74), f(0.84)], ['ah', f(0.84), TOTAL - 0.5]];
   // what the box is ringing (loudly enough to matter) at loop time u, and whether a tone is clear of it (no half-step)
   const ringing = (u) => ring(u).filter((r) => r.w > 0.06).map((r) => r.pc);
   const safe = (pc, u) => !ringing(u).some((x) => semi(x, pc));
-  const clearGate = (t) => { const u = loopT(t); return triad(chordAt(t)).some((x) => safe(x, u)) ? 1 : 0.2; };   // no clear tone at all: hush
+  const gate = (t) => { const u = loopT(t); return triad(chordAt(t)).some((x) => safe(x, u)) ? 1 : 0.2; };   // no clear tone at all: hush
+  const PAN = [0, -0.24, 0.24, -0.38, 0.38, 0.53];
   const timeline = [], lamps = [];
   boards.forEach((b, i) => {
-    const part = b.part, center = REG[b.job], pan0 = [-0.15, 0.15, -0.45, 0.45, -0.7, 0.7][i], enter = BOX_ALONE + i * JOIN;
-    // the board's own choices per stretch: which tone, or rest (smoothed at the edges so nothing clicks)
-    const on = (u) => { const k = sAt(u), a = S[k].from, b2 = S[k].to ?? dur, v = part.tones[k] === 'rest' ? 0 : 1, prev = part.tones[(k - 1 + ns) % ns] === 'rest' ? 0 : 1;
-      return u - a < 0.25 ? prev + (v - prev) * ((u - a) / 0.25) : v; };
-    const motion = (t) => { const u = loopT(t);
-      if (part.motion === 'pulse') { let dt = 9; for (const p of plucks) { let d = u - p; if (d < 0) d += dur; if (d < dt) dt = d; } return 0.4 + 0.6 * Math.exp(-dt / 0.35); }
-      if (part.motion === 'swell') return 0.6 + 0.4 * Math.sin(Math.PI * u / dur) ** 2;
-      return 1; };
-    const gate = (t) => on(loopT(t)) * motion(t) * clearGate(t);
+    const part = b.part, [deg, c] = VOICE[b.job], enter = BOX_ALONE + i * JOIN;
+    const near = (pc) => { let m = c - (((c - pc) % 12) + 12) % 12; if (c - m > 6) m += 12; return m; };
+    const pick = (t) => { const u = loopT(t), tri = triad(chordAt(t)), want = near(tri[deg]);
+      if (safe(want % 12, u)) return want;
+      // the box is ringing a note a half-step from this tone: slide to the nearest other tone of the chord that is clear
+      return tri.filter((x) => safe(x, u)).map(near).sort((a, z) => Math.abs(a - want) - Math.abs(z - want))[0] ?? want; };
+    const v = { board: b.board, job: b.job, deg, center: c, cents, midiAt: pick, gate, pan: PAN[i] };
+    const amp = (k) => (k === 'ah' ? (b.job === 'bass' ? 0.06 : 0.055) : (b.job === 'bass' ? 0.05 : 0.04));
     timeline.push({ at: enter, board: b.board, job: b.job, line: part.line, what: 'joins' });
-    lamps.push({ board: b.board, organ: ORGANS[b.board], job: b.job, enter, echoes: +echoAt(1, i).toFixed(1), lights: part.lights, peak: part.peak, motion: part.motion });
-    COPIES.forEach(([shift, dpan], k) => {
-      const from = k === 0 ? enter : echoAt(k, i), c = Math.min(88, Math.max(40, center + (b.job === 'bass' && shift < 0 ? 24 : shift)));
-      if (k === 1) timeline.push({ at: +from.toFixed(1), board: b.board, job: b.job, what: 'calls its echoes' });
-      const near = (pc) => { let m = c - (((c - pc) % 12) + 12) % 12; if (c - m > 6) m += 12; return m; };
-      const pick = (t, u = loopT(t)) => { const tn = part.tones[sAt(u)];
-        const want = tn === 'tune' ? toneNear(t, melAt(u, b.job === 'echo' ? 1 : 0), c) : near(triad(chordAt(t))[{ root: 0, third: 1, fifth: 2 }[tn] ?? 0]);
-        if (safe(want % 12, u)) return want;
-        // the box is ringing a note a half-step from the board's tone: slide to the nearest other tone of the chord that is clear
-        const alt = triad(chordAt(t)).filter((x) => safe(x, u)).map(near).sort((a, b2) => Math.abs(a - want) - Math.abs(b2 - want))[0];
-        return alt ?? want; };
-      const v = { board: b.board, job: b.job, deg: 0, center: c, cents, midiAt: pick, gate, pan: Math.max(-1, Math.min(1, pan0 + dpan * 0.4)) };
-      const amp = (b.job === 'bass' ? 0.055 : b.job === 'descant' ? 0.025 : b.job === 'lead' ? 0.045 : 0.037) * (k === 0 ? 1 : 0.6);
-      list.push({ ...v, kind: part.vowel, from, to: PEAK + 1.2, fade: k === 0 ? 2.5 : 4, amp });
-      list.push({ ...v, kind: part.peak.vowel, from: PEAK - 0.6 + i * 0.1 + k * 0.05, to: TOTAL, fade: 10, amp: amp * (part.peak.vowel === 'ah' ? 1.1 : 1) });
-    });
+    lamps.push({ board: b.board, organ: ORGANS[b.board], job: b.job, enter, lights: part.lights, ah: part.ah, vowel: part.vowel, line: part.line, fixed: part.fixed, missing: !!b.missing });
+    list.push({ ...v, kind: part.vowel, from: enter, to: allIn + 1.2, amp: amp('hum'), fade: 2 });
+    for (const [k, a, z] of sections) list.push({ ...v, kind: k === 'ah' ? 'ah' : part.vowel, from: a - 0.6 + i * 0.12, to: z + 1.2, amp: amp(k), fade: k === 'ah' && z > TOTAL - 1 ? 6 : 2.2 });
   });
-  timeline.push({ at: +PEAK.toFixed(1), what: 'the peak: everyone sings together' });
-  // the check over one loop with everyone singing
+  timeline.push({ at: +allIn.toFixed(1), what: 'all six humming' });
+  for (const [k, a] of sections.slice(1)) timeline.push({ at: +a.toFixed(1), what: k === 'ah' ? 'everyone sings "ah"' : 'back to humming' });
+  // the check: one loop of the box with everyone singing
   let clashW = 0, ringW = 0;
-  for (let u = 0; u < dur; u += 0.05) { const t = PEAK + 5 + u, h = list.filter((v) => v.from <= t && v.to > t && v.gate(t) > 0.05).map((v) => v.midiAt(t) % 12);
+  for (let u = 0; u < dur; u += 0.05) { const t = sections[1][1] + 2 + u, h = list.filter((x) => x.from <= t && x.to > t && x.gate(t) > 0.5).map((x) => x.midiAt(t) % 12);
     for (const { pc, w } of ring(loopT(t))) { ringW += w; if (h.some((x) => semi(x, pc))) clashW += w; } }
   const clash = +(100 * clashW / (ringW || 1)).toFixed(1);
   lap(`check: ${clash}% of the box's ringing sound has a hummed tone a half-step from it (0 = nothing sour)`);
   choir(L, R, list, n, chordAt);
   wav(L, R, dir + '/choir.wav');
-  lap(`synthesized: ${list.length / 2} voices at the peak`);
+  lap(`synthesized: ${boards.length} boards, ${list.length} voice entries`);
   execFileSync(PY, ['-I', '-c', `
 import soundfile as sf, numpy as np, sys
 a, _ = sf.read(sys.argv[1], dtype='float32'); b, _ = sf.read(sys.argv[2], dtype='float32')
 x = int(0.08 * ${RATE}); r = a.copy(); fi = np.linspace(0, 1, x)[:, None]
 while len(r) < len(b): r = np.concatenate([r[:-x], r[-x:] * (1 - fi) + a[:x] * fi, a[x:]])
 a = r[:len(b)]
-f = np.ones(len(a)); k = int(12 * ${RATE}); f[-k:] = np.linspace(1, 0, k); a = a * f[:, None]
-ra = np.sqrt((a ** 2).mean()); rb = np.sqrt((b[int(len(b) * 0.75):] ** 2).mean())        # the boards at their loudest sit 4 dB under the box
-b = b * (ra / (rb + 1e-9)) * 10 ** (-4 / 20)
-m = a + b; m = m / (np.abs(m).max() + 1e-9) * 0.9
+f = np.ones(len(a)); k = int(8 * ${RATE}); f[-k:] = np.linspace(1, 0, k); a = a * f[:, None]
+a = a / (np.abs(a).max() + 1e-9) * 0.75; m = a + b * 0.7; m = m / (np.abs(m).max() + 1e-9) * 0.9     # the same balance as the waltz hum-along
 sf.write(sys.argv[3], m, ${RATE}, subtype='PCM_16')
 `, dir + '/in24k.wav', dir + '/choir.wav', dir + '/along.wav']);
-  const concert = { total: TOTAL, loop: dur, peak: +PEAK.toFixed(1), stretches: S.map((s, i) => ({ from: s.from, to: s.to, chord: chords[i] })), plucks, chordFixed, clashPct: clash,
-    by: P.by || 'unknown', boards: lamps.map((l) => ({ ...l, line: boards.find((b) => b.board === l.board).part.line, tones: boards.find((b) => b.board === l.board).part.tones,
-      fixed: boards.find((b) => b.board === l.board).part.fixed, missing: !!boards.find((b) => b.board === l.board).missing })), timeline: timeline.sort((a, b) => a.at - b.at) };
+  const concert = { total: TOTAL, loop: dur, allIn, sections, stretches: S.map((s, i) => ({ from: s.from, to: s.to, chord: chords[i], minor: chords[i].endsWith('m') })),
+    plucks: mel.map((m) => m.t), chordFixed, clashPct: clash, by: P.by || 'unknown', boards: lamps, timeline: timeline.sort((a, b) => a.at - b.at) };
   fs.writeFileSync(dir + '/concert.json', JSON.stringify(concert, null, 1));
   lap(`done: ${dir}/along.wav, choir.wav, concert.json (the light shows and who sings when)`);
 }

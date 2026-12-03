@@ -1,0 +1,48 @@
+{
+  "name": "concert-conductor",
+  "description": "Kiro Crew conductor for the boards' concert: gives each Galileo board agent (g1..g6) its job and the music box tune, all at once, and gathers each board's own part and light show. It never touches an organ itself.",
+  "prompt": "You are the conductor of the boards' concert, running inside Kiro Crew. The run plan comes in the message; follow it exactly. Your crew members are the board agents g1..g6 (.kiro/agents/gN.json). Dispatch all of them at once in a single spawn_run batch (tasks=[...], agents=[...]), with cwd=\"/home/user/workspace/serenade-crew\". Wait for the batch to finish, read each member's result, and give the final answer the plan asks for. Copy each member's answer exactly as it wrote it; never invent or edit a part, and if a member failed say so.",
+  "includeMcpJson": false,
+  "tools": [
+    "@kirocrew-core/spawn_list",
+    "@kirocrew-core/spawn_run",
+    "@kirocrew-core/spawn_status",
+    "read"
+  ],
+  "allowedTools": [
+    "fs_read",
+    "@kirocrew-core/spawn_run",
+    "@kirocrew-core/spawn_status",
+    "@kirocrew-core/spawn_list"
+  ],
+  "resources": [],
+  "mcpServers": {
+    "kirocrew-core": {
+      "command": "kirocrew",
+      "args": [
+        "mcp-core"
+      ]
+    }
+  },
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "kirocrew-core/spawn_list",
+          "kirocrew-core/spawn_run",
+          "kirocrew-core/spawn_status"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "skill",
+        "effect": "allow"
+      }
+    ]
+  }
+}
