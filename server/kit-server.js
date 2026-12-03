@@ -29,6 +29,7 @@ const LOG = ROOT + 'data/kit_make.jsonl';
 const EARS = ROOT + 'data/ears/phone/';
 const CODE_FILE = ROOT + 'data/kit-ear.code';
 const STRIP = new URL(process.env.STRIP_MAPPER || 'http://127.0.0.1:8193');
+const MINDS = new URL(process.env.BRAIN_CTL || 'http://127.0.0.1:8303');   // the board minds' provider switch (kit/host/brain.cjs)
 const ENGINE = readFileSync(ROOT + 'kit/host/recipe.js', 'utf8');
 
 export function attachKit({ say = () => {} } = {}) {
@@ -90,6 +91,8 @@ export function attachKit({ say = () => {} } = {}) {
     const out = (code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); return true; };
     if (p === '/strip') { res.writeHead(301, { location: '/strip/' }); res.end(); return true; }   // the page uses relative paths
     if (p.startsWith('/strip/')) return strip(req, res, url, out);
+    if (p === '/minds') { res.writeHead(301, { location: '/minds/' }); res.end(); return true; }
+    if (p.startsWith('/minds/')) return local(req) ? strip(req, res, url, out, MINDS, 'the board minds pipe (kit/host/brain.cjs)') : out(403, { error: 'only on the owner\'s machine' });
     if (!p.startsWith('/kit/')) return false;
     if (p === '/kit/recipe.js') { res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' }); res.end(ENGINE); return true; }
     if (p === '/kit/api/examples') return out(200, examples());
@@ -109,7 +112,7 @@ export function attachKit({ say = () => {} } = {}) {
     if (p === '/kit/api/ears/check') { const why = paired(req, url); return out(why ? 403 : 200, why ? { error: why } : { ok: true }); }
     if (p === '/kit/api/ears' && req.method === 'POST') {
       const why = paired(req, url); if (why) return out(403, { error: why });
-      if (Date.now() - lastClip < 1500) return out(429, { error: 'too fast' });
+      if (Date.now() - lastClip < 400) return out(429, { error: 'too fast' });
       const parts = []; let size = 0;
       for await (const c of req) { size += c.length; if (size > 400000) return out(413, { error: 'clip too big (max ~12 s)' }); parts.push(c); }
       const buf = Buffer.concat(parts);
@@ -153,15 +156,15 @@ export function attachKit({ say = () => {} } = {}) {
     return false;                                  // /kit/ pages are static files
   }
   // the strip mapper lives in its own process; open to anyone (owner's call, Dec 2: it only sets the LED strip's colours)
-  function strip(req, res, url, out) {
+  function strip(req, res, url, out, to = STRIP, what = 'the strip mapper') {
     return new Promise((done) => {
-      const up = request({ host: STRIP.hostname, port: STRIP.port, method: req.method, path: url.pathname + url.search, timeout: 8000,
+      const up = request({ host: to.hostname, port: to.port, method: req.method, path: url.pathname + url.search, timeout: 8000,
         headers: { 'content-type': req.headers['content-type'] || 'application/octet-stream', ...(req.headers['content-length'] ? { 'content-length': req.headers['content-length'] } : {}) } }, (r) => {
         res.writeHead(r.statusCode, { 'content-type': r.headers['content-type'] || 'application/octet-stream', 'cache-control': 'no-store' });
         r.pipe(res); r.on('end', () => done(true)); r.on('error', () => done(true));
       });
       up.on('timeout', () => up.destroy(new Error('timeout')));
-      up.on('error', () => { if (!res.headersSent) out(502, { error: 'the strip mapper is not running' }); else res.end(); done(true); });
+      up.on('error', () => { if (!res.headersSent) out(502, { error: what + ' is not running' }); else res.end(); done(true); });
       let size = 0;
       req.on('data', (c) => { size += c.length; if (size > 100000) { up.destroy(); req.destroy(); } });
       req.pipe(up);

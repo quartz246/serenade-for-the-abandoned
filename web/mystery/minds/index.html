@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Board Minds</title>
+<style>
+:root{--bg:#f6f3ee;--panel:#fffdf9;--ink:#1d1b20;--muted:#6a6470;--line:#e2dcd3;--accent:#c0304f;--ok:#1f7a4d;--off:#b3261e;--kiro:#7b3fe4}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#141318;--panel:#1d1c22;--ink:#eeeaf2;--muted:#a29cab;--line:#2f2d36;--accent:#ff5d7d;--ok:#6fd59f;--off:#ff8a80;--kiro:#b18cff}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#141318;--panel:#1d1c22;--ink:#eeeaf2;--muted:#a29cab;--line:#2f2d36;--accent:#ff5d7d;--ok:#6fd59f;--off:#ff8a80;--kiro:#b18cff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding-inline:16px;padding-block:22px 48px}
+h1{font:600 clamp(1.5rem,4vw,2.1rem)/1.15 Georgia,serif;margin:0}
+.sub{color:var(--muted);margin:4px 0 18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.switch{display:flex;gap:10px;flex-wrap:wrap}
+.switch button{flex:1 1 200px;border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:14px;text-align:left;cursor:pointer;font:inherit}
+.switch button b{display:block;font-size:1.1rem}
+.switch button small{color:var(--muted)}
+.switch button.on{border-color:var(--kiro);box-shadow:0 0 0 3px color-mix(in srgb,var(--kiro) 25%,transparent)}
+.switch button.on.claude{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px;font-size:14px}
+input{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-width:0;width:16rem;max-width:100%}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.muted{color:var(--muted)}
+.step{border-top:1px solid var(--line);padding:9px 0;font-size:13.5px}
+.step:first-child{border-top:0}
+.tag{font:700 11px system-ui;padding:2px 7px;border-radius:6px;color:#fff;margin-right:6px}
+.tag.kiro{background:var(--kiro)} .tag.claude{background:var(--accent)}
+pre{white-space:pre-wrap;word-break:break-word;margin:4px 0 0;font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);padding:8px;border-radius:8px}
+.err{color:var(--off)}
+</style>
+</head>
+<div class="wrap">
+  <h1>Board Minds</h1>
+  <p class="sub">Each board runs its own agent loop on its own chip. Pick whose AI it thinks with.</p>
+
+  <div class="card">
+    <div class="switch">
+      <button id="b-kiro" data-p="kiro"><b>Kiro</b><small>Your app.kiro.dev account, through kiro-cli</small></button>
+      <button id="b-claude" data-p="claude" class="claude"><b>Claude on this PC</b><small>The claude CLI on this machine</small></button>
+    </div>
+    <div class="row"><label for="model">Model (blank = provider default)</label><input id="model" placeholder="e.g. claude-sonnet-4.5"><button id="save">Save</button></div>
+    <div class="row" id="login"></div>
+  </div>
+
+  <div class="card">
+    <b>Latest steps</b> <span class="muted">— which AI answered each board, and what it said</span>
+    <div id="steps"><p class="muted">No steps yet.</p></div>
+  </div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+let cur = null;
+async function load() {
+  try {
+    const r = await fetch('api', { cache: 'no-store' }); const s = await r.json(); cur = s;
+    for (const p of s.providers) $('b-' + p).classList.toggle('on', s.provider === p);
+    if (document.activeElement !== $('model')) $('model').value = s.model || '';
+    const k = s.kiro;
+    $('login').innerHTML = k.loggedIn ? `<span class="dot" style="background:var(--ok)"></span>Kiro: logged in — ${esc(k.whoami)}`
+      : !k.installed ? `<span class="dot" style="background:var(--off)"></span>Kiro CLI is not installed on this PC.`
+      : `<span class="dot" style="background:var(--off)"></span>Kiro: not logged in. On this PC run <code>kiro-cli login</code>${s.provider === 'kiro' ? ' — the boards cannot think with Kiro until then.' : '.'}`;
+    $('steps').innerHTML = s.recent.length ? s.recent.map((e) => `<div class="step"><span class="tag ${esc(e.provider)}">${esc(e.provider)}</span><b>${esc(e.board)}</b> <span class="muted">${esc(e.at.slice(11, 19))} · ${(e.ms / 1000).toFixed(1)} s${e.model ? ' · ' + esc(e.model) : ''}</span>
+      ${e.error ? `<pre class="err">${esc(e.error)}</pre>` : `<pre>${esc(e.reply)}</pre>`}</div>`).join('') : '<p class="muted">No steps yet.</p>';
+  } catch (e) { $('login').textContent = 'Cannot reach the brain pipe: ' + e.message; }
+}
+async function set(provider) {
+  const r = await fetch('api', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider, model: $('model').value.trim() }) });
+  if (!r.ok) alert((await r.json()).error); load();
+}
+document.querySelectorAll('.switch button').forEach((b) => b.onclick = () => set(b.dataset.p));
+$('save').onclick = () => set(cur ? cur.provider : 'kiro');
+load(); setInterval(load, 3000);
+</script>

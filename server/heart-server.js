@@ -76,7 +76,7 @@ export function attachHeart() {
     broadcast({ type: 'say', ...entry });
   };
   let play = null;                                 // the scene's play-along: {parts:{organ:[24]}, tune}
-  const isAwake = (o) => { if (play && play.parts[o.organ]) return true; const f = forced[o.board]; return f ? f.alive : !!awake[o.organ]; };
+  const isAwake = (o) => { if (play && play.parts[o.organ]) return true; if (scene) return scene.woken.has(o.organ); const f = forced[o.board]; return f ? f.alive : !!awake[o.organ]; };
   const partOf = (o) => play && play.parts[o.organ] ? play.parts[o.organ] : parts[o.organ] ? parts[o.organ].part : null;
   const view = () => {
     const s = heart.state();
@@ -103,7 +103,7 @@ export function attachHeart() {
     return Promise.all([think('note', writeNote(who, to, ctx)), think('part', writePart(who, organ(who).timbre, { ...ctx, others, seed: plays * 7 + i }))]);
   };
   async function wakeNext() {
-    if (waking || (scene && scene.active)) return;   // a conversation with the person comes first
+    if (waking || scene) return;                     // scene mode: board 1 wakes the others, not the spring   // a conversation with the person comes first
     const next = chain.find((n) => organ(n).alive && !awake[n]);
     if (!next) return;
     const i = chain.indexOf(next);
@@ -163,7 +163,7 @@ export function attachHeart() {
 
   // ---- the scene: the person talks to board 1, the boards work it out with their senses, then play along ----
   const scene = SIM ? null : new Scene({ say, broadcast: (m) => broadcast(m), senses: () => senses, organs: heart.organs.filter((o) => o.board !== 7),
-    onPlay: (p, tune) => { play = p ? { parts: p, tune } : null; broadcast(view()); } });
+    onPlay: (p, tune) => { play = p ? { parts: p, tune } : null; broadcast(view()); }, onWake: () => broadcast(view()) });
   if (scene) setInterval(() => scene.tick(), 1000);
 
   // ---- the clock ----
@@ -172,6 +172,7 @@ export function attachHeart() {
     heart.tick(now);
     for (const [b, f] of Object.entries(forced)) if (now > f.until) delete forced[b];
     for (const e of heart.drain()) {
+      if (scene) continue;                            // scene mode: the spring does not talk
       if (e.type === 'sleep') { if (awake[e.organ]) { delete awake[e.organ]; say(e.line, 'sleep', e.organ); } }
       else if (e.type === 'low' || e.type === 'zero') say(e.line, e.type, e.type === 'zero' ? 'heart' : null);
     }

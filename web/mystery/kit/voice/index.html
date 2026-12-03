@@ -210,6 +210,7 @@
     if (!music) return;
     if (H && H.tune) { tickTune(H.tune); setTimeout(tickMusic, 50); return; }
     nextAt = 0;
+    if (!H || !H.tune) { setTimeout(tickMusic, 200); return; }   // only the play-along with the real music box, never the old spring music
     var now = ctx.currentTime;
     if (nextStep < now) nextStep = now + .05;
     while (H && nextStep < now + .25) {

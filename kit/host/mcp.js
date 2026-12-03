@@ -39,6 +39,9 @@ const tools = [
   { name: 'lamp_say', description: 'Say a short sentence out loud through the lamp\'s voice (a phone on /kit/voice/ playing to a Bluetooth speaker). Needs confirm:true; on a simulated fleet it only shows the plan.', inputSchema: { type: 'object', properties: { text: { type: 'string', maxLength: 300 }, confirm }, required: ['text'] } },
   { name: 'phone_listen', description: 'What the lamp heard: the newest sound clips from the phone on /kit/voice/ (its ears), with how old and how loud each is (loudness 0..1, RMS). Wav files on this machine for an agent to analyse. Read-only.', inputSchema: { type: 'object', properties: { n: { type: 'integer', minimum: 1, maximum: 50 } } } },
   { name: 'recipe_stop', description: 'Stop a running recipe by name.', inputSchema: { type: 'object', properties: { name: { type: 'string', pattern: '^[a-z][a-z0-9-]{1,40}$' }, confirm }, required: ['name'] } },
+  { name: 'board_agent', description: 'Give a board a task for the agent that lives ON it (agentd: a mini-swe loop on the board\'s own chip; each step it asks the model, runs one shell command on the board, reads the output). Waits up to 100 s, then returns the steps so far; read the rest with board_agent_log.',
+    inputSchema: { type: 'object', properties: { board, task: { type: 'string', maxLength: 1000 }, steps: { type: 'integer', minimum: 1, maximum: 40 } }, required: ['board', 'task'] } },
+  { name: 'board_agent_log', description: 'The board agent\'s current or last task: state (thinking/running/done/stopped/error), every step (thought, command, return code, output) and its answer. Read-only.', inputSchema: { type: 'object', properties: { board }, required: ['board'] } },
   { name: 'job_log', description: 'Last lines of a background job (board_flash) by board name.', inputSchema: { type: 'object', properties: { name: { type: 'string', pattern: '^[a-z][a-z0-9-]{0,15}$' } }, required: ['name'] } },
 ];
 
@@ -90,7 +93,7 @@ const check = {
 };
 
 async function call(name, a) {
-  if (['board_status', 'board_lights', 'board_see', 'board_sense'].includes(name) && !check.board(a)) return fail(`no board ${a.board}; boards: ${Object.keys(fleet.boards).join(', ') || 'none (set KIT_BOARDS or KIT_SIM=1)'}`);
+  if (['board_status', 'board_lights', 'board_see', 'board_sense', 'board_agent', 'board_agent_log'].includes(name) && !check.board(a)) return fail(`no board ${a.board}; boards: ${Object.keys(fleet.boards).join(', ') || 'none (set KIT_BOARDS or KIT_SIM=1)'}`);
   switch (name) {
     case 'boards_list': {
       const st = await fleet.statusAll();
@@ -151,6 +154,19 @@ async function call(name, a) {
     case 'phone_listen': {
       if (SIM) return text({ clips: [], note: 'simulated fleet: no phone' });
       try { const r = await fetch(`${HUB}/kit/api/ears/latest?n=${Math.min(50, Math.max(1, +a.n || 5))}`); const j = await r.json(); return r.ok ? text({ listening: !!(j.clips[0] && j.clips[0].ageS < 15), ...j }) : fail(JSON.stringify(j)); } catch (e) { return fail('hub not reachable: ' + e.message); }
+    }
+    case 'board_agent': case 'board_agent_log': {
+      const b = fleet.boards[a.board];
+      if (SIM || !b.ip) return fail('board agents run on real boards only (agentd on :8301)');
+      const at = `http://${b.ip}:8301/task`;
+      const get = async () => (await fetch(at, { signal: AbortSignal.timeout(5000) })).json();
+      try {
+        if (name === 'board_agent_log') return text(await get());
+        const r = await fetch(at, { method: 'POST', body: JSON.stringify({ task: a.task, steps: a.steps }), signal: AbortSignal.timeout(5000) });
+        const j = await r.json(); if (!r.ok) return fail(JSON.stringify(j));
+        for (let i = 0; i < 50; i++) { await new Promise((ok) => setTimeout(ok, 2000)); const s = await get(); if (!['thinking', 'running'].includes(s.state)) return text(s); }
+        return text({ ...(await get()), note: 'still working; read on with board_agent_log' });
+      } catch (e) { return fail(`board ${a.board} agent does not answer: ${e.message}`); }
     }
     case 'job_log':
       if (!check.name(a)) return fail('name like board7');

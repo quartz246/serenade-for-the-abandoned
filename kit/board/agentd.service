@@ -1,0 +1,12 @@
+[Unit]
+Description=Galileo agent (agentd: a mini-swe loop on the board, thinking with Kiro)
+After=network-online.target
+
+[Service]
+EnvironmentFile=/home/root/galileo-agent/agentd.env
+ExecStart=/usr/bin/node /home/root/galileo-agent/agentd.js
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
