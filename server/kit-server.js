@@ -96,7 +96,7 @@ export function attachKit({ say = () => {} } = {}) {
     if (p === '/minds') { res.writeHead(301, { location: '/minds/' }); res.end(); return true; }
     if (p.startsWith('/minds/')) return strip(req, res, url, out, MINDS, 'the board minds pipe (kit/host/brain.cjs)');   // owner: the public domain is IP-locked to him at Cloudflare
     if (p === '/ears') { res.writeHead(301, { location: '/ears/' }); res.end(); return true; }
-    if (p.startsWith('/ears/')) return strip(req, res, url, out, LAB, 'the tune lab (tools/tune-lab.mjs)');
+    if (p.startsWith('/ears/')) return strip(req, res, url, out, LAB, 'the tune lab (tools/tune-lab.mjs)', 3000000);   // live mic clips
     if (!p.startsWith('/kit/')) return false;
     if (p === '/kit/recipe.js') { res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' }); res.end(ENGINE); return true; }
     if (p === '/kit/api/examples') return out(200, examples());
@@ -172,7 +172,7 @@ export function attachKit({ say = () => {} } = {}) {
     return false;                                  // /kit/ pages are static files
   }
   // the strip mapper lives in its own process; open to anyone (owner's call, Dec 2: it only sets the LED strip's colours)
-  function strip(req, res, url, out, to = STRIP, what = 'the strip mapper') {
+  function strip(req, res, url, out, to = STRIP, what = 'the strip mapper', max = 100000) {
     return new Promise((done) => {
       const up = request({ host: to.hostname, port: to.port, method: req.method, path: url.pathname + url.search, timeout: 8000,
         headers: { 'content-type': req.headers['content-type'] || 'application/octet-stream', ...(req.headers['content-length'] ? { 'content-length': req.headers['content-length'] } : {}) } }, (r) => {
@@ -182,7 +182,7 @@ export function attachKit({ say = () => {} } = {}) {
       up.on('timeout', () => up.destroy(new Error('timeout')));
       up.on('error', () => { if (!res.headersSent) out(502, { error: what + ' is not running' }); else res.end(); done(true); });
       let size = 0;
-      req.on('data', (c) => { size += c.length; if (size > 100000) { up.destroy(); req.destroy(); } });
+      req.on('data', (c) => { size += c.length; if (size > max) { up.destroy(); req.destroy(); } });
       req.pipe(up);
     });
   }

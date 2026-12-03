@@ -23,6 +23,11 @@ canvas{display:block}
 .lp .o{width:44px;height:44px;border-radius:50%;margin:2px auto 6px;background:#222}
 </style></head><body><div class="w">
 <h1>Tune Lab</h1>
+<div class="bar" style="background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px">
+  <button class="go" id="live" style="background:#e0464e;border-color:#e0464e">● Live concert: listen to the music box</button>
+  <span id="lstatus">Open this on the phone next to the box, press, then wind the box. The boards play each phrase back, one more board each time.</span>
+</div>
+<div class="lamps" id="llamps"></div>
 <p class="s">Press the button: the ML ears (basic-pitch) listen to the recording and write down every note they hear. On the waltz the real notes are known, so the lab scores the ears.</p>
 <div class="bar">
   <select id="src"></select>
@@ -153,5 +158,37 @@ function lampsTick() {
 $('pCon').onclick = () => { stop(); con.currentTime = 0; con.play(); requestAnimationFrame(lampsTick);
   if ($('real').checked) fetch('api/show', { method: 'POST', body: JSON.stringify({ source: C.detected ? C.detected.source : $('src').value, at: 0 }) }); };
 con.onpause = () => fetch('api/show', { method: 'POST', body: JSON.stringify({ stop: true }) });
+// ---------- live ----------
+let L = null;
+const LBOARDS = [[3, 'light', 'music box (live)', '#ff9f1c'], [4, 'voice', 'violin', '#3dff8a'], [2, 'heart', 'sax', '#ff4d6d'], [5, 'eyes', 'flute', '#2ec4ff'], [1, 'lights', 'trumpet', '#ffd27a'], [6, 'ears', 'flute 2', '#f8bbd0']];
+$('llamps').innerHTML = LBOARDS.map(([b, o, i]) => `<div class="lp" id="ll${b}"><div class="o"></div>board ${b} · ${o}<br><b>${i}</b></div>`).join('');
+function wav16(f32, rate) { const sr = 16000, k = rate / sr, n = Math.floor(f32.length / k), b = new ArrayBuffer(44 + n * 2), v = new DataView(b), w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) { let s = 0, a = Math.floor(i * k), z = Math.floor((i + 1) * k); for (let j = a; j < z; j++) s += f32[j]; s /= (z - a); v.setInt16(44 + i * 2, Math.max(-32768, Math.min(32767, s * 32767)), true); } return b; }
+function lamp(b, color, v) { const el = document.querySelector('#ll' + b + ' .o'); if (!el) return; const [r, g, bl] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)); el.style.background = `rgba(${r},${g},${bl},${0.1 + 0.9 * v})`; el.style.boxShadow = `0 0 ${6 + 30 * v}px ${2 + 10 * v}px rgba(${r},${g},${bl},${0.7 * v})`; }
+$('live').onclick = async () => {
+  if (L) { L.stop(); return; }
+  try {
+    const ms = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } });
+    const ctx = new AudioContext(), srcN = ctx.createMediaStreamSource(ms), proc = ctx.createScriptProcessor(4096, 1, 1), an = ctx.createAnalyser();
+    let buf = [], n = 0, last = 0, queue = [], playingNow = null, alive = true;
+    srcN.connect(an); srcN.connect(proc); proc.connect(ctx.destination);
+    await fetch('api/live/reset', { method: 'POST' });
+    proc.onaudioprocess = (e) => { const d = e.inputBuffer.getChannelData(0); buf.push(new Float32Array(d)); n += d.length;
+      if (n >= ctx.sampleRate * 4) { const all = new Float32Array(n); let o = 0; for (const x of buf) { all.set(x, o); o += x.length; } buf = []; n = 0;
+        fetch('api/live/clip', { method: 'POST', body: wav16(all, ctx.sampleRate) }).then((r) => r.json()).then((r) => { if (r.music === false) $('lstatus').textContent = `listening… (${r.notes} notes in the last 8 s: not music yet)`; else if (r.music) $('lstatus').textContent = `heard a phrase: ${r.count} board${r.count > 1 ? 's' : ''} playing it back`; else $('lstatus').textContent = `listening… ${r.buffered.toFixed(0)} s`; }).catch(() => {}); } };
+    const poll = setInterval(async () => { const s = await (await fetch('api/live/next?after=' + last)).json(); for (const x of s) { last = Math.max(last, x.id); const bl = await (await fetch(x.url)).blob(); x.audio = new Audio(URL.createObjectURL(bl)); queue.push(x); } next(); }, 1000);
+    const lv = new Uint8Array(256);
+    const anim = () => { if (!alive) return; an.getByteTimeDomainData(lv); let m = 0; for (const x of lv) m = Math.max(m, Math.abs(x - 128) / 128); lamp(3, '#ff9f1c', Math.min(1, m * 3));
+      if (playingNow) { const f = Math.floor(playingNow.audio.currentTime * playingNow.fps); for (const [b, , , c] of LBOARDS.slice(1)) lamp(b, c, playingNow.env[b] ? playingNow.env[b][f] || 0 : 0); }
+      else for (const [b, , , c] of LBOARDS.slice(1)) lamp(b, c, 0);
+      requestAnimationFrame(anim); };
+    function next() { if (playingNow || !queue.length) return; playingNow = queue.shift(); playingNow.audio.play(); fetch('api/live/playing', { method: 'POST', body: JSON.stringify({ id: playingNow.id }) });
+      playingNow.audio.onended = () => { playingNow = null; next(); }; }
+    anim();
+    L = { stop: () => { alive = false; clearInterval(poll); proc.disconnect(); ms.getTracks().forEach((t) => t.stop()); ctx.close(); if (playingNow) playingNow.audio.pause(); queue = []; L = null; $('live').textContent = '● Live concert: listen to the music box'; $('lstatus').textContent = 'stopped'; fetch('api/show', { method: 'POST', body: JSON.stringify({ stop: true }) }); } };
+    $('live').textContent = '■ Stop live concert'; $('lstatus').textContent = 'listening… wind the music box';
+  } catch (e) { $('lstatus').textContent = 'mic: ' + e.message; }
+};
 const _stop = stop; stop = function () { _stop(); vio.pause(); con.pause(); };
 </script></body></html>

@@ -160,11 +160,28 @@ def concert(mel, seconds, original, out, loops=8):
     names = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B']
     return {'ms': int((time.time() - t0) * 1000), 'gpu_ms': ms, 'seconds': round(N / SR, 2), 'loop': L, 'key': names[tonic] + ' ' + mode, 'fps': fps, 'tracks': tracks, 'env': env}
 
+def segment(mel, seconds, count, out):
+    """one heard window, played back by the first `count` boards' instruments (no box: the real box is playing)"""
+    t0 = time.time(); L = float(seconds); tonic, mode = key_of(mel); P = parts_for(mel, tonic, mode)
+    N = int(L * SR); mixL = np.zeros(N, np.float32); mixR = np.zeros(N, np.float32); env = {}; fps = 10; nfr = int(L * fps); playing = []
+    for b, organ, inst, part, color, pan in [x for x in BOARDS if x[2]][:count]:
+        a, _ = play(P[part], L, inst); y = np.zeros(N, np.float32); y[:min(N, len(a))] = a[:N]
+        y = y / (np.sqrt((y ** 2).mean()) + 1e-9) * 0.07
+        th = (pan + 1) * np.pi / 4; mixL += y * np.cos(th); mixR += y * np.sin(th)
+        e = np.array([np.sqrt((y[j * SR // fps:(j + 1) * SR // fps] ** 2).mean() + 1e-12) for j in range(nfr)]); env[b] = [round(float(v), 2) for v in e / (e.max() + 1e-9)]
+        playing.append({'board': b, 'organ': organ, 'instrument': inst, 'part': part, 'color': color})
+    m = np.stack([mixL, mixR], 1); m = m / (np.abs(m).max() + 1e-9) * 0.9; sf.write(out, m, SR, subtype='PCM_16')
+    names = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B']
+    return {'ms': int((time.time() - t0) * 1000), 'seconds': L, 'key': names[tonic] + ' ' + mode, 'fps': fps, 'tracks': playing, 'env': env}
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_POST(self):
         try:
             b = json.loads(self.rfile.read(int(self.headers.get('content-length', 0))) or b'{}')
+            if self.path == '/segment':
+                r = segment(b['melody'], b['seconds'], int(b['count']), b['out']); o = json.dumps(r).encode(); self.send_response(200)
+                self.send_header('content-type', 'application/json'); self.end_headers(); self.wfile.write(o); return
             if self.path == '/concert':
                 r = concert(b['melody'], b['seconds'], b['original'], b['out']); o = json.dumps(r).encode(); self.send_response(200)
                 self.send_header('content-type', 'application/json'); self.end_headers(); self.wfile.write(o); return

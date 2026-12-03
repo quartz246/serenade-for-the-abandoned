@@ -13,19 +13,44 @@ const NOTES_URL = process.env.NOTES_WORKER || 'http://127.0.0.1:8196';
 const WORK = ROOT + 'data/ears/lab/';
 const VIOLIN_URL = process.env.VIOLIN_WORKER || 'http://127.0.0.1:8198';   // tools/violin-worker.py: DDSP solo violin on the GPU
 const LAST = {};
+// ---------- live: the phone's mic sends 4 s clips; every 8 s of music the boards play that phrase back, one more board each time ----------
+const LIVE = { pcm: [], segs: [], id: 0, count: 0, quiet: 0, busy: false, since: 0 };
+const ALL_TRACKS = [{ board: 3, color: '#ff9f1c' }, { board: 4, color: '#3dff8a' }, { board: 2, color: '#ff4d6d' }, { board: 5, color: '#2ec4ff' }, { board: 1, color: '#ffd27a' }, { board: 6, color: '#f8bbd0' }];
+function wavOf(i16, sr) { const b = Buffer.alloc(44 + i16.length * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + i16.length * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(i16.length * 2, 40); for (let i = 0; i < i16.length; i++) b.writeInt16LE(i16[i], 44 + i * 2); return b; }
+async function liveClip(buf) {
+  const pcm = new Int16Array(buf.buffer.slice(buf.byteOffset + 44, buf.byteOffset + buf.length - ((buf.length - 44) % 2)));
+  for (const v of pcm) LIVE.pcm.push(v); LIVE.since += pcm.length;
+  if (LIVE.since < 8 * 16000 || LIVE.busy) return { buffered: LIVE.since / 16000 };
+  LIVE.busy = true; const win = Int16Array.from(LIVE.pcm.slice(-8 * 16000)); LIVE.pcm = LIVE.pcm.slice(-8 * 16000); LIVE.since = 0;
+  try {
+    const f = WORK + 'live-window.wav'; fs.writeFileSync(f, wavOf(win, 16000));
+    const heard = await (await fetch(NOTES_URL + '/notes', { method: 'POST', body: JSON.stringify({ path: f }) })).json();
+    const notes = (heard.notes || []).filter((n) => n.amp >= 0.3 && n.midi >= 55), onsets = [...new Set(notes.map((n) => Math.round(n.t * 40) / 40))].sort((a, b) => a - b), melody = [];
+    for (const o of onsets) { const at = notes.filter((n) => Math.abs(n.t - o) <= 0.0125).sort((a, b) => b.midi - a.midi); if (at.length) melody.push(at[0]); }
+    if (melody.length < 6) { if (++LIVE.quiet >= 2) LIVE.count = 0; return { music: false, notes: melody.length }; }
+    LIVE.quiet = 0; LIVE.count = Math.min(5, LIVE.count + 1);
+    const id = ++LIVE.id, out = WORK + 'live-' + (id % 20) + '.wav';
+    const v = await (await fetch(VIOLIN_URL + '/segment', { method: 'POST', body: JSON.stringify({ melody, seconds: 8, count: LIVE.count, out }) })).json();
+    if (v.error) return v;
+    const seg = { id, ...v, allTracks: ALL_TRACKS, notes: melody.length, url: 'api/audio/live-' + (id % 20) + '.wav', at: Date.now() };
+    LIVE.segs.push(seg); LIVE.segs = LIVE.segs.slice(-10); return { music: true, id, count: LIVE.count };
+  } finally { LIVE.busy = false; }
+}
 // ---------- the light show on the real boards: each board's lamp (the LED strip on board 1) follows its instrument ----------
 const SHOW = {}; let showTimer = null;
 const LAMPS = (() => { try { return JSON.parse(fs.readFileSync(ROOT + 'data/lamp-map.json', 'utf8')).lamps; } catch { return null; } })();
 const STRIP_LOCK = ROOT + 'data/kit-strip.lock';
-function show(key, at, stop) {
+function show(key, at, stop, obj) {
   clearInterval(showTimer); showTimer = null;
-  if (stop || !SHOW[key] || !LAMPS) return;
-  const c = SHOW[key], t0 = Date.now() - (at || 0) * 1000;
+  const c = obj || SHOW[key];
+  if (stop || !c || !LAMPS) return;
+  const t0 = Date.now() - (at || 0) * 1000;
   showTimer = setInterval(async () => {
     const t = (Date.now() - t0) / 1000; if (t > c.seconds + 1) { clearInterval(showTimer); showTimer = null; return; }
     fs.writeFileSync(STRIP_LOCK, String(Date.now()));   // the hub leaves the strip to us meanwhile
-    const f = Math.min(Math.floor(t * c.fps), (c.env[c.tracks[0].board] || []).length - 1);
-    const segments = c.tracks.filter((k) => LAMPS['G' + k.board]).map((k) => ({ on: true, color: k.color, level: Math.max(0.03, Math.min(1, (c.env[k.board] || [])[f] || 0)), ...LAMPS['G' + k.board] }));
+    const f = Math.min(Math.floor(t * c.fps), (c.env[c.tracks[0] && c.tracks[0].board] || [0]).length - 1);
+    const segments = (c.allTracks || c.tracks).filter((k) => LAMPS['G' + k.board]).map((k) => ({ on: true, color: k.color, level: Math.max(0.03, Math.min(1, (c.env[k.board] || [])[f] || 0)), on: !!c.env[k.board], ...LAMPS['G' + k.board] }));
     try { await fetch('http://192.168.2.25:8300/lights', { method: 'POST', body: JSON.stringify({ segments, size: 10, step: 0.25, breathe: 0, hold: 3 }), signal: AbortSignal.timeout(400) }); } catch {}
   }, 200);
 }   // the last detection per source: the violin plays exactly these notes
@@ -112,6 +137,10 @@ http.createServer(async (req, res) => {
       let r; try { r = await fetch(VIOLIN_URL + '/concert', { method: 'POST', body: JSON.stringify({ melody: d.melody, seconds: d.seconds, original: src.path, out: WORK + key + '-concert.wav' }), signal: AbortSignal.timeout(120000) }); }
       catch { return json(503, { error: 'the instruments are not running' }); }
       const v = await r.json(); if (v.error) return json(500, v); SHOW[key] = v; return json(200, { ...v, url: 'api/audio/' + key + '-concert.wav', detected: d }); }
+    if (p === '/api/live/clip' && req.method === 'POST') { const ch = []; for await (const c of req) ch.push(c); return json(200, await liveClip(Buffer.concat(ch))); }
+    if (p === '/api/live/next') { const after = +new URL(req.url, 'http://x').searchParams.get('after') || 0; return json(200, LIVE.segs.filter((s) => s.id > after)); }
+    if (p === '/api/live/reset' && req.method === 'POST') { Object.assign(LIVE, { pcm: [], segs: [], count: 0, quiet: 0, since: 0 }); return json(200, { ok: true }); }
+    if (p === '/api/live/playing' && req.method === 'POST') { let b = ''; for await (const c of req) b += c; const id = JSON.parse(b || '{}').id; show(null, 0, false, LIVE.segs.find((s) => s.id === id)); return json(200, { ok: true }); }
     if (p === '/api/show' && req.method === 'POST') { let b = ''; for await (const c of req) b += c; const q = JSON.parse(b || '{}'); show(q.source, q.at, q.stop); return json(200, { ok: true }); }
     if (p.startsWith('/api/audio/')) { const f = WORK + p.slice(11).replace(/[^a-z0-9.-]/gi, ''); if (!fs.existsSync(f)) return json(404, { error: 'no audio yet' });
       res.writeHead(200, { 'content-type': 'audio/wav', 'cache-control': 'no-store' }); return fs.createReadStream(f).pipe(res); }
