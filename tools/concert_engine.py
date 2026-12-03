@@ -296,7 +296,7 @@ class Engine:
             self.beat = None; self.key = None; self.loop = None; self.A = None; self.clock = None; self.matches = []
             self.blocks = []; self.plan_end = None; self.next_th = None; self.j = 0; self.state = 'listening'
             self.ending = None; self.stopped_at = None; self.last_note_t = None; self.log = []; self.t_now = 0.0; self.rendering = False
-            self.s_hist = []; self.feed_wall = None
+            self.s_hist = []; self.feed_wall = None; self.dropped_n = 0
 
     # ---- render time estimate: per number of lines (a line = one list of notes; strings count 3) ----
     @staticmethod
@@ -436,6 +436,17 @@ class Engine:
                                 else: s_new = 0.5 * (sS + sL)
                                 anchor = (thS, aS)
                         th_new = float(anchor[0] + (ta - anchor[1]) / s_new)
+                        # the speed's trend straight from the curve of the 9 s window: t = a + b x + c x^2 / 2 (x = th - th_last);
+                        # used when the curve is clear (|c| > 3 standard errors) and agrees with the grid
+                        P = np.array(long_); x = P[:, 0] - P[-1, 0]
+                        if len(long_) >= 8 and np.ptp(x) > 5.0:
+                            X = np.stack([np.ones_like(x), x, 0.5 * x * x], 1); cq, res = np.linalg.lstsq(X, P[:, 1], rcond=None)[:2]
+                            r = P[:, 1] - X @ cq; var = float(r @ r) / max(1, len(x) - 3); se = math.sqrt(var * np.linalg.inv(X.T @ X)[2, 2])
+                            a_, b_, c_ = (float(v) for v in cq); xa = (ta - a_) / b_
+                            for _ in range(2): xa -= (a_ + b_ * xa + 0.5 * c_ * xa * xa - ta) / (b_ + c_ * xa)
+                            sq = b_ + c_ * xa
+                            if abs(c_) > max(0.002, 3 * se) and abs(c_) < 0.03 and abs(sq - s_g) < 0.08 * s_g:
+                                s_new, ds_trend, th_new = sq, c_, float(P[-1, 0] + xa)
                 except np.linalg.LinAlgError: pass
                 self.s_hist.append((ta, s_new, th_new)); self.s_hist = self.s_hist[-8:]
                 self.clock = {'th': th_new, 't': ta, 's': s_new, 'ds': ds_trend}
@@ -468,6 +479,7 @@ class Engine:
                 self.make_drone(self.plan_end, n * p); self.plan_end += n * p
         elif self.state == 'locked':
             L = self.loop['L']
+            if self.next_th is not None: self.replan(t_now)
             if self.next_th is None:          # carry straight on from the drone (no gap), or start as soon as a block can be ready
                 lead = self.render_est(self.n_lines({'strings': [0], 'bass': [0], 'violin': [0], 'flute': [0], 'inner': [0], 'trumpet': [0]})) + 2.5
                 start_t = self.plan_end if self.plan_end is not None and self.plan_end > t_now + lead - 0.6 else t_now + lead
@@ -483,6 +495,7 @@ class Engine:
                 ahead = 2.2 if changing else max(3.5, 0.5 * (th1 - th0) * self.clock['s'])
                 parts = self.block_parts(th0, th1)
                 ahead = max(ahead, self.render_est(self.n_lines(parts)) + 2.5 + self.tick)      # plan early enough that it is ready render estimate + 2.5 s before its start, even if the planner next runs a tick later
+                if changing and not self.live: ahead = 1.3 * self.render_est(self.n_lines(parts)) + 1.0 + self.tick   # rehearsal while the speed moves: as near as its late rule allows (live keeps the phone's 2.5 s; its 0.5 s tick still makes its horizon nearer than this)
                 if self.t_of(th0) - t_now >= ahead: break
                 self.make_block(th0, th1, parts); self.next_th = th1
                 if abs(th1 - (k + 1) * L) < 1e-6: self.j += 1
@@ -541,6 +554,27 @@ class Engine:
         for role, ls in parts.items():   # template time -> stream time (follows the clock, incl. its slowing), relative to the block
             lines[role] = [[{**n, 't': self.t_of(k * L + n['t']) - t0 - PREROLL, 'end': self.t_of(k * L + n['end']) - t0 - PREROLL} for n in ln] for ln in ls]
         self.emit(lines, t0, dur, sec, th=(th0, th1))
+        ft = [k * L + n['t'] for ls in parts.values() for ln in ls for n in ln]
+        if ft:                              # its first and last note: template time, and stream time relative to the block as planned
+            self.blocks[-1]['marks'] = [(th, self.t_of(th) - t0) for th in (min(ft), max(ft))]
+
+    def replan(self, t_now):
+        """the clock has moved since blocks were planned: a block not yet due whose first note is now more than 40 ms off is
+        dropped with every block planned after it (cancel emitted per block); planning restarts at the first dropped block"""
+        # a replacement planned now must be ready in time: live, render estimate + 2.5 s for the phone (R7); in the
+        # rehearsal, render estimate + 1.0 s (its late rule), with 30% spare on the estimate
+        need = lambda b: 1.3 * self.render_est(b.get('n_lines', 8)) + (2.5 if self.live else 1.0)
+        first = None
+        for b in self.blocks:
+            if b.get('kind') != 'music' or b.get('dropped') or b.get('th') is None or 'marks' not in b: continue
+            if b['start'] <= t_now + need(b): continue                                         # too near to be replaced in time
+            if first is None and max(abs(self.t_of(th) - (b['start'] + t)) for th, t in b['marks']) > 0.04: first = b
+            if first is not None: b['dropped'] = True
+        if first is None: return
+        drop = [b for b in self.blocks if b.get('dropped') and b['id'] >= first['id'] and b.get('kind') == 'music']
+        with self.qcv: self.queue = [j for j in self.queue if not j[0].get('dropped')]
+        for b in drop: self.blocks.append({'id': self.next_id(), 'kind': 'cancel', 'drop': b['id']})
+        self.dropped_n += len(drop); self.next_th = first['th'][0]; self.j = first['j']
 
     def prepare_ending(self):
         A = self.A; T = A['tri'][0]; v = voicing(T, [60, 64, 67], 55, 76); root = min((x for x in range(43, 56) if x % 12 == T[0]), key=lambda x: abs(x - 48))
@@ -557,7 +591,7 @@ class Engine:
         self.blocks.append({'id': bid, 'kind': 'music', 'start': t, 'dur': self.ending['dur'], 'path': path, 'section': 'ending', 'ready': time.time(), **self.ending['meta']})
 
     def emit(self, lines, start, dur, section, th=None):
-        bid = self.next_id(); blk = {'id': bid, 'kind': 'music', 'start': float(start), 'dur': float(dur), 'section': section, 'th': th, 'roles': list(lines.keys()), 'n_lines': self.n_lines(lines), 'planned_at': self.t_now,
+        bid = self.next_id(); blk = {'id': bid, 'kind': 'music', 'start': float(start), 'dur': float(dur), 'section': section, 'th': th, 'j': self.j, 'roles': list(lines.keys()), 'n_lines': self.n_lines(lines), 'planned_at': self.t_now,
                                      'notes': {r: [[(round(start + n['t'], 3), n['midi']) for n in ln] for ln in ls] for r, ls in lines.items()}}
         self.blocks.append(blk)
         job = (blk, lines, dur, bid)
@@ -577,6 +611,7 @@ class Engine:
             with self.qcv:
                 while not self.queue: self.qcv.wait()
                 job = self.queue.pop(0)
+            if job[0].get('dropped'): continue
             try: self.work(job)
             except Exception as e: job[0]['error'] = str(e); job[0]['path'] = None
 
@@ -604,9 +639,10 @@ class Engine:
             out = []
             for b in self.blocks:
                 if b['id'] <= after: continue
+                if b.get('dropped') and b.get('kind') == 'music': continue
                 if b.get('kind') == 'music' and 'path' not in b: break           # still rendering: keep order
                 if b.get('kind') == 'music' and not b.get('path'): continue
-                out.append({k: v for k, v in b.items() if k not in ('notes', 'th')})
+                out.append({k: v for k, v in b.items() if k not in ('notes', 'th', 'marks', 'j')})
             return out
 
 # ---------------------------------------------------------------- rehearsal: the engine in simulated real time ------------
@@ -638,7 +674,7 @@ def rehearse(make_engine, path, out, write_room, load, detect_all, seconds=80, r
     N = int((total + 8) * SR); boards = np.zeros((N, 2), np.float32); used = []
     late = 0
     for b in eng.blocks:
-        if b.get('kind') != 'music' or 'path' not in b: continue
+        if b.get('kind') != 'music' or b.get('dropped') or 'path' not in b: continue
         y = b['audio_cache'] if 'audio_cache' in b else None
         import soundfile as sf
         y, _ = sf.read(b['path'], dtype='float32')
@@ -682,7 +718,7 @@ def rehearse(make_engine, path, out, write_room, load, detect_all, seconds=80, r
         if first is not None: run = run + 0.25 if lv < 2e-3 else 0.0; gap = max(gap, run)
     return {'seconds': round(total, 1), 'box_rates': rates, 'status': eng.status(), 'trace': eng.trace,
             'blocks': [{'start': round(b['start'], 2), 'dur': round(b['dur'], 2), 'section': b['section'], 'render_ms': b.get('render_ms'), 'roles': b.get('roles'), 'n_lines': b.get('n_lines'), 'planned_at': b.get('planned_at') and round(b['planned_at'], 1)} for b in used],
-            'first_board_at': first and round(first, 1), 'longest_gap_s': gap, 'late_blocks': late, 'stopped_at': eng.stopped_at and round(eng.stopped_at, 2),
+            'first_board_at': first and round(first, 1), 'longest_gap_s': gap, 'late_blocks': late, 'dropped_blocks': eng.dropped_n, 'stopped_at': eng.stopped_at and round(eng.stopped_at, 2),
             'in_step': {'violin_notes': len(vio), 'violin_within_50ms': round(float(np.mean([d <= 0.05 for d in vio])) if vio else 0, 3),
                         'violin_median_ms': round(float(np.median(vio)) * 1000, 1) if vio else None,
                         'all_onsets_within_60ms_of_a_box_note': round(float(np.mean([d <= 0.06 for d in allon])) if allon else 0, 3)},
