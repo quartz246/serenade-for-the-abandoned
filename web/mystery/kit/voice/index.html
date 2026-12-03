@@ -118,7 +118,7 @@
   $('start').onclick = function () {
     started = true; chime(); phoneVoice('', function () {});   // the tap unlocks sound on phones
     $('start').hidden = true; $('test').hidden = false; $('bulb').className = 'bulb on';
-    state('Connecting…'); listen(); keepAwake();
+    state('Connecting…'); listen(); keepAwake(); heardAt = Date.now(); if (!hws) connectHeart();   // the boards' spoken notes too
   };
   // ---------- ears: mic -> 16 kHz mono 16-bit WAV clips every 5 s -> /kit/api/ears ----------
   var mic = null, proc = null, src = null, pcm = [], have = 0, rate = 16000, clipTimer = null, sent = 0;
@@ -214,12 +214,12 @@
       if (m.type === 'state') { H = m; showMusic(); }
       else if (m.type === 'say' && m.at > heardAt) { heardAt = m.at; queue.push({ text: m.text, at: m.at, from: m.from || 'the box', voice: m.voice }); next(); }
     };
-    hws.onclose = function () { if (music) { musicState('Lost the hub, reconnecting…'); setTimeout(connectHeart, 1500); } };
+    hws.onclose = function () { hws = null; if (music || started) { if (music) musicState('Lost the hub, reconnecting…'); setTimeout(connectHeart, 1500); } };
   }
   $('musicBtn').onclick = function () {
     ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
     if (ctx.state === 'suspended') ctx.resume();
-    if (music) { music = false; if (hws) hws.close(); $('musicBtn').textContent = "Play the boards' music"; $('musicBtn').className = ''; musicState('Off'); return; }
+    if (music) { music = false; if (hws && !started) hws.close(); $('musicBtn').textContent = "Play the boards' music"; $('musicBtn').className = ''; musicState('Off'); return; }
     music = true; heardAt = Date.now();
     if (!mOut) {
       mOut = ctx.createGain(); mOut.gain.value = .9; mOut.connect(ctx.destination);
@@ -228,7 +228,7 @@
       mVerb.buffer = ir; var wet = ctx.createGain(); wet.gain.value = .35; mVerb.connect(wet); wet.connect(mOut);
     }
     $('musicBtn').textContent = 'Stop the music'; $('musicBtn').className = 'on'; musicState('Connecting to the box…');
-    connectHeart(); keepAwake(); tickMusic();
+    if (!hws) connectHeart(); keepAwake(); tickMusic();
   };
   $('test').onclick = function () { chime(); queue.push({ text: 'Hello. I am the lamp. If you can hear me, the speaker works.', at: Date.now(), from: 'test' }); setTimeout(next, 900); };
 })();
