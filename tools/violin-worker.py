@@ -32,8 +32,9 @@ def controls(melody, seconds):
         if b <= a: continue
         midi[a:b] = m['midi']
         k = np.arange(b - a) / FR
-        db = -32 + 14 * min(1.0, m.get('amp', 0.5) / 0.7)              # stronger notes, louder bow
-        loud[a:b] = db + 6 * np.minimum(1, k / 0.06) - 3 * np.minimum(1, k / 0.6)
+        # the violin was trained on notes around -43 dB (peaks about -34): stay in that range or it plays noise
+        db = -44 + 8 * min(1.0, m.get('amp', 0.5) / 0.7)               # stronger notes, a firmer bow
+        loud[a:b] = db + 4 * np.minimum(1, k / 0.06) - 2 * np.minimum(1, k / 0.6)
     # fill gaps by holding the last note (the bow stays on the string), ease out at the end
     last = np.nan
     for i in range(n):
@@ -49,7 +50,7 @@ def controls(melody, seconds):
     vib = 0.15 * np.sin(2 * np.pi * 5.5 * t) * np.minimum(1, since / 0.35)
     f0 = 440 * 2 ** ((slide + vib - 69) / 12)
     loud = np.convolve(np.pad(loud, (6, 6), mode='edge'), np.ones(13) / 13, mode='valid')
-    fade = np.minimum(1, (seconds - t) / 0.8); loud = np.where(fade < 1, loud - 40 * (1 - np.clip(fade, 0, 1)), loud)
+    fade = np.minimum(1, (seconds - t) / 0.8); loud = np.where(fade < 1, loud - 30 * (1 - np.clip(fade, 0, 1)), loud)
     return f0.astype(np.float32), loud.astype(np.float32)
 
 def play(melody, seconds):
