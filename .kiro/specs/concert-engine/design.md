@@ -57,3 +57,14 @@ A feel is a JSON object; every key optional, missing keys = the engine's default
   random seed when none) and answers with the feel and seed used.
 - Page `/ears/`: a Feel box + "Set the feel" (shows the settings as chips); Rehearse uses the feel and a new seed every
   press; "Same again" repeats the last seed; Live concert sends the feel with `api/engine/start`.
+
+## Rehearse streaming (R12)
+- Worker: `POST /engine/rehearse` with `"stream": true` returns at once `{id}` and runs the rehearsal in a thread. After
+  each feed at simulated time t, the room mix (box + every block rendered so far) is final up to `t - 3 s` (3 s covers
+  the stop detection, which can still cut blocks a little before t; blocks planned later always start after t). It writes
+  each finished 4 s piece as `data/ears/lab/rehearse-<id>-<n>.wav` (32 kHz stereo, same levels as the full file) and, at
+  the end, the full file and the report. `GET /engine/rehearse-status?id=` → `{pieces, piece_seconds: 4, done, report?}`.
+- Lab: passthrough for both (piece paths → `api/audio/<file>`); `/api/rehearse` with `stream: true` answers `{id}`.
+- Page: Rehearse starts the stream, polls every 0.5 s, fetches each piece and schedules it back to back on one
+  AudioContext (piece n at `t0 + 4 n`, t0 = first piece's arrival + 1.5 s), lamps follow nothing new; when done it shows the
+  report and fills the normal player with the full file (for replay / scrubbing). Same again and Feel work as before.

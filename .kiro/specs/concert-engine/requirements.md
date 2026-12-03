@@ -28,3 +28,6 @@ what is heard. Kiro agents can read the concert and steer it while it plays.
 - **R11 Each time different.** Every rehearsal varies (the build-up order, voicings, counter-melody choices, waltz or
   legato per section) from a seed, while staying in step with the box; the same seed + feel + recording plays the same
   concert again ("Same again").
+- **R12 Rehearse plays as it goes.** Pressing Rehearse starts the sound within a few seconds and the owner hears the
+  rehearsal (box + boards, the same mix as today) while it is being made, not after it is all done; it never stalls,
+  because the engine builds faster than real time. The report appears when it ends.
