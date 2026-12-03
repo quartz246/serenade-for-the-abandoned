@@ -25,6 +25,12 @@
   #when { color: var(--soft); font-size: .9rem; }
   ol { padding-left: 1.3rem; margin: .4rem 0 0; } li { margin: .3rem 0; }
   small { color: var(--soft); }
+  .row { display:flex; gap:.6rem; align-items:center; flex-wrap: wrap; }
+  input { font: inherit; font-size: 1.2rem; letter-spacing: .2em; width: 8.5rem; padding: .6rem .7rem; border-radius: .7rem; border: 2px solid var(--line); background: var(--bg); color: var(--ink); }
+  #earsBtn { width: auto; flex: 1; background: transparent; color: var(--ink); border: 2px solid var(--line); }
+  #earsBtn.on { background: var(--bad); color: #fff; border-color: var(--bad); }
+  .meter { height: .7rem; border-radius: .4rem; background: var(--line); overflow: hidden; margin-top: .7rem; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .1s; }
 </style>
 </head>
 <body>
@@ -38,6 +44,13 @@
     <div class="status"><span class="dot" id="dot"></span><span id="state">Not started</span></div>
     <p id="last"></p>
     <div id="when"></div>
+  </div>
+  <div class="card">
+    <b>The lamp's ears</b> <small>(optional)</small>
+    <p style="margin:.3rem 0 .7rem"><small>Lets the lamp hear the room through this phone's mic. Needs the pairing code from the lamp's owner. Sound is sent in 5-second clips and kept about an hour.</small></p>
+    <div class="row"><input id="code" inputmode="numeric" maxlength="6" placeholder="code" autocomplete="off"><button id="earsBtn">Start listening</button></div>
+    <div class="meter"><i id="lvl"></i></div>
+    <div id="earsState"><small>Not listening</small></div>
   </div>
   <div class="card">
     <b>Set up (once)</b>
@@ -100,6 +113,56 @@
     started = true; chime(); phoneVoice('', function () {});   // the tap unlocks sound on phones
     $('start').hidden = true; $('test').hidden = false; $('bulb').className = 'bulb on';
     state('Connecting…'); listen(); keepAwake();
+  };
+  // ---------- ears: mic -> 16 kHz mono 16-bit WAV clips every 5 s -> /kit/api/ears ----------
+  var mic = null, proc = null, src = null, pcm = [], have = 0, rate = 16000, clipTimer = null, sent = 0;
+  function earsState(t) { $('earsState').innerHTML = '<small>' + t + '</small>'; }
+  try { $('code').value = localStorage.getItem('lampEarCode') || ''; } catch (x) {}
+  function wav(samples) {
+    var b = new ArrayBuffer(44 + samples.length * 2), v = new DataView(b), w = function (o, s) { for (var i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, samples.length * 2, true);
+    for (var i = 0; i < samples.length; i++) { var s = Math.max(-1, Math.min(1, samples[i])); v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true); }
+    return new Blob([b], { type: 'audio/wav' });
+  }
+  function flush() {
+    if (!have) return;
+    var all = new Float32Array(have), o = 0; pcm.forEach(function (c) { all.set(c, o); o += c.length; }); pcm = []; have = 0;
+    var code = $('code').value.trim();
+    fetch('/kit/api/ears?code=' + encodeURIComponent(code) + (busy ? '&talking=1' : ''), { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: wav(all) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.status); sent++; earsState('Listening · ' + sent + ' clips sent'); }); })
+      .catch(function (e) { earsState('Could not send: ' + e.message); });
+  }
+  function stopEars() {
+    clearInterval(clipTimer); flush();
+    if (proc) proc.disconnect(); if (src) src.disconnect(); if (mic) mic.getTracks().forEach(function (t) { t.stop(); });
+    mic = proc = src = null; $('earsBtn').textContent = 'Start listening'; $('earsBtn').className = ''; $('lvl').style.width = '0';
+    earsState('Not listening');
+  }
+  $('earsBtn').onclick = function () {
+    if (mic) return stopEars();
+    var code = $('code').value.trim();
+    if (!/^[0-9]{6}$/.test(code)) return earsState('Type the 6-digit code first.');
+    earsState('Checking the code…');
+    fetch('/kit/api/ears/check?code=' + code).then(function (r) {
+      if (!r.ok) return r.json().then(function (j) { earsState(j.error === 'wrong code' ? 'That code is not right.' : j.error); });
+      try { localStorage.setItem('lampEarCode', code); } catch (x) {}
+      return navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (stream) {
+        mic = stream; ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+        if (ctx.state === 'suspended') ctx.resume();
+        src = ctx.createMediaStreamSource(stream); proc = ctx.createScriptProcessor(4096, 1, 1);
+        var step = ctx.sampleRate / rate;
+        proc.onaudioprocess = function (ev) {
+          var x = ev.inputBuffer.getChannelData(0), n = Math.floor(x.length / step), out = new Float32Array(n), peak = 0;
+          for (var i = 0; i < n; i++) { var a = Math.floor(i * step), b = Math.floor((i + 1) * step), s = 0; for (var j = a; j < b; j++) s += x[j]; out[i] = s / (b - a); peak = Math.max(peak, Math.abs(out[i])); }
+          pcm.push(out); have += n; $('lvl').style.width = Math.min(100, peak * 160) + '%';
+        };
+        src.connect(proc); proc.connect(ctx.destination);
+        clipTimer = setInterval(flush, 5000);
+        $('earsBtn').textContent = 'Stop listening'; $('earsBtn').className = 'on'; earsState('Listening');
+        keepAwake();
+      });
+    }).catch(function (e) { earsState('No microphone: ' + e.message); });
   };
   $('test').onclick = function () { chime(); queue.push({ text: 'Hello. I am the lamp. If you can hear me, the speaker works.', at: Date.now(), from: 'test' }); setTimeout(next, 900); };
 })();

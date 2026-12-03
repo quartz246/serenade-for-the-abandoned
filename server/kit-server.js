@@ -9,7 +9,11 @@
 //   POST /kit/api/stop?name=x     local only
 //   GET  /kit/api/voice           event stream of what the lamp says (a phone on /kit/voice/ plays it to a Bluetooth speaker)
 //   POST /kit/api/say {text}      local only: make the lamp say something (tests, MCP)
-import { readFileSync, readdirSync, writeFileSync, mkdirSync, rmSync, appendFileSync } from 'node:fs';
+//   POST /kit/api/ears?code=…     the phone's mic: one short 16-bit mono WAV per call -> data/ears/phone/ (pairing code from
+//                                 data/kit-ear.code, shown only on this machine; wrong codes are throttled)
+//   GET  /kit/api/ears/check?code=…   does this code pair?   GET /kit/api/ears/latest?n=5  local only: newest clips + loudness
+import { readFileSync, readdirSync, writeFileSync, mkdirSync, rmSync, appendFileSync, existsSync, statSync } from 'node:fs';
+import { randomInt, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { makeRecipe, examples, prove } from '../kit/host/maker.js';
 import { Runner } from '../kit/host/runner.js';
@@ -19,6 +23,8 @@ import { register } from './tts.js';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SAVED = ROOT + 'data/recipes/';
 const LOG = ROOT + 'data/kit_make.jsonl';
+const EARS = ROOT + 'data/ears/phone/';
+const CODE_FILE = ROOT + 'data/kit-ear.code';
 const ENGINE = readFileSync(ROOT + 'kit/host/recipe.js', 'utf8');
 
 export function attachKit({ say = () => {} } = {}) {
@@ -56,6 +62,21 @@ export function attachKit({ say = () => {} } = {}) {
     mine.push(now); perClient.set(who, mine); hourly.push(now);
     return null;
   };
+  // the phone's ears: a pairing code only the owner can read (this machine), so a public page cannot feed the lamp sound
+  mkdirSync(EARS, { recursive: true });
+  if (!existsSync(CODE_FILE)) writeFileSync(CODE_FILE, String(randomInt(100000, 1000000)) + '\n', { mode: 0o600 });
+  const CODE = Buffer.from(readFileSync(CODE_FILE, 'utf8').trim());
+  const wrong = new Map();                         // client -> [times of wrong codes]
+  let lastClip = 0;
+  const paired = (req, url) => {
+    const who = client(req), now = Date.now();
+    const w = (wrong.get(who) || []).filter((t) => now - t < 3600000);
+    if (w.length >= 10) return 'too many wrong codes, try again in an hour';
+    const c = Buffer.from(String(url.searchParams.get('code') || ''));
+    if (c.length === CODE.length && timingSafeEqual(c, CODE)) return null;
+    w.push(now); wrong.set(who, w); return 'wrong code';
+  };
+  const loudness = (buf) => { let sum = 0, n = 0; for (let i = 44; i + 1 < buf.length; i += 2) { const v = buf.readInt16LE(i) / 32768; sum += v * v; n++; } return n ? +Math.sqrt(sum / n).toFixed(4) : 0; };
   const local = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) && !req.headers['cf-connecting-ip'] && !req.headers['cf-ray'] && !req.headers['x-forwarded-for'];
   const body = async (req, max = 20000) => { let s = ''; for await (const c of req) { s += c; if (s.length > max) throw new Error('too big'); } return s ? JSON.parse(s) : {}; };
 
@@ -77,6 +98,27 @@ export function attachKit({ say = () => {} } = {}) {
       let d; try { d = await body(req, 2000); } catch { return out(400, { error: 'bad json' }); }
       const e = speak(d.text, 'owner'); if (!e) return out(400, { error: 'say what?' });
       return out(200, { said: e.text, listeners: ears.size, voice: !!e.voice });
+    }
+    if (p === '/kit/api/ears/check') { const why = paired(req, url); return out(why ? 403 : 200, why ? { error: why } : { ok: true }); }
+    if (p === '/kit/api/ears' && req.method === 'POST') {
+      const why = paired(req, url); if (why) return out(403, { error: why });
+      if (Date.now() - lastClip < 1500) return out(429, { error: 'too fast' });
+      const parts = []; let size = 0;
+      for await (const c of req) { size += c.length; if (size > 400000) return out(413, { error: 'clip too big (max ~12 s)' }); parts.push(c); }
+      const buf = Buffer.concat(parts);
+      if (buf.length < 100 || buf.toString('latin1', 0, 4) !== 'RIFF' || buf.toString('latin1', 8, 12) !== 'WAVE') return out(400, { error: 'send a WAV' });
+      lastClip = Date.now();
+      const name = new Date(lastClip).toISOString().replace(/[:.]/g, '-') + (url.searchParams.get('talking') === '1' ? '-talking' : '') + '.wav';
+      writeFileSync(EARS + name, buf);
+      const all = readdirSync(EARS).filter((f) => f.endsWith('.wav')).sort();
+      for (const f of all.slice(0, Math.max(0, all.length - 720))) rmSync(EARS + f, { force: true });   // keep the newest hour or so
+      return out(200, { saved: name, loudness: loudness(buf) });
+    }
+    if (p === '/kit/api/ears/latest') {
+      if (!local(req)) return out(403, { error: 'local only' });
+      const n = Math.min(50, Math.max(1, +url.searchParams.get('n') || 5));
+      const files = readdirSync(EARS).filter((f) => f.endsWith('.wav')).sort().slice(-n).reverse();
+      return out(200, { dir: EARS, clips: files.map((f) => { const b = readFileSync(EARS + f); return { file: EARS + f, ageS: Math.round((Date.now() - statSync(EARS + f).mtimeMs) / 1000), seconds: +((b.length - 44) / 32000).toFixed(1), loudness: loudness(b), talking: f.includes('-talking') }; }) });
     }
     if (p === '/kit/api/make' && req.method === 'POST') {
       let need; try { need = String((await body(req, 2000)).need || ''); } catch { return out(400, { error: 'bad request' }); }

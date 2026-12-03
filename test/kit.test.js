@@ -91,7 +91,7 @@ test('MCP server: every tool works on the simulated fleet; changes to a board ne
     ['board_see', { board: 1 }],
   ]);
   assert.equal(r[0].serverInfo.name, 'resurrect-kit');
-  assert.deepEqual(r[1].tools.map((t) => t.name).sort(), ['board_flash', 'board_install', 'board_lights', 'board_lock_ssh', 'board_see', 'board_sense', 'board_status', 'boards_discover', 'boards_list', 'job_log', 'lamp_say', 'recipe_make', 'recipe_run', 'recipe_stop', 'recipe_try']);
+  assert.deepEqual(r[1].tools.map((t) => t.name).sort(), ['board_flash', 'board_install', 'board_lights', 'board_lock_ssh', 'board_see', 'board_sense', 'board_status', 'boards_discover', 'boards_list', 'job_log', 'lamp_say', 'phone_listen', 'recipe_make', 'recipe_run', 'recipe_stop', 'recipe_try']);
   const body = (i) => JSON.parse(r[i].content[0].text);
   assert.equal(body(2).ok, true);
   assert.equal(body(3).dryRun, true, 'flash without confirm only plans');
@@ -101,4 +101,33 @@ test('MCP server: every tool works on the simulated fleet; changes to a board ne
   assert.ok(r[7].isError && /#rrggbb/.test(r[7].content[0].text));
   assert.equal(r[8].content[0].text.split('\n').length, 7);
   assert.ok(!r[9].isError);
+});
+
+test('lamp voice + ears: the stream hears what the lamp says; mic clips need the pairing code and must be WAV', async () => {
+  process.env.KIT_SIM = '1';
+  const { attachKit } = await import('../server/kit-server.js');
+  const { readFileSync, rmSync } = await import('node:fs');
+  const http = await import('node:http');
+  const kit = attachKit();
+  const srv = http.createServer(async (req, res) => { if (!(await kit.http(req, res, new URL(req.url, 'http://x')))) { res.writeHead(404); res.end(); } });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const ctl = new AbortController(); let got = '';
+    const stream = fetch(base + '/kit/api/voice', { signal: ctl.signal }).then(async (r) => { for await (const c of r.body) { got += Buffer.from(c).toString(); if (got.includes('event: say')) break; } }).catch(() => {});
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal((await (await fetch(base + '/kit/api/say', { method: 'POST', body: '{"text":"Someone came in."}' })).json()).said, 'Someone came in.');
+    assert.equal((await fetch(base + '/kit/api/say', { method: 'POST', headers: { 'cf-connecting-ip': '1.2.3.4' }, body: '{"text":"x"}' })).status, 403, 'the public cannot make it speak');
+    await stream; ctl.abort();
+    assert.match(got, /Someone came in\./);
+    const code = readFileSync(new URL('../data/kit-ear.code', import.meta.url), 'utf8').trim();
+    const wav = Buffer.alloc(44 + 3200); wav.write('RIFF', 0, 'latin1'); wav.write('WAVE', 8, 'latin1'); for (let i = 44; i < wav.length; i += 2) wav.writeInt16LE(i % 4 ? 8000 : -8000, i);
+    assert.equal((await fetch(base + '/kit/api/ears?code=000000', { method: 'POST', body: wav })).status, 403);
+    assert.equal((await fetch(base + '/kit/api/ears?code=' + code, { method: 'POST', body: 'not a wav at all, definitely not a wav file here.....................................................' })).status, 400);
+    const ok = await (await fetch(base + '/kit/api/ears?code=' + code, { method: 'POST', body: wav })).json();
+    assert.ok(ok.saved && ok.loudness > 0.2, JSON.stringify(ok));
+    const latest = await (await fetch(base + '/kit/api/ears/latest?n=1')).json();
+    assert.equal(latest.clips[0].file.endsWith(ok.saved), true);
+    rmSync(latest.clips[0].file);
+  } finally { srv.close(); delete process.env.KIT_SIM; }
 });

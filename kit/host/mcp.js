@@ -37,6 +37,7 @@ const tools = [
   { name: 'recipe_try', description: 'Check a recipe and run its scenarios in the simulator (no boards touched).', inputSchema: { type: 'object', properties: { recipe: { type: 'object' }, scenarios: { type: 'array' } }, required: ['recipe', 'scenarios'] } },
   { name: 'recipe_run', description: 'Run a proven recipe on the boards (it must pass its scenarios first). Real boards need confirm:true; returns the plan otherwise.', inputSchema: { type: 'object', properties: { recipe: { type: 'object' }, scenarios: { type: 'array' }, confirm }, required: ['recipe', 'scenarios'] } },
   { name: 'lamp_say', description: 'Say a short sentence out loud through the lamp\'s voice (a phone on /kit/voice/ playing to a Bluetooth speaker). Needs confirm:true; on a simulated fleet it only shows the plan.', inputSchema: { type: 'object', properties: { text: { type: 'string', maxLength: 300 }, confirm }, required: ['text'] } },
+  { name: 'phone_listen', description: 'What the lamp heard: the newest sound clips from the phone on /kit/voice/ (its ears), with how old and how loud each is (loudness 0..1, RMS). Wav files on this machine for an agent to analyse. Read-only.', inputSchema: { type: 'object', properties: { n: { type: 'integer', minimum: 1, maximum: 50 } } } },
   { name: 'recipe_stop', description: 'Stop a running recipe by name.', inputSchema: { type: 'object', properties: { name: { type: 'string', pattern: '^[a-z][a-z0-9-]{1,40}$' }, confirm }, required: ['name'] } },
   { name: 'job_log', description: 'Last lines of a background job (board_flash) by board name.', inputSchema: { type: 'object', properties: { name: { type: 'string', pattern: '^[a-z][a-z0-9-]{0,15}$' } }, required: ['name'] } },
 ];
@@ -146,6 +147,10 @@ async function call(name, a) {
       const t = String(a.text || '').trim().slice(0, 300); if (!t) return fail('say what?');
       if (SIM || !a.confirm) return plan(`say out loud: "${t}"`, ['the hub turns it into the lamp\'s voice', 'every phone listening on /kit/voice/ plays it']);
       try { const r = await fetch(`${HUB}/kit/api/say`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: t }) }); return r.ok ? text(await r.json()) : fail(JSON.stringify(await r.json())); } catch (e) { return fail('hub not reachable: ' + e.message); }
+    }
+    case 'phone_listen': {
+      if (SIM) return text({ clips: [], note: 'simulated fleet: no phone' });
+      try { const r = await fetch(`${HUB}/kit/api/ears/latest?n=${Math.min(50, Math.max(1, +a.n || 5))}`); const j = await r.json(); return r.ok ? text({ listening: !!(j.clips[0] && j.clips[0].ageS < 15), ...j }) : fail(JSON.stringify(j)); } catch (e) { return fail('hub not reachable: ' + e.message); }
     }
     case 'job_log':
       if (!check.name(a)) return fail('name like board7');
