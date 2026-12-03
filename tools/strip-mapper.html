@@ -68,6 +68,16 @@ button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 </div>
 <script>
 const $ = id => document.getElementById(id);
+let CODE = ''; try { CODE = localStorage.getItem('kitStripCode') || ''; } catch (e) {}
+async function api(path, opt = {}) {   // relative: works at localhost:8193/ and at kiro.viaboxwarehouse.com/strip/
+  opt.headers = { ...(opt.headers || {}), 'x-kit-code': CODE };
+  let r = await fetch(path, opt);
+  if (r.status === 401 || r.status === 403) {
+    const c = window.prompt('Pairing code (the same 6 digits as the phone ears)');
+    if (c) { CODE = c.trim(); try { localStorage.setItem('kitStripCode', CODE); } catch (e) {} opt.headers['x-kit-code'] = CODE; r = await fetch(path, opt); }
+  }
+  return r;
+}
 const COLORS = { G1: '#ffcc00', G2: '#ff0030', G3: '#ff7a00', G4: '#00ff40', G5: '#0080ff', G6: '#ff40c0' };
 const NAMES = { G1: 'lights', G2: 'heart', G3: 'light', G4: 'voice', G5: 'eyes', G6: 'ears' };
 const RAINBOW = ['#ff0000', '#ff8000', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#8000ff', '#ff00ff', '#ffffff', '#ff4060'];
@@ -88,7 +98,7 @@ function pixels() {
 function send() {
   clearTimeout(timer);
   timer = setTimeout(async () => {
-    try { const r = await fetch('/api/pixels', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pixels: pixels() }) }); if (!r.ok) $('warn').textContent = 'board1 did not take it: ' + (await r.text()).slice(0, 120); else $('warn').textContent = overlaps(); }
+    try { const r = await api('pixels', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pixels: pixels() }) }); if (!r.ok) $('warn').textContent = 'board1 did not take it: ' + (await r.text()).slice(0, 120); else $('warn').textContent = overlaps(); }
     catch (e) { $('warn').textContent = 'cannot reach the mapper server'; }
   }, 120);
   draw();
@@ -159,15 +169,15 @@ document.addEventListener('change', e => {
 $('mAll').onclick = () => { mode = 'all'; send(); };
 $('mOne').onclick = () => { mode = 'one'; send(); };
 $('mOff').onclick = () => { mode = 'off'; send(); };
-$('save').onclick = async () => { const r = await fetch('/api/map', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lamps: map.lamps }) }); const m = await r.json(); $('saved').textContent = r.ok ? `Saved ${new Date(m.savedAt).toLocaleTimeString()} → data/lamp-map.json` : 'save failed'; };
-$('release').onclick = async () => { await fetch('/api/release', { method: 'POST' }); $('saved').textContent = 'Lights handed back to the show.'; };
+$('save').onclick = async () => { const r = await api('map', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lamps: map.lamps }) }); const m = await r.json(); $('saved').textContent = r.ok ? `Saved ${new Date(m.savedAt).toLocaleTimeString()} → data/lamp-map.json` : 'save failed'; };
+$('release').onclick = async () => { await api('release', { method: 'POST' }); $('saved').textContent = 'Lights handed back to the show.'; };
 async function poll() {
-  try { const s = await (await fetch('/api/status')).json();
+  try { const s = await (await api('status')).json();
     $('status').innerHTML = `<span>board1 <b style="color:${s.online ? 'var(--ok)' : 'var(--bad)'}">${s.online ? 'online' : 'offline'}</b> (${esc(s.board1)})</span>` + (s.strip ? `<span>strip <b>${s.strip.leds} LEDs</b></span>` : '') + `<span>show paused until <b>${s.hubPausedUntil ? new Date(s.hubPausedUntil).toLocaleTimeString() : '–'}</b> (renews while this page is open)</span>`;
   } catch (e) { $('status').textContent = 'mapper server not reachable'; }
   setTimeout(poll, 20000);
 }
-(async () => { map = await (await fetch('/api/map')).json(); draw(); send(); poll(); })();
+(async () => { map = await (await api('map')).json(); draw(); send(); poll(); })();
 </script>
 </body>
 </html>

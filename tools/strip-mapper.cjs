@@ -36,8 +36,9 @@ function status() {
 }
 const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
 http.createServer((req, res) => {
-  const url = req.url.split('?')[0];
-  if (req.method === 'GET' && (url === '/' || url === '/index.html')) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return fs.createReadStream(PAGE).pipe(res); }
+  // routes work with or without an /api or /strip prefix (direct on :8193, or forwarded from the public site)
+  const url = '/api' + (req.url.split('?')[0].replace(/^\/strip(?=\/|$)/, '').replace(/^\/api(?=\/|$)/, '') || '/');
+  if (url === '/api/' || url === '/api/index.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return fs.createReadStream(PAGE).pipe(res); }
   if (req.method === 'GET' && url === '/api/map') return json(res, 200, readMap());
   if (req.method === 'GET' && url === '/api/status') { hold(); return status().then(s => json(res, 200, { board1: B1, online: !!s, strip: s && s.strip, lights: s && s.lights, tempC: s && s.tempC, hubPausedUntil: +fs.readFileSync(LOCK, 'utf8') || 0 })); }
   if (req.method === 'POST') {
