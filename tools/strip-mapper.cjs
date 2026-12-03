@@ -56,7 +56,7 @@ function heartSense() {
   const bm = buckets(d, 10, i => d.mm[i] < 8000 ? d.mm[i] : null), bs = buckets(d, 10, i => d.mm[i] < 8000 ? d.sig[i] : null);
   if (!bm || !bs) return { fresh, score: null };
   const score = (Math.max(...bm) - Math.min(...bm)) + 6 * (Math.max(...bs) - Math.min(...bs));
-  // nothing solid in front (weak echo over the last 2 s): it can't feel the arm, so it never says winding
+  // too far / weak echo over the last 2 s (e.g. the glass box at ~23 cm gives ~2.3): too noisy to feel the arm, so it never says winding
   const echo2 = median(d.sig.slice(-50)), aimed = echo2 >= 3;   // measured: arm area echo ~23, glass box ~10, empty space ~1.3
   if (!aimed) { heartState.above = 0; heartState.below++; if (heartState.winding) { heartState.winding = false; heartState.since = Date.now(); }
     return { fresh, winding: false, aimed: false, echo: +echo2.toFixed(2), score: +score.toFixed(2), thr: +cfg.heartThr.toFixed(2), since: heartState.since, mm: d.med[d.med.length - 1] }; }
