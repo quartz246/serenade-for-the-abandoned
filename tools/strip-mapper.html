@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Strip Mapper</title>
+<style>
+:root{--bg:#f6f3ee;--panel:#fffdf9;--ink:#1d1b20;--muted:#6a6470;--line:#e2dcd3;--wood:#b98a5a;--accent:#c0304f;--ok:#1f7a4d;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#141318;--panel:#1d1c22;--ink:#eeeaf2;--muted:#a29cab;--line:#2f2d36;--wood:#7a5a3a;--accent:#ff5d7d;--ok:#6fd59f;--bad:#ff8a80}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#141318;--panel:#1d1c22;--ink:#eeeaf2;--muted:#a29cab;--line:#2f2d36;--wood:#7a5a3a;--accent:#ff5d7d;--ok:#6fd59f;--bad:#ff8a80}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding-inline:16px;padding-block:18px 40px}
+h1{font:600 1.6rem/1.2 Georgia,serif;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 12px;font-size:14px}
+.status{display:flex;gap:14px;flex-wrap:wrap;font-size:13.5px;color:var(--muted);margin-bottom:12px}
+.status b{color:var(--ink)}
+.grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+svg{width:100%;height:auto;display:block}
+.ribbon{display:grid;grid-template-columns:repeat(30,minmax(0,1fr));gap:14px 3px;margin-top:6px}
+.led{aspect-ratio:1;border-radius:50%;background:#3a3840;position:relative;cursor:pointer;border:1px solid rgba(0,0,0,.2)}
+.led.n::after{content:attr(data-n);position:absolute;top:100%;left:50%;transform:translateX(-50%);font-size:9px;color:var(--muted)}
+.ribbonwrap{padding-bottom:12px}
+.boards{display:flex;flex-direction:column;gap:8px}
+.b{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.b.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
+.chip{font:700 13px system-ui;color:#111;padding:4px 8px;border-radius:6px;min-width:44px;text-align:center}
+.ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px}
+.ctl label{color:var(--muted)}
+.ctl input{width:3.6em;font:inherit;padding:3px 4px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+button{appearance:none;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 13px system-ui;padding:6px 10px;border-radius:8px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.small{padding:3px 7px;font-size:12px}
+.modes{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.note{font-size:12.5px;color:var(--muted)}
+.warn{color:var(--bad);font-size:13px;font-weight:600}
+@media (max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}.ribbon{grid-template-columns:repeat(15,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Strip Mapper</h1>
+  <p class="sub">Your rack, the strip's path through the boxes, and which LEDs sit in each board's lamp. Changes light the real strip at once; press <b>Save map</b> when every lamp is right.</p>
+  <div class="status" id="status">connecting…</div>
+  <div class="grid">
+    <div class="panel">
+      <svg id="rack" viewBox="0 0 600 470" role="img" aria-label="Rack with three shelves and the boxes, strip path drawn in order"></svg>
+      <div class="ribbonwrap"><div class="note" style="margin-top:8px">The strip, LED 1 → 150 (tap an LED to light just that one)</div><div class="ribbon" id="ribbon"></div></div>
+    </div>
+    <div class="panel">
+      <div class="modes">
+        <button id="mAll" class="primary">Show all lamps</button>
+        <button id="mOne">Show selected (rainbow)</button>
+        <button id="mOff">All off</button>
+      </div>
+      <div class="boards" id="boards"></div>
+      <div id="warn" class="warn"></div>
+      <div class="modes">
+        <button id="save" class="primary">Save map</button>
+        <button id="release">Hand lights back to the show</button>
+      </div>
+      <div class="note" id="saved"></div>
+      <p class="note">Rainbow order inside a lamp: first LED red, then orange, yellow, green, cyan, blue, purple, magenta, white, pink. If the lamp shows from orange, move <i>start</i> +1, and so on.</p>
+    </div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const COLORS = { G1: '#ffcc00', G2: '#ff0030', G3: '#ff7a00', G4: '#00ff40', G5: '#0080ff', G6: '#ff40c0' };
+const NAMES = { G1: 'lights', G2: 'heart', G3: 'light', G4: 'voice', G5: 'eyes', G6: 'ears' };
+const RAINBOW = ['#ff0000', '#ff8000', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#8000ff', '#ff00ff', '#ffffff', '#ff4060'];
+let map = null, mode = 'all', sel = 'G2', single = null, timer = null;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function pixels() {
+  const px = Array(map.leds).fill('#000000');
+  if (mode === 'single' && single) { px[single - 1] = '#ffffff'; return px; }
+  if (mode === 'off') return px;
+  for (const g of map.order) {
+    const l = map.lamps[g]; if (!l) continue;
+    if (mode === 'one' && g !== sel) continue;
+    for (let k = 0; k < l.count; k++) { const i = l.start - 1 + k; if (i >= 0 && i < map.leds) px[i] = mode === 'one' ? RAINBOW[k % RAINBOW.length] : COLORS[g]; }
+  }
+  return px;
+}
+function send() {
+  clearTimeout(timer);
+  timer = setTimeout(async () => {
+    try { const r = await fetch('/api/pixels', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pixels: pixels() }) }); if (!r.ok) $('warn').textContent = 'board1 did not take it: ' + (await r.text()).slice(0, 120); else $('warn').textContent = overlaps(); }
+    catch (e) { $('warn').textContent = 'cannot reach the mapper server'; }
+  }, 120);
+  draw();
+}
+function overlaps() {
+  const own = Array(map.leds).fill(null), bad = [];
+  for (const g of map.order) { const l = map.lamps[g]; for (let k = 0; k < l.count; k++) { const i = l.start - 1 + k; if (i >= map.leds) { bad.push(`${g} runs past LED ${map.leds}`); break; } if (own[i]) { bad.push(`${g} overlaps ${own[i]} at LED ${i + 1}`); break; } own[i] = g; } }
+  return bad.join(' · ');
+}
+function draw() {
+  // ribbon
+  const px = pixels(), owner = Array(map.leds).fill(null);
+  for (const g of map.order) { const l = map.lamps[g]; for (let k = 0; k < l.count; k++) { const i = l.start - 1 + k; if (i < map.leds && !owner[i]) owner[i] = g; } }
+  $('ribbon').innerHTML = px.map((c, i) => `<div class="led ${(i + 1) % 10 === 0 || i === 0 ? 'n' : ''}" data-i="${i + 1}" data-n="${i + 1}" title="LED ${i + 1}${owner[i] ? ' · ' + owner[i] : ''}" style="background:${c === '#000000' ? (owner[i] ? COLORS[owner[i]] + '44' : '') : c}"></div>`).join('');
+  // board rows, in strip order
+  $('boards').innerHTML = map.order.map(g => { const l = map.lamps[g]; return `
+    <div class="b ${g === sel ? 'sel' : ''}" data-g="${g}">
+      <span class="chip" style="background:${COLORS[g]}">${g}</span>
+      <div class="ctl"><b style="text-transform:capitalize">${NAMES[g]}</b>
+        <label>start</label><button class="small" data-a="s-5">−5</button><button class="small" data-a="s-1">−1</button><input data-f="start" value="${l.start}"><button class="small" data-a="s+1">+1</button><button class="small" data-a="s+5">+5</button>
+        <label>LEDs</label><button class="small" data-a="c-1">−</button><input data-f="count" value="${l.count}"><button class="small" data-a="c+1">+</button>
+        <span class="note">= ${l.start}–${l.start + l.count - 1}${map.measured && map.measured[g] ? ' · measured' : ''}</span></div>
+      <button class="small" data-a="show">Show</button>
+    </div>`; }).join('');
+  rack();
+}
+function rack() {
+  const W = 600, shelfY = [120, 270, 420], wood = getComputedStyle(document.documentElement).getPropertyValue('--wood');
+  const pos = {}; const rows = [map.rack.top, map.rack.middle, map.rack.bottom];
+  rows.forEach((row, r) => row.forEach((g, k) => { const n = row.length; pos[g] = { x: W / (n + 1) * (k + 1), y: shelfY[r] }; }));
+  let s = '';
+  shelfY.forEach((y, r) => { s += `<rect x="20" y="${y}" width="${W - 40}" height="10" rx="3" fill="${wood}"/><text x="30" y="${y - 6}" font-size="12" fill="currentColor" opacity=".6">${['top shelf', 'middle shelf', 'bottom shelf'][r]}</text>`; });
+  s += `<rect x="16" y="20" width="8" height="${shelfY[2] - 10}" fill="${wood}"/><rect x="${W - 24}" y="20" width="8" height="${shelfY[2] - 10}" fill="${wood}"/>`;
+  // strip path in order
+  const pts = map.order.map(g => pos[g]).filter(Boolean);
+  s += `<polyline points="${pts.map(p => `${p.x},${p.y - 30}`).join(' ')}" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="3" stroke-dasharray="6 5"/>`;
+  for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 - 30, ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI; s += `<path d="M -7 -6 L 7 0 L -7 6 z" fill="currentColor" opacity=".55" transform="translate(${mx},${my}) rotate(${ang})"/>`; }
+  for (const g of map.order) {
+    const p = pos[g]; if (!p) continue; const l = map.lamps[g], lit = mode === 'all' || (mode === 'one' && g === sel);
+    s += `<g data-g="${g}" style="cursor:pointer">
+      <rect x="${p.x - 55}" y="${p.y - 60}" width="110" height="60" rx="4" fill="#c49a6c" stroke="#8a6a44"/>
+      <text x="${p.x}" y="${p.y - 34}" font-size="15" font-weight="700" text-anchor="middle" fill="#3b2a18">${g}</text>
+      <text x="${p.x}" y="${p.y - 16}" font-size="11" text-anchor="middle" fill="#3b2a18">LEDs ${l.start}–${l.start + l.count - 1}</text>
+      <path d="M ${p.x - 30} ${p.y - 60} A 30 26 0 0 1 ${p.x + 30} ${p.y - 60} Z" fill="${lit ? COLORS[g] : '#e9e6f0'}" fill-opacity="${lit ? .85 : .5}" stroke="${g === sel ? 'var(--accent)' : '#999'}" stroke-width="${g === sel ? 3 : 1}"/>
+    </g>`;
+  }
+  s += `<text x="${W - 30}" y="${shelfY[0] - 70}" font-size="12" text-anchor="end" fill="currentColor" opacity=".7">strip: ${map.order.join(' → ')}</text>`;
+  $('rack').innerHTML = s;
+}
+document.addEventListener('click', e => {
+  const led = e.target.closest('.led'); if (led) { mode = 'single'; single = +led.dataset.i; return send(); }
+  const row = e.target.closest('[data-g]'); if (!row) return;
+  const g = row.dataset.g, a = e.target.dataset && e.target.dataset.a; sel = g;
+  if (a) {
+    const l = map.lamps[g];
+    if (a === 'show') { mode = 'one'; return send(); }
+    const d = +a.slice(1);
+    if (a[0] === 's') l.start = Math.max(1, Math.min(map.leds, l.start + d)); else l.count = Math.max(0, Math.min(map.leds, l.count + d));
+    if (mode !== 'all') mode = 'one';
+  }
+  send();
+});
+document.addEventListener('change', e => {
+  const f = e.target.dataset && e.target.dataset.f; if (!f) return;
+  const g = e.target.closest('[data-g]').dataset.g; sel = g;
+  map.lamps[g][f] = Math.max(f === 'start' ? 1 : 0, Math.min(map.leds, +e.target.value | 0)); send();
+});
+$('mAll').onclick = () => { mode = 'all'; send(); };
+$('mOne').onclick = () => { mode = 'one'; send(); };
+$('mOff').onclick = () => { mode = 'off'; send(); };
+$('save').onclick = async () => { const r = await fetch('/api/map', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lamps: map.lamps }) }); const m = await r.json(); $('saved').textContent = r.ok ? `Saved ${new Date(m.savedAt).toLocaleTimeString()} → data/lamp-map.json` : 'save failed'; };
+$('release').onclick = async () => { await fetch('/api/release', { method: 'POST' }); $('saved').textContent = 'Lights handed back to the show.'; };
+async function poll() {
+  try { const s = await (await fetch('/api/status')).json();
+    $('status').innerHTML = `<span>board1 <b style="color:${s.online ? 'var(--ok)' : 'var(--bad)'}">${s.online ? 'online' : 'offline'}</b> (${esc(s.board1)})</span>` + (s.strip ? `<span>strip <b>${s.strip.leds} LEDs</b></span>` : '') + `<span>show paused until <b>${s.hubPausedUntil ? new Date(s.hubPausedUntil).toLocaleTimeString() : '–'}</b> (renews while this page is open)</span>`;
+  } catch (e) { $('status').textContent = 'mapper server not reachable'; }
+  setTimeout(poll, 20000);
+}
+(async () => { map = await (await fetch('/api/map')).json(); draw(); send(); poll(); })();
+</script>
+</body>
+</html>
