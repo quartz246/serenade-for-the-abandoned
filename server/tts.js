@@ -16,7 +16,7 @@ const HAS_PIPER = existsSync(PIPER) && existsSync(PIPER_MODEL);
 const ON = (!!process.env.OPENAI_API_KEY || HAS_PIPER) && process.env.TTS !== 'off';
 let openaiOk = !!process.env.OPENAI_API_KEY;   // flips off after an auth failure; Piper takes over
 // Piper fallback: a different LibriTTS speaker per mind, and a speed per mind (length_scale > 1 = slower)
-const PIPER_VOICE = { it: [10, 1.35], 1: [92, 1.0], 2: [3, 0.92], 3: [27, 0.95], 4: [118, 1.25], 5: [216, 1.0], 6: [60, 1.15], 7: [163, 1.2], heart: [3, 1.15], lamp: [92, 1.0], narrator: [44, 1.1] };
+const PIPER_VOICE = { it: [10, 1.35], 1: [92, 1.0], 2: [3, 0.92], 3: [27, 0.95], 4: [118, 1.25], 5: [216, 1.0], 6: [60, 1.15], 7: [163, 1.2], heart: [3, 1.15], lamp: [92, 1.0], narrator: [44, 1.1], 'organ:lights': [92, 1.0], 'organ:heart': [3, 1.15], 'organ:light': [27, 0.95], 'organ:voice': [118, 1.1], 'organ:eyes': [216, 1.0], 'organ:ears': [60, 1.1], 'organ:memory': [163, 1.2] };
 function piper(text, who) {
   const [spk, len] = PIPER_VOICE[who] || PIPER_VOICE.narrator;
   return new Promise((resolve) => {
@@ -39,6 +39,14 @@ export const VOICES = {
   it: { voice: 'ballad', how: 'IT: not human. Something ancient speaking through a dead researcher. Very slow, intimate, amused, almost tender, each word placed like a stone. No fear at all.', base: false },
   heart: { voice: 'fable', how: 'An old wind-up music box that has just been woken after years in the dark, speaking through seven tiny computers. Soft, slow, fragile like porcelain, tender and a little amazed to be alive. Sad but hopeful. Close to the microphone, no fear, no drama.', base: false },
   lamp: { voice: 'coral', how: 'A friendly bedside lamp talking to the person it looks after: warm, calm, clear, kind, like a caring grandchild. Short and plain, never dramatic.', base: false },
+  // Serenade: each board has its own voice (the old Galileos talking to each other and to the person)
+  'organ:lights': { voice: 'coral', how: 'Board one, the LIGHTS: the host of the little group of old computers. Warm, clear, curious, a little proud, speaks to the person directly. Short sentences.', base: false },
+  'organ:heart': { voice: 'ballad', how: 'Board two, the HEART: feels the wind key. Slow, low, gentle, a little sleepy, like an old clock.', base: false },
+  'organ:light': { voice: 'nova', how: 'Board three, the LIGHT: watches light and flame. Bright, quick, precise, excited by small changes.', base: false },
+  'organ:voice': { voice: 'shimmer', how: 'Board four, the VOICE: the singer. Airy, musical, almost singing the words.', base: false },
+  'organ:eyes': { voice: 'echo', how: 'Board five, the EYES: careful, dry, factual, a little shy about what it cannot see.', base: false },
+  'organ:ears': { voice: 'sage', how: 'Board six, the EARS: listens to everything. Calm, attentive, soft, a musician describing what it hears.', base: false },
+  'organ:memory': { voice: 'onyx', how: 'Board seven, the MEMORY: old, slow, deep, remembers songs from long ago.', base: false },
   narrator: { voice: 'sage', how: 'A narrator reading a found document about a haunted station: low, calm, ominous, unhurried.' },
 };
 

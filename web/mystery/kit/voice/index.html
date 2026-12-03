@@ -188,8 +188,28 @@
     if (T.vib) { var l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = 5.2; lg.gain.value = 6; l.connect(lg); lg.connect(o.detune); l.start(t); l.stop(t + T.dec); }
     if (T.bell) { var o2 = ctx.createOscillator(), g2 = ctx.createGain(); o2.frequency.value = f * 2.76; g2.gain.value = .35; o2.connect(g2); g2.connect(g); o2.start(t); o2.stop(t + T.dec * .5); }
   }
+  // play-along with the real music box: its key, its tempo, its beat (the hub sends the time of a strong note it heard)
+  var offset = 0, nextAt = 0, BT = 250;            // server clock - phone clock; Bluetooth delay (ms)
+  var MODES = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10] };
+  function thz(tune, deg, oct) { var sc = MODES[tune.mode] || MODES.minor; return 261.63 * Math.pow(2, (tune.tonic + sc[(deg - 1) % 7] + 12 * (oct + Math.floor((deg - 1) / 7))) / 12); }
+  function tickTune(T) {
+    var stepMs = T.beatMs / 2, srv = Date.now() + offset;
+    if (!nextAt || nextAt < srv - 1000) nextAt = T.anchorAt + Math.ceil((srv - T.anchorAt) / stepMs) * stepMs;
+    while (true) {
+      var t = ctx.currentTime + (nextAt - srv - BT) / 1000;
+      if (t > ctx.currentTime + .25) break;
+      if (t >= ctx.currentTime) {
+        var k = ((Math.round((nextAt - T.anchorAt) / stepMs) % 24) + 24) % 24;
+        if (k % 6 === 0) note(thz(T, 1, -1), t, { type: 'triangle', vol: .04, dec: 1.2 });
+        H.organs.forEach(function (o) { if (o.alive && o.part) { var TT = TIMBRE[o.timbre] || TIMBRE.pluck, d = o.part[(k - (TT.late || 0) + 24) % 24]; if (d) note(thz(T, d, TT.oct), t, TT, 0); } });
+      }
+      nextAt += stepMs;
+    }
+  }
   function tickMusic() {
     if (!music) return;
+    if (H && H.tune) { tickTune(H.tune); setTimeout(tickMusic, 50); return; }
+    nextAt = 0;
     var now = ctx.currentTime;
     if (nextStep < now) nextStep = now + .05;
     while (H && nextStep < now + .25) {
@@ -205,13 +225,14 @@
   function showMusic() {
     if (!H) return;
     var singing = H.organs.filter(function (o) { return o.alive && o.part; }).map(function (o) { return 'G' + o.board + ' ' + o.organ; });
+    if (H.tune) { musicState('Playing along with the music box · ' + H.tune.keyName + ', ' + H.tune.bpm + ' bpm · ' + (singing.length ? singing.join(', ') : 'writing parts…')); return; }
     musicState(H.spring > 0 ? 'Spring ' + Math.round(H.spring * 100) + '% · ' + (singing.length ? 'singing: ' + singing.join(', ') : 'the boards are waking') : 'The spring is still. Wind the box.');
   }
   function connectHeart() {
     hws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/heart/ws');
     hws.onmessage = function (e) {
       var m; try { m = JSON.parse(e.data); } catch (x) { return; }
-      if (m.type === 'state') { H = m; showMusic(); }
+      if (m.type === 'state') { H = m; if (m.serverNow) offset = m.serverNow - Date.now(); showMusic(); }
       else if (m.type === 'say' && m.at > heardAt) { heardAt = m.at; queue.push({ text: m.text, at: m.at, from: m.from || 'the box', voice: m.voice }); next(); }
     };
     hws.onclose = function () { hws = null; if (music || started) { if (music) musicState('Lost the hub, reconnecting…'); setTimeout(connectHeart, 1500); } };

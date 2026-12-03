@@ -75,9 +75,29 @@ export function fallbackPart(organ, seed) {
   return Array.from({ length: 24 }, (_, i) => { const bar = Math.floor(i / 6), beat1 = i % 6 === 0; return beat1 || rnd() < 0.22 ? chord[bar][Math.floor(rnd() * 3)] : 0; });
 }
 export async function writePart(organ, timbre, ctx) {
-  const system = `${steer()}\n\nYou are the ${organ.toUpperCase()} board. You sing with timbre "${timbre}". Write your part as JSON only: {"part":[24 integers]}. Each integer is a scale degree 1-7 of A natural minor, or 0 for rest. 2 to 12 notes. The box's chords per bar: Am, F, Dm, E.`;
-  const prompt = `Spring at ${Math.round(ctx.spring * 100)}%. ${ctx.mood || ''} Earlier parts tonight: ${JSON.stringify(ctx.others || {})}. Write a part that answers them.`;
+  // with a tune the ears learned from the real music box: write against THAT tune, in its key, on its beat
+  const t = ctx.tune;
+  const key = t ? `${t.keyName} (scale degrees 1-7 of ${t.keyName}, 1 = ${t.tonicName})` : 'A natural minor';
+  const system = `${steer()}\n\nYou are the ${organ.toUpperCase()} board. You sing with timbre "${timbre}". Write your part as JSON only: {"part":[24 integers]}. Each integer is a scale degree 1-7 of ${key}, or 0 for rest. 24 steps = eighth notes. 2 to 12 notes.${t ? ' You are playing ALONG with a real music box: do not copy its tune, answer it and harmonise under or over it.' : ' The box\'s chords per bar: Am, F, Dm, E.'}`;
+  const prompt = t
+    ? `The music box's tune, as the ears heard it (scale degrees of ${t.keyName}, in order): ${t.degrees.join(' ')}. About ${t.bpm} beats a minute. Parts the other boards wrote: ${JSON.stringify(ctx.others || {})}. Write your part to play along.`
+    : `Spring at ${Math.round(ctx.spring * 100)}%. ${ctx.mood || ''} Earlier parts tonight: ${JSON.stringify(ctx.others || {})}. Write a part that answers them.`;
   const raw = await claude(system, prompt);
   try { const p = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).part; if (validPart(p)) return { part: p, by: 'agent' }; } catch {}
   return { part: fallbackPart(organ, ctx.seed || Date.now() % 1000), by: 'fallback' };
+}
+
+// one agent call with any system prompt (the scene: boards talking with a person). Returns the raw text or null.
+export const askAgent = (system, prompt, { model, timeoutMs = 25000 } = {}) => (model && model !== MODEL)
+  ? claudeWith(model, system, prompt, timeoutMs) : claude(system, prompt, timeoutMs);
+function claudeWith(model, system, prompt, timeoutMs) {
+  if (OFFLINE) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const p = spawn('claude', ['-p', '--model', model, '--tools', '', '--no-session-persistence', '--setting-sources', 'local', '--system-prompt', system], { cwd: CWD, stdio: ['pipe', 'pipe', 'ignore'] });
+    let out = '';
+    const t = setTimeout(() => { try { p.kill('SIGKILL'); } catch {} resolve(null); }, timeoutMs);
+    p.stdout.on('data', (d) => (out += d));
+    p.on('close', () => { clearTimeout(t); resolve(out.trim() || null); });
+    p.stdin.end(prompt);
+  });
 }

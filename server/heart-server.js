@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Heart, loadRules } from './heart.js';
 import { writeNote, writePart, senseLine } from './serenade-ai.js';
+import { Scene } from './scene.js';
 import { register } from './tts.js';
 import { Fleet } from '../kit/host/fleet.js';
 import { STRIP_LOCK } from '../kit/host/runner.js';
@@ -69,17 +70,22 @@ export function attachHeart() {
   const organ = (name) => heart.organs.find((o) => o.organ === name);
   const say = (text, kind, from, speak = true) => {
     if (!text) return;
-    const entry = { at: Date.now(), kind, from: from || null, text, voice: speak ? register('heart', text) : null };
+    const entry = { at: Date.now(), kind, from: from || null, text, voice: speak ? register(from && organ(from) ? 'organ:' + from : 'heart', text) : null };
     log.push(entry); if (log.length > 60) log.shift();
     try { appendFileSync(LOG, JSON.stringify({ ...entry, spring: +heart.spring.toFixed(3), play: plays }) + '\n'); } catch {}
     broadcast({ type: 'say', ...entry });
   };
-  const isAwake = (o) => { const f = forced[o.board]; return f ? f.alive : !!awake[o.organ]; };
+  let play = null;                                 // the scene's play-along: {parts:{organ:[24]}, tune}
+  const isAwake = (o) => { if (play && play.parts[o.organ]) return true; const f = forced[o.board]; return f ? f.alive : !!awake[o.organ]; };
+  const partOf = (o) => play && play.parts[o.organ] ? play.parts[o.organ] : parts[o.organ] ? parts[o.organ].part : null;
   const view = () => {
     const s = heart.state();
     s.organs = heart.organs.map((o) => ({ board: o.board, organ: o.organ, color: o.color, timbre: o.timbre, alive: isAwake(o), eligible: o.alive,
-      real: boards[o.board].real, sim: boards[o.board].sim, sensor: boards[o.board].sensor != null, part: parts[o.organ] ? parts[o.organ].part : null }));
-    return { type: 'state', title: rules.title, ...s, plays, viewers: wss.clients.size, chain, log: log.slice(-14), senses };
+      real: boards[o.board].real, sim: boards[o.board].sim, sensor: boards[o.board].sensor != null, part: partOf(o) }));
+    if (play) s.spring = Math.max(s.spring, 0.85);   // the real box is playing: the boards play at full voice
+    const sc = scene ? scene.state() : null;
+    return { type: 'state', title: rules.title, ...s, plays, viewers: wss.clients.size, chain, log: log.slice(-14), senses, serverNow: Date.now(),
+      tune: play ? play.tune : null, scene: sc && { active: sc.active, watching: sc.watching, playing: sc.playing, tune: sc.tune, talk: sc.talk } };
   };
   const broadcast = (m) => { const s = JSON.stringify(m); for (const c of wss.clients) if (c.readyState === 1) c.send(s); };
 
@@ -97,7 +103,7 @@ export function attachHeart() {
     return Promise.all([think('note', writeNote(who, to, ctx)), think('part', writePart(who, organ(who).timbre, { ...ctx, others, seed: plays * 7 + i }))]);
   };
   async function wakeNext() {
-    if (waking) return;
+    if (waking || (scene && scene.active)) return;   // a conversation with the person comes first
     const next = chain.find((n) => organ(n).alive && !awake[n]);
     if (!next) return;
     const i = chain.indexOf(next);
@@ -155,6 +161,11 @@ export function attachHeart() {
   const sense = () => { if (!SIM) senses = readSenses(); };
   const windFromSenses = () => { if (senses.heart && senses.heart.winding) heart.wind(1); };
 
+  // ---- the scene: the person talks to board 1, the boards work it out with their senses, then play along ----
+  const scene = SIM ? null : new Scene({ say, broadcast: (m) => broadcast(m), senses: () => senses, organs: heart.organs.filter((o) => o.board !== 7),
+    onPlay: (p, tune) => { play = p ? { parts: p, tune } : null; broadcast(view()); } });
+  if (scene) setInterval(() => scene.tick(), 1000);
+
   // ---- the clock ----
   setInterval(() => {
     const now = Date.now();
@@ -201,6 +212,8 @@ export function attachHeart() {
       say(op === 'kill' ? o.sleep : o.wake, op, o.organ);
       return out(200, { board: b, organ: o.organ, alive: op === 'revive', seconds: 30 });
     }
+    if (op === 'hear' && scene) { let body = ''; for await (const c of req) { body += c; if (body.length > 2000) break; } let text = ''; try { text = String(JSON.parse(body || '{}').text || '').slice(0, 300); } catch {} if (text) scene.onWords(text); return out(200, { heard: text }); }
+    if (op === 'scene' && scene) return out(200, scene.state());
     if (op === 'say') { let body = ''; for await (const c of req) { body += c; if (body.length > 2000) break; } let text = ''; try { text = String(JSON.parse(body || '{}').text || '').slice(0, 200); } catch {} say(text, 'agent', 'kiro'); return out(200, { said: text }); }
     return out(404, { error: 'unknown' });
   }

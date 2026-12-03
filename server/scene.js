@@ -1,0 +1,235 @@
+// The scene: a person talks to board 1, and the boards work it out together with their senses.
+//   person (phone mic -> ears worker -> words) -> board 1 (LIGHTS, the host) answers and asks the others
+//   heart (distance at the key), light (light level + distance), ears (phone mic: loudness, notes, tune), memory (tunes it
+//   heard before), eyes (no camera yet: says so) answer from THEIR OWN reading only; board 1 puts it together.
+//   While it watches, a change in any sense makes that board speak up. When the ears hear a music box, they learn its
+//   tune (key, tempo, notes); every board then writes a part against that tune and the phone plays them along.
+// Everything a board says goes out through say() (own voice per board) and every agent call shows as think/thought.
+import { readdirSync, readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { askAgent, writePart } from './serenade-ai.js';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const EARS = ROOT + 'data/ears/phone/';
+const TUNES = ROOT + 'data/tunes.json';
+const WORKER = process.env.EARS_WORKER || 'http://127.0.0.1:8194';
+const HOST_MODEL = process.env.SCENE_MODEL || 'claude-sonnet-5-5';
+const SENSE_MODEL = process.env.SCENE_SENSE_MODEL || 'claude-haiku-5-5';
+
+const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+const MINOR = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+const SCALES = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10] };
+export const noteName = (m) => NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
+
+// notes [{at (ms), midi, amp}] -> {tonic, mode, keyName, bpm, beatMs, anchorAt, degrees, names} or null
+export function learnTune(notes) {
+  const ns = notes.filter((n) => n.midi >= 55 && n.midi <= 100);
+  if (ns.length < 10) return null;
+  const maxA = Math.max(...ns.map((n) => n.amp));
+  const strong = ns.filter((n) => n.amp >= 0.08 * maxA);
+  const pc = new Array(12).fill(0);
+  for (const n of strong) pc[n.midi % 12] += Math.sqrt(n.amp);
+  const corr = (prof, k) => { const x = pc, y = prof.map((_, i) => prof[(i - k + 12) % 12]); const mx = x.reduce((a, b) => a + b) / 12, my = y.reduce((a, b) => a + b) / 12;
+    let s = 0, sx = 0, sy = 0; for (let i = 0; i < 12; i++) { s += (x[i] - mx) * (y[i] - my); sx += (x[i] - mx) ** 2; sy += (y[i] - my) ** 2; } return s / Math.sqrt(sx * sy + 1e-12); };
+  let best = { r: -2 };
+  for (let k = 0; k < 12; k++) for (const [mode, prof] of [['major', MAJOR], ['minor', MINOR]]) { const r = corr(prof, k); if (r > best.r) best = { r, tonic: k, mode }; }
+  // tempo: the beat period that best explains the gaps between onsets (0.3 .. 1.0 s)
+  const at = strong.map((n) => n.at).sort((a, b) => a - b);
+  const diffs = []; for (let i = 0; i < at.length; i++) for (let j = i + 1; j < at.length && at[j] - at[i] < 4000; j++) diffs.push(at[j] - at[i]);
+  let bp = { s: -1, p: 600 };
+  for (let p = 300; p <= 1000; p += 5) {
+    let s = 0; for (const d of diffs) { const k = Math.round(d / (p / 2)); if (k < 1) continue; const e = (d - k * p / 2) / (p * 0.06); s += Math.exp(-e * e) / Math.sqrt(k); }
+    if (s > bp.s) bp = { s, p };
+  }
+  const scale = SCALES[best.mode];
+  const deg = (m) => { const r = ((m - best.tonic) % 12 + 12) % 12; let k = scale.indexOf(r); if (k < 0) k = scale.findIndex((x) => x > r) - 1; return (k < 0 ? 0 : k) + 1; };
+  const tail = strong.slice(-24);
+  return { tonic: best.tonic, mode: best.mode, keyName: `${NAMES[best.tonic]} ${best.mode}`, tonicName: NAMES[best.tonic], fit: +best.r.toFixed(2),
+    bpm: Math.round(60000 / bp.p), beatMs: bp.p, anchorAt: strong.reduce((a, b) => (b.amp > a.amp ? b : a)).at,
+    degrees: tail.map((n) => deg(n.midi)), names: tail.map((n) => noteName(n.midi)), heard: strong.length };
+}
+// how alike two tunes are (0..1): same key and similar intervals between notes
+export function sameTune(a, b) {
+  if (!a || !b) return 0;
+  const iv = (t) => t.degrees.slice(1).map((d, i) => d - t.degrees[i]);
+  const x = iv(a), y = iv(b); let best = 0;
+  for (let s = -6; s <= 6; s++) { let m = 0, n = 0; for (let i = 0; i < x.length; i++) { const j = i + s; if (j < 0 || j >= y.length) continue; n++; if (x[i] === y[j]) m++; } if (n >= 6) best = Math.max(best, m / n); }
+  return +(0.3 * (a.tonic === b.tonic && a.mode === b.mode ? 1 : 0) + 0.7 * best).toFixed(2);
+}
+const HALLUCINATION = /^(\W*|thank you\W*|thanks for watching\W*|you\W*|bye\W*|okay\W*|\[.*\]|\(.*\))$/i;
+const overlap = (a, b) => { const w = (s) => new Set(String(s).toLowerCase().match(/[a-z']+/g) || []); const x = w(a), y = w(b); if (!x.size) return 0; let n = 0; for (const t of x) if (y.has(t)) n++; return n / x.size; };
+const parseJSON = (s) => { if (!s) return null; try { return JSON.parse(s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1)); } catch { return null; } };
+
+export class Scene {
+  // say(text, kind, organ), broadcast(msg), senses() -> {heart, light, ears}, organs: [{board, organ, timbre}], onPlay(parts, tune)
+  constructor({ say, broadcast, senses, organs, onPlay = () => {}, now = Date.now }) {
+    Object.assign(this, { say, broadcast, senses, organs, onPlay, now });
+    this.seen = new Set(); this.queue = []; this.busyHear = false;
+    this.talk = [];                    // the conversation: {who, text}
+    this.utter = null;                 // words being collected across clips
+    this.notes = [];                   // music notes heard, absolute ms
+    this.musicClips = [];              // end times of clips that sounded like a music box
+    this.tune = null; this.playing = false; this.playParts = {};
+    this.watch = null;                 // {since, base:{heart, light, ears}, until, fired:Set}
+    this.speakingUntil = 0; this.recentSaid = [];
+    this.busy = false; this.events = [];
+    this.lastActive = 0;
+    try { this.memory = JSON.parse(readFileSync(TUNES, 'utf8')); } catch { this.memory = []; }
+    try { for (const f of readdirSync(EARS)) this.seen.add(f); } catch {}   // only clips from now on
+  }
+  get active() { return this.now() - this.lastActive < 180000 || this.playing; }
+  state() { return { active: this.active, watching: !!this.watch, tune: this.tune, playing: this.playing, talk: this.talk.slice(-12), parts: this.playParts }; }
+
+  // a board speaks: its voice, the journal, and the self-echo guard (the phone's mic hears the speaker too)
+  speak(organ, text, kind = 'talk') {
+    if (!text) return;
+    this.say(text, kind, organ);
+    this.talk.push({ who: organ, text }); if (this.talk.length > 40) this.talk.shift();
+    const dur = 1200 + String(text).split(/\s+/).length * 420;
+    this.speakingUntil = Math.max(this.speakingUntil, this.now()) + dur + 2500;
+    this.recentSaid.push(text); if (this.recentSaid.length > 8) this.recentSaid.shift();
+    this.lastActive = this.now();
+  }
+  think(organ, phase, context, job) {
+    const o = this.organs.find((x) => x.organ === organ), t0 = this.now();
+    this.broadcast({ type: 'think', organ, board: o && o.board, phase, at: t0, context });
+    return job.then((r) => { this.broadcast({ type: 'thought', organ, board: o && o.board, phase, ms: this.now() - t0, text: typeof r === 'string' ? r : JSON.stringify(r) }); return r; });
+  }
+
+  // ---------- hearing: new phone clips -> worker -> words / notes ----------
+  async poll() {
+    let files = []; try { files = readdirSync(EARS).filter((f) => f.endsWith('.wav')).sort(); } catch { return; }
+    for (const f of files) if (!this.seen.has(f)) { this.seen.add(f); this.queue.push(f); }
+    if (this.busyHear || !this.queue.length) return;
+    this.busyHear = true;
+    try { while (this.queue.length) await this.hear(this.queue.shift()); } finally { this.busyHear = false; }
+  }
+  async hear(f) {
+    const path = EARS + f;
+    let end; try { end = statSync(path).mtimeMs; } catch { return; }
+    const start = end - 5000;
+    const echo = start < this.speakingUntil;                       // a board was talking during this clip
+    let r = null;
+    try { r = await (await fetch(WORKER + '/hear', { method: 'POST', body: JSON.stringify({ path, speech: !echo }), signal: AbortSignal.timeout(20000) })).json(); } catch { return; }
+    if (!r || r.error) return;
+    this.lastHeard = { at: end, rms: r.rms, notes: r.music.notes.length, tonal: r.music.tonal, words: r.speech && r.speech.text };
+    this.broadcast({ type: 'heard', ...this.lastHeard });
+    // speech
+    const sp = r.speech, text = sp && sp.text && sp.noSpeech < 0.6 && !HALLUCINATION.test(sp.text.trim()) && !this.recentSaid.some((s) => overlap(sp.text, s) > 0.5) ? sp.text.trim() : '';
+    if (text) { this.utter = this.utter ? { text: this.utter.text + ' ' + text, at: end } : { text, at: end }; }
+    else if (this.utter) { const u = this.utter.text; this.utter = null; this.onWords(u); }
+    // music: a clip full of short tonal notes and no words
+    const ns = r.music.notes;
+    if (!echo && !text && ns.length >= 5 && r.music.tonal >= 8) {          // not while a board is talking: its voice is not the box
+      for (const n of ns) this.notes.push({ at: start + n.t * 1000, midi: n.midi, amp: n.amp });
+      this.musicClips.push(end);
+    }
+    const now = this.now();
+    this.notes = this.notes.filter((n) => now - n.at < 45000);
+    this.musicClips = this.musicClips.filter((t) => now - t < 20000);
+    if (this.musicClips.length >= 3 && !this.tune) this.event({ kind: 'music' });
+    if (this.playing && !this.musicClips.some((t) => now - t < 12000)) this.event({ kind: 'music-stopped' });
+  }
+  flushWords() { if (this.utter && this.now() - this.utter.at > 7000) { const u = this.utter.text; this.utter = null; this.onWords(u); } }
+
+  // ---------- senses while watching ----------
+  readings() {
+    const s = this.senses() || {}, h = s.heart, l = s.light, e = s.ears;
+    return { heartMm: h && h.mm != null ? h.mm : null, heartEcho: h && h.echo, winding: h ? !!h.winding : null, light: l && l.level != null ? +l.level.toFixed(3) : null, lightMm: l && l.mm != null ? l.mm : null,
+      candle: l ? l.candle : null, flicker: l && l.flicker, loud: e ? e.loudness : null, music: this.musicClips.length > 0, tune: this.tune ? `${this.tune.keyName}, ${this.tune.bpm} bpm` : null };
+  }
+  checkSenses() {
+    if (!this.watch) return;
+    const now = this.now(), r = this.readings(), b = this.watch.base, f = this.watch.fired;
+    if (now > this.watch.until) { this.watch = null; return; }
+    if (r.heartMm != null && b.heartMm != null && Math.abs(r.heartMm - b.heartMm) > 40 && !f.has('heart')) { f.add('heart'); this.event({ kind: 'sense', organ: 'heart', change: `distance at the key went from ${Math.round(b.heartMm / 10)} cm to ${Math.round(r.heartMm / 10)} cm` }); }
+    if (r.lightMm != null && b.lightMm != null && Math.abs(r.lightMm - b.lightMm) > 40 && !f.has('light')) { f.add('light'); this.event({ kind: 'sense', organ: 'light', change: `something is ${Math.round(r.lightMm / 10)} cm in front of my eye (was ${Math.round(b.lightMm / 10)} cm)` }); }
+    if (r.light != null && b.light != null && Math.abs(r.light - b.light) > Math.max(0.05, 0.3 * b.light) && !f.has('lightlevel')) { f.add('lightlevel'); this.event({ kind: 'sense', organ: 'light', change: `the light went from ${Math.round(b.light * 100)}% to ${Math.round(r.light * 100)}%` }); }
+    if (r.music && !b.music && !f.has('ears')) { f.add('ears'); this.event({ kind: 'sense', organ: 'ears', change: 'I started hearing little bright notes, like a music box' }); }
+  }
+
+  // ---------- the conversation ----------
+  event(e) { if (this.events.some((x) => x.kind === e.kind && x.organ === e.organ)) return; this.events.push(e); this.lastActive = this.now(); this.run(); }
+  onWords(text) { this.broadcast({ type: 'heard-words', text, at: this.now() }); this.talk.push({ who: 'person', text }); this.event({ kind: 'words', text }); }
+  async run() {
+    if (this.busy) return;
+    this.busy = true;
+    try { while (this.events.length) { const e = this.events.shift(); try { await this.handle(e); } catch (x) { console.log('scene:', x.message); } } } finally { this.busy = false; }
+  }
+  capabilities() {
+    const on = (o) => this.organs.some((x) => x.organ === o);
+    return [on('heart') && 'heart (board 2): a distance sensor pointed at the music box key',
+      on('light') && 'light (board 3): a light sensor and a distance sensor on its own shelf',
+      on('ears') && 'ears (board 6): the room microphone; it can tell words from music, hear notes, and learn a tune',
+      on('memory') && 'memory (board 7): remembers tunes heard before',
+      on('eyes') && 'eyes (board 5): has NO camera yet, it cannot see'].filter(Boolean).join('\n');
+  }
+  async host(situation) {
+    const system = `You are board 1, the LIGHTS: the host of seven old Intel Galileo computers on a shelf, brought back to life. A person is talking to you. You cannot see; you only know what the other boards tell you from their sensors:\n${this.capabilities()}\nSpeak plainly and warmly, like a curious child-scientist. Never pretend to know what no sensor told you. Do not repeat what was already said; ask only what would change your mind; ask nothing if nothing new would help. Output ONLY JSON: {"say": "what you say out loud, under 22 words, plain", "ask": [{"organ": "heart|light|ears|memory|eyes", "question": "short question"}], "watch": true|false, "guess": "your best guess of what the thing is, or null", "sure": 0..1, "play": true|false}. Set watch=true when the person is about to place or show something (then the boards watch for changes). Set play=true only when you are sure it is a music box that is playing and the ears know its tune: then all boards play along.`;
+    const prompt = `The conversation so far:\n${this.talk.slice(-14).map((t) => `${t.who}: ${t.text}`).join('\n') || '(nothing yet)'}\n\nNow: ${situation}\nThe ears' tune: ${this.tune ? `${this.tune.keyName}, about ${this.tune.bpm} beats a minute, notes ${this.tune.names.slice(0, 12).join(' ')}` : 'not learned yet'}.`;
+    const raw = await this.think('lights', 'talk', { situation }, askAgent(system, prompt, { model: HOST_MODEL }));
+    return parseJSON(raw) || { say: 'Hmm. Give me a moment, my wires are slow.', ask: [] };
+  }
+  async sense(organ, question, change) {
+    const r = this.readings(), base = this.watch && this.watch.base;
+    const own = {
+      heart: () => `distance to whatever is in front of you: ${r.heartMm != null ? Math.round(r.heartMm / 10) + ' cm' : 'no reading'}${base && base.heartMm != null ? ` (before the person moved: ${Math.round(base.heartMm / 10)} cm)` : ''}; the key is ${r.winding ? 'turning' : 'still'}`,
+      light: () => `light level ${r.light != null ? Math.round(r.light * 100) + '%' : 'no reading'}${base && base.light != null ? ` (before: ${Math.round(base.light * 100)}%)` : ''}; something ${r.lightMm != null ? Math.round(r.lightMm / 10) + ' cm' : '?'} in front of you${base && base.lightMm != null ? ` (before: ${Math.round(base.lightMm / 10)} cm)` : ''}; candle: ${r.candle == null ? 'not taught yet' : r.candle ? 'yes' : 'no'}`,
+      ears: () => `the room is ${r.loud == null ? 'unknown' : r.loud > 0.02 ? 'loud' : r.loud > 0.004 ? 'softly sounding' : 'quiet'}; ${this.lastHeard ? `last 5 s: ${this.lastHeard.notes >= 5 && this.lastHeard.tonal >= 8 ? `${this.lastHeard.notes} bright clear notes` : this.lastHeard.notes ? 'a few scattered sounds' : 'no notes'}${this.lastHeard.words ? `, words "${this.lastHeard.words}"` : ''}` : 'nothing heard yet'}; ${this.tune ? `you learned a tune: ${this.tune.keyName}, ${this.tune.bpm} beats a minute, notes ${this.tune.names.slice(0, 12).join(' ')}` : this.musicClips.length ? `you are hearing music-box notes (${this.musicClips.length} clips) and still learning the tune` : 'no music right now'}`,
+      memory: () => { const m = this.tune && this.memory.map((t) => ({ t, s: sameTune(this.tune, t) })).sort((a, b) => b.s - a.s)[0];
+        return this.memory.length ? `you remember ${this.memory.length} tune(s) heard before${m ? `; the closest to now matches ${Math.round(m.s * 100)}% (${m.t.keyName}, heard ${new Date(m.t.at).toLocaleString()})` : ''}` : 'you remember no tunes yet: this would be the first'; },
+      eyes: () => 'you have no camera yet, you see nothing',
+    }[organ];
+    if (!own) return null;
+    const system = `You are the ${organ.toUpperCase()} board, an old Intel Galileo computer, one of seven on a shelf. You only know your OWN sensor reading. Answer board 1 in ONE short spoken sentence (under 18 words), plain words a child understands, in character. Give a distance or a percent only when it matters. No quotes, no technical words.`;
+    const prompt = `Your reading right now: ${own()}.${change ? ` What just changed: ${change}.` : ''} Board 1 asks: ${question || 'what do you notice?'}`;
+    const raw = await this.think(organ, 'sense', { reading: own(), question }, askAgent(system, prompt, { model: SENSE_MODEL, timeoutMs: 15000 }));
+    return raw ? raw.replace(/["“”*]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200) : null;
+  }
+  async round(situation, depth = 0) {
+    const h = await this.host(situation);
+    this.speak('lights', h.say);
+    if (h.watch && !this.watch) { this.watch = { since: this.now(), until: this.now() + 180000, base: this.readings(), fired: new Set() }; this.broadcast({ type: 'watch', on: true, base: this.watch.base }); }
+    if (h.play && this.tune && !this.playing) return this.playAlong();
+    const asks = (Array.isArray(h.ask) ? h.ask : []).filter((a) => a && this.organs.some((o) => o.organ === a.organ) && a.organ !== 'lights').slice(0, 3);
+    if (!asks.length || depth >= 2) return;
+    const answers = await Promise.all(asks.map(async (a) => ({ organ: a.organ, text: await this.sense(a.organ, a.question) })));
+    for (const a of answers) if (a.text) this.speak(a.organ, a.text);
+    await this.round(`The boards answered: ${answers.map((a) => `${a.organ}: ${a.text || '(no answer)'}`).join(' | ')}. Put it together for the person.`, depth + 1);
+  }
+  async handle(e) {
+    if (e.kind === 'words') return this.round(`The person just said: "${e.text}"`);
+    if (e.kind === 'sense') {
+      const t = await this.sense(e.organ, 'something changed, tell board 1', e.change);
+      if (t) this.speak(e.organ, t);
+      return this.round(`${e.organ} noticed a change (${e.change}) and said: "${t}". What do you make of it?`);
+    }
+    if (e.kind === 'music') {
+      const tune = learnTune(this.notes);
+      if (!tune) return;
+      this.tune = tune; this.broadcast({ type: 'tune', tune });
+      const before = this.memory.map((t) => ({ t, s: sameTune(tune, t) })).sort((a, b) => b.s - a.s)[0];
+      this.memory.push({ ...tune, at: this.now() }); try { writeFileSync(TUNES, JSON.stringify(this.memory.slice(-20), null, 1)); } catch {}
+      const t = await this.sense('ears', 'what are you hearing?');
+      if (t) this.speak('ears', t);
+      if (before && before.s >= 0.6) { const m = await this.sense('memory', 'have we heard this tune before?'); if (m) this.speak('memory', m); }
+      return this.round(`The ears learned the tune that is playing: ${tune.keyName}, about ${tune.bpm} beats a minute. If it is the music box, start playing along.`);
+    }
+    if (e.kind === 'music-stopped') {
+      this.playing = false; this.playParts = {}; this.onPlay(null, null);
+      this.speak('ears', 'The music box has stopped. Wind it again and we will play with it.');
+    }
+  }
+  async playAlong() {
+    this.playing = true; this.playParts = {};
+    const players = this.organs.filter((o) => o.organ !== 'eyes');
+    this.speak('lights', `It is a music box in ${this.tune.keyName}. Everyone, write a part and play along!`);
+    for (const o of players) {
+      const r = await this.think(o.organ, 'part', { tune: this.tune.keyName, bpm: this.tune.bpm }, writePart(o.organ, o.timbre, { tune: this.tune, others: Object.fromEntries(Object.entries(this.playParts)), seed: o.board }));
+      this.playParts[o.organ] = r.part;
+      this.onPlay({ ...this.playParts }, this.tune);
+    }
+  }
+  tick() { this.poll(); this.flushWords(); this.checkSenses(); }
+}
