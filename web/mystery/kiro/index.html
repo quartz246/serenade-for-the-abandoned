@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What Kiro is building</title>
+<style>
+:root{--bg:#fafafa;--fg:#1d1d1f;--mut:#6b6b73;--card:#fff;--line:#e2e2e8;--acc:#7c3aed;--ok:#1a8f4c;--bad:#c62828}
+@media (prefers-color-scheme:dark){:root{--bg:#121216;--fg:#e8e8ee;--mut:#9a9aa6;--card:#1b1b22;--line:#2c2c36;--acc:#a78bfa;--ok:#4cd68a;--bad:#ff6b6b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif;padding:12px;max-width:960px;margin:auto}
+h1{font-size:1.4rem;margin:.4em 0}h2{font-size:1.1rem;margin:1.4em 0 .5em}
+.mut{color:var(--mut);font-size:.85em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;overflow:auto;max-height:340px;font-size:12px;white-space:pre-wrap;word-break:break-word;margin:6px 0}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:6px 0}
+.bar i{display:block;height:100%;background:var(--acc)}
+ul{list-style:none;padding:0;margin:6px 0}
+li{padding:2px 0;display:flex;gap:6px;align-items:baseline}
+li.done .t{color:var(--mut)}
+.tag{font-size:.7em;border:1px solid var(--line);border-radius:10px;padding:0 6px;color:var(--mut);white-space:nowrap}
+.tag.kiro{color:var(--acc);border-color:var(--acc)}
+table{width:100%;border-collapse:collapse;font-size:.85em}
+th,td{text-align:left;padding:5px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+tr.run{cursor:pointer}tr.run:hover{background:var(--card)}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.tbl{overflow-x:auto}
+details summary{cursor:pointer}
+.pulse{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px;animation:p 1.2s infinite}
+@keyframes p{50%{opacity:.25}}
+</style>
+</head>
+<body>
+<h1>What Kiro is building</h1>
+<div class="mut" id="upd">loading...</div>
+<h2>Now</h2><div id="now"></div>
+<h2>Specs</h2><div id="specs"></div>
+<h2>Runs</h2><div class="tbl"><table><thead><tr><th>When (UTC)</th><th>Run</th><th>Time</th><th>Kiro</th><th>Tests</th><th>Files</th><th>Ticked</th></tr></thead><tbody id="runs"></tbody></table></div>
+<div id="detail"></div>
+<script>
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function dur(s){if(s==null)return '?';if(s<60)return s+' s';var m=Math.floor(s/60);return m<60?m+' min '+(s%60)+' s':Math.floor(m/60)+' h '+(m%60)+' min'}
+var openRuns={},openSpecs={},cache=null;
+function render(d){
+  cache=d;
+  document.getElementById('upd').textContent='Updated '+d.updated;
+  document.getElementById('now').innerHTML=d.now.length?d.now.map(function(n){
+    return '<div class="card"><span class="pulse"></span><b>'+esc(n.slug)+'</b> <span class="mut">running for '+dur(n.seconds_so_far)+'</span><pre>'+esc(n.tail.join('\n')||'(no output yet)')+'</pre></div>';
+  }).join(''):'<div class="mut">Nothing running.</div>';
+  document.getElementById('specs').innerHTML=d.specs.map(function(s){
+    var pct=s.total?Math.round(100*s.done/s.total):0;
+    return '<div class="card"><details data-n="'+esc(s.name)+'"'+(openSpecs[s.name]?' open':'')+'><summary><b>'+esc(s.name)+'</b> <span class="mut">'+s.done+' / '+s.total+'</span><div class="bar"><i style="width:'+pct+'%"></i></div></summary><ul>'+
+      s.tasks.map(function(t){return '<li class="'+(t.done?'done':'')+'"><span>'+(t.done?'&#9745;':'&#9744;')+'</span><span class="t">'+t.n+'. '+esc(t.title)+'</span>'+(t.by?'<span class="tag '+t.by+'">'+(t.by==='kiro'?'Kiro':'by hand')+'</span>':'')+'</li>'}).join('')+'</ul></details></div>';
+  }).join('');
+  [].forEach.call(document.querySelectorAll('#specs details'),function(e){e.addEventListener('toggle',function(){openSpecs[e.getAttribute('data-n')]=e.open})});
+  document.getElementById('runs').innerHTML=d.runs.map(function(r){
+    var t=r.tests||{},tt=t.pass==null?'-':'<span class="'+(t.fail?'bad':'ok')+'">'+t.pass+' pass'+(t.fail?', '+t.fail+' fail':'')+'</span>';
+    var ex=r.running?'<span class="ok">running</span>':r.exit==null?'-':'<span class="'+(r.exit?'bad':'ok')+'">'+r.exit+'</span>';
+    return '<tr class="run" data-d="'+esc(r.dir)+'"><td>'+esc(r.started.replace('T',' ').replace('Z',''))+'</td><td>'+esc(r.slug)+'</td><td>'+dur(r.seconds)+'</td><td>'+ex+'</td><td>'+tt+'</td><td>'+r.files.length+'</td><td>'+esc(r.ticked.join('; '))+'</td></tr>';
+  }).join('');
+  [].forEach.call(document.querySelectorAll('tr.run'),function(e){e.addEventListener('click',function(){show(e.getAttribute('data-d'))})});
+}
+function show(dir){
+  var el=document.getElementById('detail');
+  fetch('runs/'+encodeURIComponent(dir)+'.json',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+    el.innerHTML='<h2>Run '+esc(dir)+'</h2><div class="card"><details open><summary>Prompt</summary><pre>'+esc(j.prompt)+'</pre></details><details open><summary>Summary</summary><pre>'+esc(j.summary||'(none yet)')+'</pre></details><details><summary>Output (last 400 lines)</summary><pre>'+esc(j.output||'(none)')+'</pre></details></div>';
+    el.scrollIntoView();
+  }).catch(function(){el.innerHTML='<div class="mut">Could not load this run.</div>'});
+}
+function load(){fetch('data.json',{cache:'no-store'}).then(function(r){return r.json()}).then(render).catch(function(){document.getElementById('upd').textContent='Could not load data.json'})}
+load();setInterval(load,4000);
+</script>
+</body>
+</html>
