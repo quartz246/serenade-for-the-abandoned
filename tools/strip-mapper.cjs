@@ -43,9 +43,10 @@ const saveCfg = () => { fs.writeFileSync(CFG + '.tmp', JSON.stringify(cfg, null,
 const rd = f => { try { return JSON.parse(fs.readFileSync(path.join(LIVE, f), 'utf8')); } catch (e) { return null; } };
 const mean = a => a.reduce((x, y) => x + y, 0) / (a.length || 1);
 const sd = a => { const m = mean(a); return Math.sqrt(mean(a.map(v => (v - m) ** 2))); };
-function buckets(d, sec, pick) {             // 1-s means of pick(i) over the last `sec` seconds
+const median = a => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[b.length >> 1] : 0; };
+function buckets(d, sec, pick) {             // 1-s medians of pick(i) over the last `sec` seconds (one stray reading can't move it)
   const end = d.now - d.t0, out = [];
-  for (let k = 0; k < sec; k++) { const v = []; for (let i = d.at.length - 1; i >= 0; i--) { const a = end - d.at[i]; if (a < k * 1000) continue; if (a >= (k + 1) * 1000) break; const x = pick(i); if (x != null) v.push(x); } if (v.length < 3) return null; out.push(mean(v)); }
+  for (let k = 0; k < sec; k++) { const v = []; for (let i = d.at.length - 1; i >= 0; i--) { const a = end - d.at[i]; if (a < k * 1000) continue; if (a >= (k + 1) * 1000) break; const x = pick(i); if (x != null) v.push(x); } if (v.length < 3) return null; out.push(median(v)); }
   return out;
 }
 let heartState = { winding: false, since: Date.now(), above: 0, below: 0 }, collect = null;
@@ -55,10 +56,14 @@ function heartSense() {
   const bm = buckets(d, 10, i => d.mm[i] < 8000 ? d.mm[i] : null), bs = buckets(d, 10, i => d.mm[i] < 8000 ? d.sig[i] : null);
   if (!bm || !bs) return { fresh, score: null };
   const score = (Math.max(...bm) - Math.min(...bm)) + 6 * (Math.max(...bs) - Math.min(...bs));
+  // nothing solid in front (weak echo over the last 2 s): it can't feel the arm, so it never says winding
+  const echo2 = median(d.sig.slice(-50)), aimed = echo2 >= 3;   // measured: arm area echo ~23, glass box ~10, empty space ~1.3
+  if (!aimed) { heartState.above = 0; heartState.below++; if (heartState.winding) { heartState.winding = false; heartState.since = Date.now(); }
+    return { fresh, winding: false, aimed: false, echo: +echo2.toFixed(2), score: +score.toFixed(2), thr: +cfg.heartThr.toFixed(2), since: heartState.since, mm: d.med[d.med.length - 1] }; }
   if (score > cfg.heartThr) { heartState.above++; heartState.below = 0; } else { heartState.below++; heartState.above = 0; }
   const next = heartState.above >= 3 ? true : heartState.below >= 8 ? false : heartState.winding;   // ~0.6 s to say winding, ~1.6 s to say still
   if (next !== heartState.winding) { heartState.winding = next; heartState.since = Date.now(); }
-  return { fresh, winding: fresh && heartState.winding, score: +score.toFixed(2), thr: +cfg.heartThr.toFixed(2), since: heartState.since, mm: d.med[d.med.length - 1] };
+  return { fresh, winding: fresh && heartState.winding, aimed: true, echo: +echo2.toFixed(2), score: +score.toFixed(2), thr: +cfg.heartThr.toFixed(2), since: heartState.since, mm: d.med[d.med.length - 1] };
 }
 function lightSense() {
   const d = rd('g3.json'); if (!d || !d.latest || !d.amb) return { fresh: false, candle: null };
