@@ -42,7 +42,7 @@ Status note: tasks 1–8 were written by hand (another AI coding assistant) on D
   they arrive, report + full player at the end). Test: a streamed rehearsal of `box` gives its first piece within 8 s of the
   start, every piece n is ready before `first + 4 n + 1.5 s` (no stall), the full file equals the pieces joined (same length
   ± 0.1 s), and a non-streamed rehearsal still works as before. _R12_
-- [ ] 15. **A feel you can hear (R10, R11).** The owner heard no difference between feels. Measured causes: the first
+- [x] 15. **A feel you can hear (R10, R11).** The owner heard no difference between feels. Measured causes: the first
   20–25 s (drone + first section) are the same for every feel; the lab forces every form to start with "soft"; a feel
   without "variety" means variety 0, so every press is the same; typing in the Feel box without pressing "Set the feel"
   is ignored. Fix: (1) the page turns the Feel box's text into settings first if it changed (Rehearse and Live); (2) the
@@ -54,3 +54,17 @@ Status note: tasks 1–8 were written by hand (another AI coding assistant) on D
   Test (measured on `box`, same seed): "tender and sad" vs "grand and joyful" differ in the first 30 s by ≥ 3 dB in the
   boards' loudness or ≥ 15% in their spectral centroid, and in note density (onsets per second); two presses without a
   seed differ; late_blocks 0, gaps 0, the feel and engine tests still pass. _R10, R11_
+- [ ] 16. **Live never stuck on the drone; no crash (R2, R4, R5).** Measured on the owner's live run: the engine heard
+  only 66 notes in 133 s through the phone mic (the recording gives ~3 notes/s), never found the loop, and stayed in the
+  drone — only board 3 played. And a feel like "a quiet lullaby, no trumpet" crashes arrange with "ValueError: min() arg
+  is an empty sequence" (a candidate list emptied by the register shift). Fix: (1) arrange never fails: every candidate
+  list falls back to the nearest chord tone in range; regression test with the lullaby feel's settings; (2) live
+  diagnostics: the engine keeps what it was fed; `GET /engine/heard?seconds=30` writes `data/ears/lab/live-heard.wav` and
+  returns the notes per 5 s; `status()` has `notes_last_10s`; the Live status line on the page shows "hearing the box:
+  N notes in the last 10 s"; (3) free mode: when the loop is not found within 25 s of the drone starting (beat known,
+  ≥ 12 notes heard), the boards come in anyway: each block follows the beat and bars, with chords chosen from the notes
+  heard in the previous bar, the form's sections and instruments as usual, the violin on the chord's top tone instead of
+  the melody; if the loop is found later, the engine switches to the locked play-along at the next block; (4) the loop
+  search reaches 60 s loops. Test: a rehearsal where the box's notes are thinned to 0.5 notes/s (a rehearse option
+  `thin: 0.15`, keeping 15% of the heard notes) brings every board in by 45 s with no gap; the normal rehearsal still
+  locks the loop at about 15 s with late 0 and gaps 0; all tests pass. _R2, R4, R5_
