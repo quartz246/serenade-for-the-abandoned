@@ -18,7 +18,7 @@ const DEFAULT = {
   measured: { G1: 'Dec 2: owner saw LEDs 1-10 in G1 lamp' },
 };
 const readMap = () => { try { const m = JSON.parse(fs.readFileSync(MAP, 'utf8')); return m.order ? m : { ...DEFAULT, measured: m.measured || DEFAULT.measured }; } catch (e) { return DEFAULT; } };
-const hold = () => fs.writeFileSync(LOCK, String(Date.now() + 5 * 60000));   // hub stays off board1 for 5 min after the last page call
+const hold = () => fs.writeFileSync(LOCK, String(Date.now() + 2 * 60000));   // hub stays off board1 for 2 min after the last lamp change
 function post(body) {
   return new Promise(ok => {
     const data = JSON.stringify(body);
@@ -37,7 +37,7 @@ function status() {
 
 // ---------------- senses: heart (winding) + light (candle), server-side, every 200 ms -> web/mystery/live/senses.json ----------------
 const LIVE = path.join(ROOT, 'web', 'mystery', 'live'), SENSES = path.join(LIVE, 'senses.json'), CFG = path.join(ROOT, 'data', 'senses-config.json');
-let cfg = { heartThr: 2.8, teach: { still: [], wind: [], dark: [], candle: [] }, candleThr: null };
+let cfg = { heartThr: 5, teach: { still: [], wind: [], dark: [], candle: [] }, candleThr: null };
 try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(CFG, 'utf8')) }; } catch (e) {}
 const saveCfg = () => { fs.writeFileSync(CFG + '.tmp', JSON.stringify(cfg, null, 1)); fs.renameSync(CFG + '.tmp', CFG); };
 const rd = f => { try { return JSON.parse(fs.readFileSync(path.join(LIVE, f), 'utf8')); } catch (e) { return null; } };
@@ -93,7 +93,7 @@ http.createServer((req, res) => {
   if (url === '/api/' || url === '/api/index.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return fs.createReadStream(PAGE).pipe(res); }
   if (req.method === 'GET' && url === '/api/map') return json(res, 200, readMap());
   if (req.method === 'GET' && url === '/api/senses') { try { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return fs.createReadStream(SENSES).pipe(res); } catch (e) { return json(res, 503, {}); } }
-  if (req.method === 'GET' && url === '/api/status') { hold(); return status().then(s => json(res, 200, { board1: B1, online: !!s, strip: s && s.strip, lights: s && s.lights, tempC: s && s.tempC, hubPausedUntil: +fs.readFileSync(LOCK, 'utf8') || 0 })); }
+  if (req.method === 'GET' && url === '/api/status') { return status().then(s => json(res, 200, { board1: B1, online: !!s, strip: s && s.strip, lights: s && s.lights, tempC: s && s.tempC, hubPausedUntil: +fs.readFileSync(LOCK, 'utf8') || 0 })); }
   if (req.method === 'POST') {
     let body = ''; req.on('data', d => { body += d; if (body.length > 100000) req.destroy(); });
     req.on('end', async () => {
@@ -110,7 +110,7 @@ http.createServer((req, res) => {
         return json(res, 200, out);
       }
       if (url === '/api/teach') {   // {kind: still|wind|dark|candle, seconds?} records that many seconds of examples; {reset:true} forgets them
-        if (m.reset) { cfg.teach = { still: [], wind: [], dark: [], candle: [] }; cfg.heartThr = 2.8; cfg.candleThr = null; saveCfg(); return json(res, 200, { reset: true }); }
+        if (m.reset) { cfg.teach = { still: [], wind: [], dark: [], candle: [] }; cfg.heartThr = 5; cfg.candleThr = null; saveCfg(); return json(res, 200, { reset: true }); }
         if (!['still', 'wind', 'dark', 'candle'].includes(m.kind)) return json(res, 400, { error: 'kind: still|wind|dark|candle' });
         collect = { kind: m.kind, until: Date.now() + 1000 * Math.max(3, Math.min(30, +m.seconds || 10)) }; return json(res, 200, { recording: m.kind });
       }
