@@ -131,3 +131,9 @@ test('lamp voice + ears: the stream hears what the lamp says; mic clips need the
     rmSync(latest.clips[0].file);
   } finally { srv.close(); delete process.env.KIT_SIM; }
 });
+
+test('boardd lamp-map segments: each lights only its own LEDs (1-based start/count), the rest stay dark', () => {
+  const L = apply(null, { segments: [{ on: true, color: '#ff0000', start: 3, count: 2 }, { on: true, color: '#0000ff', start: 8, count: 1 }, { on: false, color: '#00ff00', start: 1, count: 2 }] }, 0);
+  const px = render(L, 0, 10, () => 0.9);
+  assert.deepEqual(px.map((p) => (p[0] ? 'r' : p[2] ? 'b' : '.')).join(''), '..rr...b..');
+});

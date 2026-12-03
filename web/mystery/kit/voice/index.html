@@ -46,6 +46,12 @@
     <div id="when"></div>
   </div>
   <div class="card">
+    <b>The music box</b> <small>(Serenade)</small>
+    <p style="margin:.3rem 0 .7rem"><small>While the box is wound, the boards that are awake each write a part. This phone plays their parts, in time with the spring, and their notes to each other.</small></p>
+    <div class="row"><button id="musicBtn">Play the boards' music</button></div>
+    <div id="musicState"><small>Off</small></div>
+  </div>
+  <div class="card">
     <b>The lamp's ears</b> <small>(optional)</small>
     <p style="margin:.3rem 0 .7rem"><small>Lets the lamp hear the room through this phone's mic. Needs the pairing code from the lamp's owner. Sound is sent in 5-second clips and kept about an hour.</small></p>
     <div class="row"><input id="code" inputmode="numeric" maxlength="6" placeholder="code" autocomplete="off"><button id="earsBtn">Start listening</button></div>
@@ -163,6 +169,66 @@
         keepAwake();
       });
     }).catch(function (e) { earsState('No microphone: ' + e.message); });
+  };
+  // ---------- the music box: the awake boards' parts from /heart/ws, played here -> Bluetooth speaker ----------
+  // The real box plays its own melody; this phone adds what the boards wrote. Tempo follows the spring, like the box.
+  var H = null, hws = null, music = false, nextStep = 0, step = 0, mOut = null, mVerb = null, heardAt = Date.now();
+  var SCALE = [0, 2, 3, 5, 7, 8, 10];
+  function hz(deg, oct) { return 220 * Math.pow(2, (SCALE[(deg - 1) % 7] + 12 * (oct + Math.floor((deg - 1) / 7))) / 12); }
+  var BASS = [1, 6, 4, 5];
+  var TIMBRE = { hum: { oct: -1, type: 'sine', vol: .14, dec: 1.2 }, pluck: { oct: 0, type: 'triangle', vol: .11, dec: .35 }, oo: { oct: 0, type: 'sine', vol: .10, dec: .9, vib: 1 },
+    bell: { oct: 1, type: 'sine', vol: .08, dec: 1.4, bell: 1 }, echo: { oct: 1, type: 'triangle', vol: .06, dec: .6, late: 6 }, shimmer: { oct: 2, type: 'sine', vol: .04, dec: .8 }, breath: { oct: 0, noise: 1, vol: .07, dec: .5 } };
+  function musicState(t) { $('musicState').innerHTML = '<small>' + t + '</small>'; }
+  function note(f, t, T, detune) {
+    var g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(T.vol, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + T.dec);
+    g.connect(mOut); g.connect(mVerb);
+    if (T.noise) { var b = ctx.createBuffer(1, Math.floor(ctx.sampleRate * T.dec), ctx.sampleRate), d = b.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      var sn = ctx.createBufferSource(); sn.buffer = b; var bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * 2; bp.Q.value = 6; sn.connect(bp); bp.connect(g); sn.start(t); return; }
+    var o = ctx.createOscillator(); o.type = T.type || 'sine'; o.frequency.value = f; o.detune.value = detune || 0; o.connect(g); o.start(t); o.stop(t + T.dec + .05);
+    if (T.vib) { var l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = 5.2; lg.gain.value = 6; l.connect(lg); lg.connect(o.detune); l.start(t); l.stop(t + T.dec); }
+    if (T.bell) { var o2 = ctx.createOscillator(), g2 = ctx.createGain(); o2.frequency.value = f * 2.76; g2.gain.value = .35; o2.connect(g2); g2.connect(g); o2.start(t); o2.stop(t + T.dec * .5); }
+  }
+  function tickMusic() {
+    if (!music) return;
+    var now = ctx.currentTime;
+    if (nextStep < now) nextStep = now + .05;
+    while (H && nextStep < now + .25) {
+      var sp = H.spring, dur = .25 / (.35 + .65 * sp), detune = -(1 - sp) * 70 * (Math.random() * .6 + .7);
+      if (sp > 0) {
+        if (step % 6 === 0) note(hz(BASS[Math.floor(step / 6) % 4], -1), nextStep, { type: 'triangle', vol: .05, dec: 1.4 }, detune);
+        H.organs.forEach(function (o) { if (o.alive && o.part) { var T = TIMBRE[o.timbre] || TIMBRE.pluck, d = o.part[(step - (T.late || 0) + 24) % 24]; if (d) note(hz(d, T.oct), nextStep, T, detune); } });
+      }
+      step = (step + 1) % 24; nextStep += sp > 0 ? dur : .25;
+    }
+    setTimeout(tickMusic, 50);
+  }
+  function showMusic() {
+    if (!H) return;
+    var singing = H.organs.filter(function (o) { return o.alive && o.part; }).map(function (o) { return 'G' + o.board + ' ' + o.organ; });
+    musicState(H.spring > 0 ? 'Spring ' + Math.round(H.spring * 100) + '% · ' + (singing.length ? 'singing: ' + singing.join(', ') : 'the boards are waking') : 'The spring is still. Wind the box.');
+  }
+  function connectHeart() {
+    hws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/heart/ws');
+    hws.onmessage = function (e) {
+      var m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (m.type === 'state') { H = m; showMusic(); }
+      else if (m.type === 'say' && m.at > heardAt) { heardAt = m.at; queue.push({ text: m.text, at: m.at, from: m.from || 'the box', voice: m.voice }); next(); }
+    };
+    hws.onclose = function () { if (music) { musicState('Lost the hub, reconnecting…'); setTimeout(connectHeart, 1500); } };
+  }
+  $('musicBtn').onclick = function () {
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') ctx.resume();
+    if (music) { music = false; if (hws) hws.close(); $('musicBtn').textContent = "Play the boards' music"; $('musicBtn').className = ''; musicState('Off'); return; }
+    music = true; heardAt = Date.now();
+    if (!mOut) {
+      mOut = ctx.createGain(); mOut.gain.value = .9; mOut.connect(ctx.destination);
+      mVerb = ctx.createConvolver(); var len = ctx.sampleRate * 2.2, ir = ctx.createBuffer(2, len, ctx.sampleRate);
+      for (var c = 0; c < 2; c++) { var d = ir.getChannelData(c); for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+      mVerb.buffer = ir; var wet = ctx.createGain(); wet.gain.value = .35; mVerb.connect(wet); wet.connect(mOut);
+    }
+    $('musicBtn').textContent = 'Stop the music'; $('musicBtn').className = 'on'; musicState('Connecting to the box…');
+    connectHeart(); keepAwake(); tickMusic();
   };
   $('test').onclick = function () { chime(); queue.push({ text: 'Hello. I am the lamp. If you can hear me, the speaker works.', at: Date.now(), from: 'test' }); setTimeout(next, 900); };
 })();

@@ -3,7 +3,8 @@
 //   GET  /status   {name, kit, uptime, load, tempC, strip:{leds,frames}|null, sensor, lights}
 //   GET  /sense    {mm, at}  last VL53L0X distance (or {mm:null} when no sensor answers)
 //   POST /lights   one of:
-//                  {segments:[{on, color:'#rrggbb', level:0..1, pattern:[0/1...], flicker}], size:21, step:0.25, breathe:0..1, hold:10}
+//                  {segments:[{on, color:'#rrggbb', level:0..1, pattern:[0/1...], flicker, start?, count?}], size:21, step:0.25, breathe:0..1, hold:10}
+//                  (start/count = that segment's own LEDs, 1-based; without them segments are size LEDs each, in order)
 //                  {pixels:['#rrggbb' | [r,g,b], ...], hold}      {fill:'#rrggbb', level, hold}      {off:true}
 //   GET  /pixels   the colors being drawn right now (what a camera would see), for simulators and tests
 //   POST /sense    {mm}  simulated boards only: play the sensor (tests, the web page)
@@ -35,7 +36,9 @@ function render(L, t, n, rand) {
     for (i = 0; i < n; i++) px.push([f[0] * fl, f[1] * fl, f[2] * fl]);
   } else {
     var segs = L.segments || [], size = Math.max(1, L.size | 0 || 21), step = +L.step > 0.02 ? +L.step : 0.25, speed = clamp01(L.breathe, 0.5);
-    for (i = 0; i < segs.length && px.length < n; i++) {
+    var placed = segs.some(function (s) { return s && s.start > 0; });                 // segments with their own LED range (a lamp map)
+    if (placed) for (i = 0; i < n; i++) px.push([0, 0, 0]);
+    for (i = 0; i < segs.length && (placed || px.length < n); i++) {
       var s = segs[i] || {}, rgb = hex(s.color), v = 0;
       if (s.on) {
         v = clamp01(s.level, 1) * (0.75 + 0.25 * Math.sin(t / 1000 * (0.6 + 1.4 * speed) * Math.PI * 2 + i));   // breathing
@@ -44,6 +47,7 @@ function render(L, t, n, rand) {
         if (s.since != null) v *= Math.min(1, (t - s.since) / 1500);                                         // fades in when it turns on
       }
       v *= fade;
+      if (placed) { for (k = Math.max(0, (s.start | 0) - 1); k < Math.min(n, (s.start | 0) - 1 + (s.count | 0)); k++) px[k] = [rgb[0] * v, rgb[1] * v, rgb[2] * v]; continue; }
       for (k = 0; k < size && px.length < n; k++) px.push([rgb[0] * v, rgb[1] * v, rgb[2] * v]);
     }
   }
@@ -62,6 +66,7 @@ function apply(prev, body, now) {
     s = s || {};
     var was = prev && prev.segments && prev.segments[i], out = { on: !!s.on, color: s.color, level: s.level, flicker: !!s.flicker,
       pattern: Array.isArray(s.pattern) ? s.pattern.slice(0, 64) : null };
+    if (+s.start > 0 && +s.count > 0) { out.start = Math.floor(+s.start); out.count = Math.min(2000, Math.floor(+s.count)); }
     if (out.on && was && !was.on) out.since = now;
     else if (out.on && was && was.since != null && now - was.since < 1500) out.since = was.since;
     return out;

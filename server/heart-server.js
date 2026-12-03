@@ -1,21 +1,51 @@
 // Serenade for the Abandoned — the hub. One shared music box for everyone who opens /serenade/.
 // The spring engine (heart.js) says which boards MAY be awake; the hub wakes them one at a time along the chain
 // (heart first), each board's agent writing a note to the next and its own part (serenade-ai.js).
-// Talks to the Galileos through the board relay on fleet1; reads the wind-key and dancer sensors when wired.
+// Talks to the Galileos directly (Resurrection Kit fleet). The senses come from web/mystery/live/senses.json (written
+// every 200 ms by the sensor side: heart = is the box being wound, light = the candle) and the phone's mic clips (ears).
+// The strip's lamps come from data/lamp-map.json (the /strip/ mapper), read live.
 //   WS  /heart/ws         {type:'wind'} from browsers; state + events out
 //   GET /heart/api/state  public
 //   POST /heart/api/{wind,kill,revive,say}  local only (MCP tools), never through the tunnel
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { Heart, loadRules, KeyCounter, PulseMeter } from './heart.js';
-import { writeNote, writePart } from './serenade-ai.js';
+import { Heart, loadRules } from './heart.js';
+import { writeNote, writePart, senseLine } from './serenade-ai.js';
 import { register } from './tts.js';
 import { Fleet } from '../kit/host/fleet.js';
 import { STRIP_LOCK } from '../kit/host/runner.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const LOG = ROOT + 'data/serenade_log.jsonl';
+const SENSES = process.env.HEART_SENSES || ROOT + 'web/mystery/live/senses.json';
+const LAMPS = process.env.HEART_LAMPS || ROOT + 'data/lamp-map.json';
+const EARS = ROOT + 'data/ears/phone/';
+// what the boards sense right now: {heart:{winding,score,fresh}, light:{candle,level,flicker,fresh}, ears:{loudness,ageS}}
+export function readSenses(now = Date.now(), file = SENSES, ears = EARS) {
+  let s = {}; try { s = JSON.parse(readFileSync(file, 'utf8')); } catch {}
+  const stale = !(s.now > 0) || now - s.now > 3000;
+  const heart = s.heart && !stale && s.heart.fresh !== false ? s.heart : null;
+  const light = s.light && !stale && s.light.fresh !== false ? s.light : null;
+  let ear = null;
+  try {
+    const f = readdirSync(ears).filter((x) => x.endsWith('.wav')).sort().at(-1);
+    if (f) { const b = readFileSync(ears + f); let sum = 0, n = 0; for (let i = 44; i + 1 < b.length; i += 2) { const v = b.readInt16LE(i) / 32768; sum += v * v; n++; }
+      ear = { loudness: n ? +Math.sqrt(sum / n).toFixed(4) : 0, ageS: Math.round((now - statSync(ears + f).mtimeMs) / 1000) }; if (ear.ageS > 30) ear = null; }
+  } catch {}
+  return { heart, light, ears: ear };
+}
+// the lamp map: {lamps:{G1:{start,count}|[start,count], ...}} -> {1:{start,count}, ...} (board numbers)
+export function readLamps(file = LAMPS) {
+  try {
+    const m = JSON.parse(readFileSync(file, 'utf8')), out = {};
+    for (const [k, v] of Object.entries(m.lamps || {})) {
+      const b = +String(k).replace(/\D/g, ''), start = Array.isArray(v) ? +v[0] : +(v && v.start), count = Array.isArray(v) ? +v[1] - +v[0] + 1 : +(v && v.count);
+      if (b >= 1 && b <= 7 && start >= 1 && count >= 1) out[b] = { start: Math.floor(start), count: Math.min(150, Math.floor(count)) };
+    }
+    return Object.keys(out).length ? out : null;
+  } catch { return null; }
+}
 const SIM = process.env.HEART_SIM === '1';          // never touch any boards (tests)
 // The boards, through the Resurrection Kit: real ones via the relay, or KIT_SIM=1 for seven simulated boards on this machine.
 const openFleet = () => SIM ? Promise.resolve(null) : process.env.KIT_SIM === '1' ? Fleet.sim({ basePort: +process.env.KIT_SIM_PORT || 8300 })
@@ -33,7 +63,7 @@ export function attachHeart() {
   const parts = {};                                // organ -> {part:[24], by}
   const forced = {};                               // board -> {alive, until}
   const log = [];                                  // the boards' own journal, newest last
-  const key = new KeyCounter(), pulse = new PulseMeter();
+  let senses = { heart: null, light: null, ears: null };
   let plays = 0, waking = false, lastNote = '', lastPush = 0, lastSig = '';
 
   const organ = (name) => heart.organs.find((o) => o.organ === name);
@@ -49,7 +79,7 @@ export function attachHeart() {
     const s = heart.state();
     s.organs = heart.organs.map((o) => ({ board: o.board, organ: o.organ, color: o.color, timbre: o.timbre, alive: isAwake(o), eligible: o.alive,
       real: boards[o.board].real, sim: boards[o.board].sim, sensor: boards[o.board].sensor != null, part: parts[o.organ] ? parts[o.organ].part : null }));
-    return { type: 'state', title: rules.title, ...s, plays, viewers: wss.clients.size, chain, log: log.slice(-14) };
+    return { type: 'state', title: rules.title, ...s, plays, viewers: wss.clients.size, chain, log: log.slice(-14), senses };
   };
   const broadcast = (m) => { const s = JSON.stringify(m); for (const c of wss.clients) if (c.readyState === 1) c.send(s); };
 
@@ -59,9 +89,12 @@ export function attachHeart() {
   let prefetch = null;                             // {organ, prev, promise}
   const compose = (who, prev) => {
     const i = chain.indexOf(who), to = chain[i + 1] || null;
-    const ctx = { spring: heart.spring, turns: heart.turns, rps: heart.waltz().rps, plays, viewers: wss.clients.size, prev, singing: Object.keys(parts).length };
+    const ctx = { spring: heart.spring, turns: heart.turns, rps: heart.waltz().rps, plays, viewers: wss.clients.size, prev, singing: Object.keys(parts).length, senses };
     const others = Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.part]));
-    return Promise.all([writeNote(who, to, ctx), writePart(who, organ(who).timbre, { ...ctx, others, seed: plays * 7 + i })]);
+    // the control room shows each board thinking: what it senses when its agent starts, what it wrote when it ends
+    const think = (phase, job) => { const t0 = Date.now(); broadcast({ type: 'think', organ: who, board: organ(who).board, phase, at: t0, context: { sense: senseLine(who, ctx), prev: prev || null, spring: +heart.spring.toFixed(3) } });
+      return job.then((r) => { broadcast({ type: 'thought', organ: who, board: organ(who).board, phase, ms: Date.now() - t0, ...(phase === 'note' ? { text: r } : { part: r.part, by: r.by }) }); return r; }); };
+    return Promise.all([think('note', writeNote(who, to, ctx)), think('part', writePart(who, organ(who).timbre, { ...ctx, others, seed: plays * 7 + i }))]);
   };
   async function wakeNext() {
     if (waking) return;
@@ -107,18 +140,20 @@ export function attachHeart() {
     // while the LIGHTS board sleeps the strip stays dark, except the heart's segment, which keeps a faint beat
     const organs = v.organs.map((o) => ({ organ: o.organ, color: o.color, alive: o.alive && (lightsAwake || o.organ === 'heart'), level: lightsAwake ? 1 : 0.25, part: o.part }));
     const step = 0.25 / (0.35 + 0.65 * heart.spring);
-    const sig = JSON.stringify(organs.map((o) => [o.alive, o.part && o.part.join('')])) + Math.round(heart.spring * 20);
+    const lamps = readLamps();
+    const sig = JSON.stringify(organs.map((o) => [o.alive, o.part && o.part.join('')])) + Math.round(heart.spring * 20) + JSON.stringify(lamps);
     if (sig === lastSig && Date.now() - lastPush < 2000) return;
     lastSig = sig; lastPush = Date.now();
-    // one 21-LED segment per board, in board order; it breathes with the spring and pulses on its own part
-    const ok = await fleet.lights(1, { segments: organs.map((o) => ({ on: o.alive, color: o.color, level: o.level, pattern: o.part })), size: 21, step, breathe: heart.spring, hold: 10 });
+    // each board's lamp (its LEDs from the lamp map; without a map, one 21-LED segment per board in order) breathes with the
+    // spring and pulses on its own part
+    const segs = lamps ? v.organs.map((o, i) => [o, organs[i]]).filter(([o]) => lamps[o.board]).map(([o, x]) => ({ on: x.alive, color: x.color, level: x.level, pattern: x.part, ...lamps[o.board] }))
+      : organs.map((o) => ({ on: o.alive, color: o.color, level: o.level, pattern: o.part }));
+    const ok = await fleet.lights(1, { segments: segs, size: 21, step, breathe: heart.spring, hold: 10 });
     if (!ok) await fleet.post(1, 'organs', { organs, spring: heart.spring, step, mode: 'live' });   // board still on the older organ.js
   };
-  const sense = async () => {
-    if (!fleet) return;
-    if (boards[2].real && boards[2].sensor !== null) { const r = await fleet.sense(2); const n = key.push(r && r.mm); if (n) heart.wind(n); }
-    if (boards[3].real && boards[3].sensor !== null) { const r = await fleet.sense(3); const lvl = pulse.push(r && r.mm, Date.now()); if (lvl != null) heart.measure(lvl); }
-  };
+  // the box being wound (heart sense) turns the spring: one half-turn every 400 ms while the winding lasts
+  const sense = () => { if (!SIM) senses = readSenses(); };
+  const windFromSenses = () => { if (senses.heart && senses.heart.winding) heart.wind(1); };
 
   // ---- the clock ----
   setInterval(() => {
@@ -134,7 +169,8 @@ export function attachHeart() {
   }, 100);
   setInterval(() => broadcast(view()), 250);
   setInterval(poll, 5000);
-  setInterval(sense, 120);
+  setInterval(sense, 200);
+  setInterval(windFromSenses, 400);
 
   // ---- browsers ----
   wss.on('connection', (ws) => {
@@ -155,7 +191,7 @@ export function attachHeart() {
     if (!url.pathname.startsWith('/heart/api/')) return false;
     const out = (code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); return true; };
     const op = url.pathname.slice('/heart/api/'.length);
-    if (op === 'state') return out(200, { ...view(), boards });
+    if (op === 'state') return out(200, { ...view(), boards, senses, lamps: readLamps() });
     if (req.method !== 'POST' || !local(req)) return out(403, { error: 'local only' });
     const b = +url.searchParams.get('board');
     if (op === 'wind') { heart.wind(Math.min(20, Math.max(1, +url.searchParams.get('n') || 1))); return out(200, { spring: heart.spring }); }

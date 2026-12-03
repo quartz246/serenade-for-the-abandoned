@@ -24,18 +24,29 @@ function claude(system, prompt, timeoutMs = 20000) {
   });
 }
 const clean = (s) => String(s || '').replace(/[*_#`"“”]/g, '').replace(/\s+/g, ' ').trim().slice(0, 220);
+// what each board senses, in its own words. The real readings come in ctx.senses (null = that sensor is not reporting).
+const pct = (x) => Math.round(x * 100);
 const SENSE = {
-  heart: (c) => `you feel the wind key turning: ${c.turns} half-turns so far, spring at ${Math.round(c.spring * 100)}%`,
+  heart: (c) => { const h = c.senses && c.senses.heart; return `you feel the wind key turning${h ? (h.winding ? ' right now, a hand on it' : ', the hand has let go') : ''}: ${c.turns} half-turns so far, spring at ${pct(c.spring)}%`; },
+  light: (c) => { const l = c.senses && c.senses.light;
+    if (!l) return 'you look for the candle but your eye is still dark';
+    if (l.candle === true) return `you see a candle flame${l.flicker != null ? `, flickering ${l.flicker > 0.3 ? 'hard' : 'softly'}` : ''}${l.level != null ? ` (light ${pct(l.level)}%)` : ''}`;
+    if (l.candle === false) return `you look for the candle and see no flame${l.level != null ? `, only the room light (${pct(l.level)}%)` : ''}`;
+    return `you feel light on your eye${l.level != null ? ` (${pct(l.level)}%)` : ''}, but you are not sure yet if it is a flame`; },
   pulse: (c) => `you feel the porcelain dancers turning ${c.rps.toFixed(2)} times a second`,
   voice: () => 'you feel your own voice coming back, thin and cracked',
-  lights: () => 'you feel your 21 little lights warming up, one by one',
+  lights: () => 'you feel your little lights warming up, one by one',
   memory: (c) => `you remember ${c.plays > 1 ? `${c.plays - 1} earlier plays of this song` : 'nothing yet: this is the first time anyone has wound the box'}`,
   eyes: (c) => c.viewers > 0 ? `you see ${c.viewers === 1 ? 'one person' : c.viewers + ' people'} watching` : 'you see an empty room',
-  ears: (c) => `you hear the waltz${c.rps ? `, ${c.rps < 0.4 ? 'slow and drifting' : 'steady'}` : ''}, and ${c.singing || 'no'} other board${c.singing === 1 ? '' : 's'} singing along`,
+  ears: (c) => { const e = c.senses && c.senses.ears;
+    const room = !e ? 'the room through a far-away microphone' : e.loudness > 0.02 ? 'the room loud with music' : e.loudness > 0.003 ? 'the music box playing, soft' : 'a quiet room';
+    return `you hear ${room}, and ${c.singing || 'no'} other board${c.singing === 1 ? '' : 's'} singing along`; },
 };
+export const senseLine = (organ, ctx) => { try { return (SENSE[organ] || (() => ''))(ctx); } catch { return ''; } };
 const FALLBACK = {
   heart: (to) => `${to}, someone came back. The key is turning. I am warm.`,
   pulse: (to) => `${to}, their hand is steady. Keep time with me.`,
+  light: (to) => `${to}, there is a little flame here. I can see it moving.`,
   voice: (to) => `${to}, I have a voice again. It is thin, but it is mine.`,
   lights: (to) => `${to}, my lights are warm. I had forgotten warm.`,
   memory: (to) => `${to}, I remember this song. Someone played it here before.`,
@@ -48,7 +59,7 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 export async function writeNote(organ, toOrgan, ctx) {
   const to = toOrgan ? cap(toOrgan) : 'Everyone';
   const system = `${steer()}\n\nYou are the ${organ.toUpperCase()} board, one of seven old Intel Galileo computers that have just been woken by a wind-up music box. Write ONE note to ${to}. One or two short sentences, under 28 words. No quotes, no stage directions.`;
-  const prompt = `Right now ${SENSE[organ](ctx)}.${ctx.prev ? ` The note you received: "${ctx.prev}"` : ''} Write your note to ${to}.`;
+  const prompt = `Right now ${senseLine(organ, ctx)}.${ctx.prev ? ` The note you received: "${ctx.prev}"` : ''} Write your note to ${to}.`;
   const r = clean(await claude(system, prompt));
   return r && r.length > 8 ? r : FALLBACK[organ](to);
 }
