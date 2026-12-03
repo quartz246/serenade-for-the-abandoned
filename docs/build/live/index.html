@@ -99,7 +99,7 @@ canvas{width:100%;height:300px;display:block}
     <div class="sees">
       <svg id="side" viewBox="0 0 600 260" role="img" aria-label="Side view of the sensor beam and the surface it hits"></svg>
       <div class="facts">
-        <div>Spot size on the target<br><b id="spot">–</b></div>
+        <div>Beam width where it lands<br><b id="spot">–</b></div>
         <div>Return signal <b id="sig">–</b><div class="meter"><i id="sigbar"></i></div></div>
         <div>Background light <b id="amb">–</b></div>
         <div>Smoothed distance <b id="med">–</b></div>
@@ -199,12 +199,12 @@ function sees() {
   }
   if (!none) {
     g += `<rect x="${dx}" y="${CY - Math.max(half, 6) - 18}" width="10" height="${2 * Math.max(half, 6) + 36}" fill="${ink}" opacity="${0.25 + 0.7 * strong}" rx="2"/>`;
-    g += `<line x1="${dx + 18}" y1="${CY - half}" x2="${dx + 18}" y2="${CY + half}" stroke="${mut}"/><text x="${Math.min(dx + 24, X1 - 2)}" y="${CY + 4}" font-size="12" fill="${ink}" text-anchor="${dx + 90 > X1 ? 'end' : 'start'}">${(2 * d * Math.tan(HALF) / 10).toFixed(1)} cm spot</text>`;
+    g += `<line x1="${dx + 18}" y1="${CY - half}" x2="${dx + 18}" y2="${CY + half}" stroke="${mut}"/><text x="${Math.min(dx + 24, X1 - 2)}" y="${CY + 4}" font-size="12" fill="${ink}" text-anchor="${dx + 90 > X1 ? 'end' : 'start'}">${(2 * d * Math.tan(HALF) / 10).toFixed(1)} cm wide beam</text>`;
     g += `<text x="${(X0 + dx) / 2}" y="${CY - half - 10 < 14 ? CY + half + 18 : CY - half - 8}" font-size="13" fill="${ink}" text-anchor="middle" font-weight="600">${(d / 10).toFixed(1)} cm ${glassOn && gmm < d ? '(average)' : ''}</text>`;
   } else g += `<text x="${(X0 + X1) / 2}" y="${CY - 40}" font-size="14" fill="${ink}" text-anchor="middle">nothing within range</text>`;
   g += `<rect x="${X0 - 46}" y="${CY - 22}" width="40" height="44" rx="5" fill="#ff4d6d"/><rect x="${X0 - 10}" y="${CY - 7}" width="10" height="14" rx="2" fill="#111"/><text x="${X0 - 26}" y="${CY + 40}" font-size="11" fill="${mut}" text-anchor="middle">sensor</text>`;
   svg.innerHTML = g;
-  $('spot').textContent = none ? '–' : `${(2 * d * Math.tan(HALF) / 10).toFixed(1)} cm across at ${(d / 10).toFixed(1)} cm`;
+  $('spot').textContent = none ? '–' : `${(2 * d * Math.tan(HALF) / 10).toFixed(1)} cm wide (not a distance)`;
   $('sig').textContent = sig.toFixed(1) + ' MCPS'; $('sigbar').style.width = Math.min(100, sig / 30 * 100) + '%';
   $('amb').textContent = amb.toFixed(2) + ' MCPS · ' + (amb < 0.5 ? 'dim / indoor' : amb < 3 ? 'bright room' : 'very bright, may hurt range');
   $('med').textContent = none ? 'nothing in range' : (d / 10).toFixed(1) + ' cm';
