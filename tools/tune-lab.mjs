@@ -11,6 +11,8 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PY = process.env.HUM_PY || process.env.HOME + '/venvs/musicgen/bin/python';
 const NOTES_URL = process.env.NOTES_WORKER || 'http://127.0.0.1:8196';
 const WORK = ROOT + 'data/ears/lab/';
+const VIOLIN_URL = process.env.VIOLIN_WORKER || 'http://127.0.0.1:8198';   // tools/violin-worker.py: DDSP solo violin on the GPU
+const LAST = {};   // the last detection per source: the violin plays exactly these notes
 fs.mkdirSync(WORK, { recursive: true });
 const SOURCES = {
   waltz: { name: 'The waltz (video 3 music box, synthesized)', path: ROOT + 'web/mystery/play/waltz-steady.mp3', url: '/play/waltz-steady.mp3', truth: true },
@@ -74,6 +76,7 @@ sf.write(sys.argv[2], np.concatenate(o, axis=1)[0], 22050, subtype='PCM_16')
     res.truth = truth;
     res.score = { all, melody: mel, melodyAnyOctave: { right: pcs.right, precision: pcs.precision, recall: pcs.recall } };
   }
+  LAST[key] = res;
   return res;
 }
 
@@ -83,6 +86,13 @@ http.createServer(async (req, res) => {
   const json = (code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
   try {
     if (p === '/' || p === '/index.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(process.env.LAB_DEV ? fs.readFileSync(ROOT + 'web/ears/index.html', 'utf8') : PAGE); }
+    if (p === '/api/violin' && req.method === 'POST') { let b = ''; for await (const c of req) b += c;
+      const key = JSON.parse(b || '{}').source, d = LAST[key] || await detect(key);
+      let r; try { r = await fetch(VIOLIN_URL + '/violin', { method: 'POST', body: JSON.stringify({ melody: d.melody, seconds: d.seconds, out: WORK + key + '-violin.wav' }), signal: AbortSignal.timeout(60000) }); }
+      catch { return json(503, { error: 'the violin model is still being installed on the GPU (DDSP solo violin); try again in a few minutes' }); }
+      const v = await r.json(); if (v.error) return json(500, v); return json(200, { ...v, url: 'api/audio/' + key + '-violin.wav' }); }
+    if (p.startsWith('/api/audio/')) { const f = WORK + p.slice(11).replace(/[^a-z0-9.-]/gi, ''); if (!fs.existsSync(f)) return json(404, { error: 'no audio yet' });
+      res.writeHead(200, { 'content-type': 'audio/wav', 'cache-control': 'no-store' }); return fs.createReadStream(f).pipe(res); }
     if (p === '/api/sources') return json(200, Object.entries(SOURCES).map(([k, s]) => ({ key: k, name: s.name, url: s.url, truth: s.truth })));
     if (p === '/api/detect' && req.method === 'POST') { let b = ''; for await (const c of req) b += c; return json(200, await detect(JSON.parse(b || '{}').source)); }
     json(404, { error: 'not found' });
