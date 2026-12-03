@@ -36,6 +36,7 @@ const tools = [
   { name: 'recipe_make', description: 'Turn a person\'s plain-English need into a recipe for the boards (written by an agent), plus scenarios, and prove it in the simulator. Returns the recipe, a plain summary and each scenario\'s pass/fail; or what part is missing if today\'s senses cannot do it.', inputSchema: { type: 'object', properties: { need: { type: 'string', maxLength: 300 } }, required: ['need'] } },
   { name: 'recipe_try', description: 'Check a recipe and run its scenarios in the simulator (no boards touched).', inputSchema: { type: 'object', properties: { recipe: { type: 'object' }, scenarios: { type: 'array' } }, required: ['recipe', 'scenarios'] } },
   { name: 'recipe_run', description: 'Run a proven recipe on the boards (it must pass its scenarios first). Real boards need confirm:true; returns the plan otherwise.', inputSchema: { type: 'object', properties: { recipe: { type: 'object' }, scenarios: { type: 'array' }, confirm }, required: ['recipe', 'scenarios'] } },
+  { name: 'lamp_say', description: 'Say a short sentence out loud through the lamp\'s voice (a phone on /kit/voice/ playing to a Bluetooth speaker). Needs confirm:true; on a simulated fleet it only shows the plan.', inputSchema: { type: 'object', properties: { text: { type: 'string', maxLength: 300 }, confirm }, required: ['text'] } },
   { name: 'recipe_stop', description: 'Stop a running recipe by name.', inputSchema: { type: 'object', properties: { name: { type: 'string', pattern: '^[a-z][a-z0-9-]{1,40}$' }, confirm }, required: ['name'] } },
   { name: 'job_log', description: 'Last lines of a background job (board_flash) by board name.', inputSchema: { type: 'object', properties: { name: { type: 'string', pattern: '^[a-z][a-z0-9-]{0,15}$' } }, required: ['name'] } },
 ];
@@ -140,6 +141,11 @@ async function call(name, a) {
       if (SIM) { if (simRunner) simRunner.remove(a.name); return text({ stopped: a.name }); }
       if (!a.confirm) return plan(`stop "${a.name}" on the real boards`, ['remove it from the hub', 'delete data/recipes/' + a.name + '.json']);
       try { const r = await fetch(`${HUB}/kit/api/stop?name=${encodeURIComponent(a.name)}`, { method: 'POST' }); return text(await r.json()); } catch (e) { return fail('hub not reachable: ' + e.message); }
+    }
+    case 'lamp_say': {
+      const t = String(a.text || '').trim().slice(0, 300); if (!t) return fail('say what?');
+      if (SIM || !a.confirm) return plan(`say out loud: "${t}"`, ['the hub turns it into the lamp\'s voice', 'every phone listening on /kit/voice/ plays it']);
+      try { const r = await fetch(`${HUB}/kit/api/say`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: t }) }); return r.ok ? text(await r.json()) : fail(JSON.stringify(await r.json())); } catch (e) { return fail('hub not reachable: ' + e.message); }
     }
     case 'job_log':
       if (!check.name(a)) return fail('name like board7');

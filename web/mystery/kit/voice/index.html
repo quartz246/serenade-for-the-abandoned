@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lamp voice</title>
+<style>
+  :root { --bg:#fbf7ef; --ink:#1f1b16; --soft:#6b6257; --card:#fff; --line:#e7dfd2; --glow:#f5b93a; --ok:#2f8f4e; --bad:#b3412e; color-scheme: light; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#15130f; --ink:#f3ece0; --soft:#a89e90; --card:#1f1c17; --line:#332e27; --glow:#f5b93a; --ok:#5cc27c; --bad:#e2735f; color-scheme: dark; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font: 18px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 34rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
+  h1 { font-size: 1.6rem; margin: .2rem 0 .3rem; }
+  p.sub { color: var(--soft); margin: 0 0 1.4rem; }
+  .bulb { width: 9rem; height: 9rem; margin: 1rem auto 1.4rem; border-radius: 50%; background: radial-gradient(circle at 50% 45%, #fff6d8 0%, var(--glow) 45%, #c9831a 100%); opacity: .25; transition: opacity .3s, box-shadow .3s; }
+  .bulb.on { opacity: .75; } .bulb.talk { opacity: 1; box-shadow: 0 0 3.5rem 1rem rgba(245,185,58,.55); }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 1rem; padding: 1rem 1.2rem; width: 100%; cursor: pointer; }
+  #start { background: var(--glow); color: #1f1b16; font-size: 1.25rem; }
+  #test { background: transparent; color: var(--ink); border: 2px solid var(--line); margin-top: .8rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 1rem; padding: 1rem 1.1rem; margin-top: 1.2rem; }
+  .status { display:flex; gap:.6rem; align-items:center; font-weight:600; }
+  .dot { width:.8rem; height:.8rem; border-radius:50%; background: var(--soft); flex: none; }
+  .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
+  #last { font-size: 1.3rem; margin: .4rem 0 0; min-height: 2rem; }
+  #when { color: var(--soft); font-size: .9rem; }
+  ol { padding-left: 1.3rem; margin: .4rem 0 0; } li { margin: .3rem 0; }
+  small { color: var(--soft); }
+</style>
+</head>
+<body>
+<main>
+  <h1>The lamp's voice</h1>
+  <p class="sub">Keep this page open on a phone. Everything the lamp says plays here, and out of the Bluetooth speaker the phone is paired to.</p>
+  <div class="bulb" id="bulb"></div>
+  <button id="start">Be the lamp's voice</button>
+  <button id="test" hidden>Test the speaker</button>
+  <div class="card">
+    <div class="status"><span class="dot" id="dot"></span><span id="state">Not started</span></div>
+    <p id="last"></p>
+    <div id="when"></div>
+  </div>
+  <div class="card">
+    <b>Set up (once)</b>
+    <ol>
+      <li>Turn on the Bluetooth speaker and pair it in the phone's Bluetooth settings.</li>
+      <li>Open this page, tap <b>Be the lamp's voice</b>, then <b>Test the speaker</b>.</li>
+      <li>Plug the phone in and leave this page open. The screen stays on while it listens.</li>
+    </ol>
+    <small>This page only listens. Only the lamp's owner can make it speak.</small>
+  </div>
+</main>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var started = false, queue = [], busy = false, es = null, lock = null, ctx = null;
+  function state(text, kind) { $('state').textContent = text; $('dot').className = 'dot' + (kind ? ' ' + kind : ''); }
+  function chime() {
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      [660, 880].forEach(function (f, i) {
+        var o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + i * 0.18;
+        o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+        o.start(t); o.stop(t + 0.55);
+      });
+    } catch (e) {}
+  }
+  function phoneVoice(text, done) {
+    if (!window.speechSynthesis) return done();
+    var u = new SpeechSynthesisUtterance(text); u.rate = 0.95; u.onend = u.onerror = done;
+    speechSynthesis.speak(u);
+  }
+  function next() {
+    if (busy || !queue.length) return;
+    busy = true; var e = queue.shift();
+    $('last').textContent = '“' + e.text + '”';
+    $('when').textContent = new Date(e.at || Date.now()).toLocaleTimeString() + (e.from ? ' · ' + e.from : '');
+    $('bulb').className = 'bulb on talk';
+    var finish = function () { $('bulb').className = 'bulb on'; busy = false; setTimeout(next, 300); };
+    if (e.voice) {
+      var a = new Audio('/tts/' + e.voice), fell = false;
+      var fallback = function () { if (fell) return; fell = true; phoneVoice(e.text, finish); };
+      a.onended = finish; a.onerror = fallback;
+      a.play().catch(fallback);
+    } else phoneVoice(e.text, finish);
+  }
+  function listen() {
+    if (es) es.close();
+    es = new EventSource('/kit/api/voice');
+    es.addEventListener('hello', function () { state('Listening for the lamp', 'ok'); });
+    es.addEventListener('say', function (m) { try { queue.push(JSON.parse(m.data)); next(); } catch (x) {} });
+    es.onerror = function () { state('Lost the lamp, reconnecting…', 'bad'); };
+  }
+  function keepAwake() {
+    if (!navigator.wakeLock) return;
+    navigator.wakeLock.request('screen').then(function (l) { lock = l; }).catch(function () {});
+  }
+  document.addEventListener('visibilitychange', function () { if (started && document.visibilityState === 'visible') keepAwake(); });
+  $('start').onclick = function () {
+    started = true; chime(); phoneVoice('', function () {});   // the tap unlocks sound on phones
+    $('start').hidden = true; $('test').hidden = false; $('bulb').className = 'bulb on';
+    state('Connecting…'); listen(); keepAwake();
+  };
+  $('test').onclick = function () { chime(); queue.push({ text: 'Hello. I am the lamp. If you can hear me, the speaker works.', at: Date.now(), from: 'test' }); setTimeout(next, 900); };
+})();
+</script>
+</body>
+</html>

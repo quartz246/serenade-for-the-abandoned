@@ -7,11 +7,14 @@
 //   GET  /kit/api/running         recipes running on the real boards
 //   POST /kit/api/run {recipe}    local only: start a proven recipe on the real boards (saved in data/recipes/)
 //   POST /kit/api/stop?name=x     local only
+//   GET  /kit/api/voice           event stream of what the lamp says (a phone on /kit/voice/ plays it to a Bluetooth speaker)
+//   POST /kit/api/say {text}      local only: make the lamp say something (tests, MCP)
 import { readFileSync, readdirSync, writeFileSync, mkdirSync, rmSync, appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { makeRecipe, examples, prove } from '../kit/host/maker.js';
 import { Runner } from '../kit/host/runner.js';
 import { Fleet } from '../kit/host/fleet.js';
+import { register } from './tts.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SAVED = ROOT + 'data/recipes/';
@@ -22,8 +25,20 @@ const RELAY = process.env.BOARD_RELAY || 'http://10.77.0.11:8399';
 export function attachKit({ say = () => {} } = {}) {
   mkdirSync(SAVED, { recursive: true });
   const sim = process.env.KIT_SIM === '1' || process.env.HEART_SIM === '1';
+  // the lamp's voice: every line goes to the phones listening on /kit/api/voice (and to the old say, e.g. the Serenade journal)
+  const ears = new Set(), said = [];
+  const speak = (text, from = 'kit') => {
+    text = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 300); if (!text) return null;
+    const e = { at: Date.now(), text, from, voice: register('lamp', text) };
+    said.push(e); if (said.length > 20) said.shift();
+    const msg = `event: say\ndata: ${JSON.stringify(e)}\n\n`;
+    for (const r of ears) { try { r.write(msg); } catch {} }
+    try { say(text); } catch {}
+    return e;
+  };
+  setInterval(() => { for (const r of ears) { try { r.write(': still here\n\n'); } catch {} } }, 20000).unref();
   const fleet = sim ? null : new Fleet({ boards: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [n, {}])), relay: RELAY });
-  const runner = fleet ? new Runner(fleet, { say: (t) => say(t), log: (m) => console.log('kit:', m) }) : null;
+  const runner = fleet ? new Runner(fleet, { say: (t, r) => speak(t, r && r.name), log: (m) => console.log('kit:', m) }) : null;
   if (runner) {
     for (const f of readdirSync(SAVED).filter((x) => x.endsWith('.json'))) { try { runner.add(JSON.parse(readFileSync(SAVED + f, 'utf8'))); } catch (e) { console.log('kit: skipped', f, e.message); } }
     runner.start();
@@ -52,6 +67,18 @@ export function attachKit({ say = () => {} } = {}) {
     if (p === '/kit/recipe.js') { res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' }); res.end(ENGINE); return true; }
     if (p === '/kit/api/examples') return out(200, examples());
     if (p === '/kit/api/running') return out(200, { real: !!runner, recipes: runner ? runner.items.map((x) => ({ name: x.recipe.name, summary: x.recipe.summary, on: x.on })) : [] });
+    if (p === '/kit/api/voice') {
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no', connection: 'keep-alive' });
+      res.write(`event: hello\ndata: ${JSON.stringify({ listeners: ears.size + 1, last: said.at(-1) || null })}\n\n`);
+      ears.add(res); req.on('close', () => ears.delete(res));
+      return true;
+    }
+    if (p === '/kit/api/say' && req.method === 'POST') {
+      if (!local(req)) return out(403, { error: 'only the owner\'s machine can make the lamp speak' });
+      let d; try { d = await body(req, 2000); } catch { return out(400, { error: 'bad json' }); }
+      const e = speak(d.text, 'owner'); if (!e) return out(400, { error: 'say what?' });
+      return out(200, { said: e.text, listeners: ears.size, voice: !!e.voice });
+    }
     if (p === '/kit/api/make' && req.method === 'POST') {
       let need; try { need = String((await body(req, 2000)).need || ''); } catch { return out(400, { error: 'bad request' }); }
       const why = allow(client(req));
@@ -77,5 +104,5 @@ export function attachKit({ say = () => {} } = {}) {
     }
     return false;                                  // /kit/ pages are static files
   }
-  return { http, runner };
+  return { http, runner, speak, listeners: () => ears.size };
 }
