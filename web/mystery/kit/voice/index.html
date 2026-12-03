@@ -223,6 +223,66 @@
     }
     setTimeout(tickMusic, 50);
   }
+  // ---------- the choir: boards humming together, live (video 3's voices: tools/choir-synth.mjs, rebuilt for WebAudio) ----------
+  // The hub says who hums (H.choir.hum), the chords (learned tune, else video 3's waltz), the beat and where bar 1 fell.
+  // Each board sings one tone of the current chord (root/third/fifth) near its own pitch, its vowel's formants shaping the
+  // harmonics, gliding when the chord changes, with its own slow vibrato; fades in and out over ~2 s.
+  var VOW = { hum: [[300, 1, 90], [870, .35, 120], [2250, .08, 200]], ah: [[700, 1, 110], [1220, .6, 130], [2600, .2, 220]] };
+  var CBOARD = { 0: [1, 60, -.53], 1: [0, 69, -.38], 2: [2, 64, -.24], 3: [0, 57, 0], 4: [1, 72, .24], 5: [2, 76, .38], 6: [0, 45, .53] };   // board-1 -> [deg, centre, pan]
+  var PCN = { C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11 };
+  function triad(n) { var mi = /m$/.test(n), r = PCN[mi ? n.slice(0, -1) : n]; return [r, (r + (mi ? 3 : 4)) % 12, (r + 7) % 12]; }
+  function vowelWave(kind, f0) {
+    var nh = Math.max(1, Math.min(24, Math.floor(9000 / f0))), re = new Float32Array(nh + 1), im = new Float32Array(nh + 1);
+    for (var k = 1; k <= nh; k++) { var g = .04; VOW[kind].forEach(function (v) { g += v[1] / (1 + Math.pow((k * f0 - v[0]) / v[2], 2)); }); im[k] = g / k; }
+    return ctx.createPeriodicWave(re, im);
+  }
+  var voices = {}, choirOn = false;
+  function chordNow(C, t) {
+    var beats = (t - C.anchorAt) / C.beatMs, bars = C.chords.bars, bar = Math.floor(beats / (C.chords.beatsPerBar || 3));
+    return bars[((bar % bars.length) + bars.length) % bars.length];
+  }
+  function tickChoir() {
+    if (!music || !H || !H.choir) { Object.keys(voices).forEach(stopVoice); return; }
+    var C = H.choir, srv = Date.now() + offset, now = ctx.currentTime, chord = chordNow(C, srv + BT);
+    Object.keys(voices).forEach(function (o) { if (!C.hum[o] || C.hum[o].until < srv) stopVoice(o); });
+    Object.keys(C.hum).forEach(function (o) {
+      var h = C.hum[o]; if (h.until < srv) return;
+      var org = H.organs.filter(function (x) { return x.organ === o; })[0]; if (!org) return;
+      var b = CBOARD[(org.board - 1) % 7], deg = b[0], centre = b[1], pc = triad(chord)[deg];
+      var m = centre - (((centre - pc) % 12) + 12) % 12; if (centre - m > 6) m += 12;
+      var f = 440 * Math.pow(2, (m - 69) / 12) * (1 + ((org.board * 0.37) % 1 - .5) * .008);
+      var v = voices[o];
+      if (!v) {
+        var osc = ctx.createOscillator(), g = ctx.createGain(), pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null, lfo = ctx.createOscillator(), lg = ctx.createGain();
+        osc.frequency.value = f; g.gain.value = 0; lfo.frequency.value = 4.6 + (org.board * 0.13) % 0.9; lg.gain.value = f * .006;
+        lfo.connect(lg); lg.connect(osc.frequency); osc.connect(g);
+        if (pan) { pan.pan.value = b[2]; g.connect(pan); pan.connect(mOut); pan.connect(mVerb); } else { g.connect(mOut); g.connect(mVerb); }
+        osc.setPeriodicWave(vowelWave(h.kind, f)); osc.start(); lfo.start();
+        v = voices[o] = { osc: osc, g: g, lfo: lfo, lg: lg, f: f, kind: h.kind };
+      }
+      if (Math.abs(v.f - f) > .5 || v.kind !== h.kind) { v.osc.frequency.setTargetAtTime(f, now, .03); v.lg.gain.setTargetAtTime(f * .006, now, .03); v.osc.setPeriodicWave(vowelWave(h.kind, f)); v.f = f; v.kind = h.kind; }
+      v.g.gain.setTargetAtTime(h.kind === 'ah' ? .16 : .13, now, .7);
+    });
+    var who = Object.keys(C.hum).filter(function (o) { return C.hum[o].until > srv; });
+    if (who.length) musicState('The boards are singing: ' + who.join(', ') + ' · ' + chord + ' (' + C.by + ')');
+  }
+  function stopVoice(o) { var v = voices[o]; if (!v) return; delete voices[o]; var t = ctx.currentTime; v.g.gain.setTargetAtTime(0, t, .6); v.osc.stop(t + 4); v.lfo.stop(t + 4); }
+  // owner: "just use The boards hum together ... 4 minutes ... for the hum". So by default, while any board hums, the phone
+  // plays /play/boards-hum-together.mp3 (240 s, steady) and fades it out when none do. ?choir=live sings the boards live instead.
+  var LIVE_CHOIR = /[?&]choir=live/.test(location.search), humTrack = null, humFade = null;
+  function tickHumTrack() {
+    var srv = Date.now() + offset, C = H && H.choir, on = !!(music && C && Object.keys(C.hum).some(function (o) { return C.hum[o].until > srv; }));
+    if (on) {
+      if (!humTrack) { humTrack = new Audio('/play/boards-hum-together.mp3'); humTrack.loop = true; humTrack.volume = 0; }
+      if (humTrack.paused) humTrack.play().catch(function (e) { musicState('Could not play the hum: ' + e.message); });
+      humTrack.volume = Math.min(1, humTrack.volume + 0.05);                       // ~2 s fade in
+      musicState('The boards hum together: ' + Object.keys(C.hum).filter(function (o) { return C.hum[o].until > srv; }).join(', '));
+    } else if (humTrack && !humTrack.paused) {
+      humTrack.volume = Math.max(0, humTrack.volume - 0.025);                      // ~4 s fade out
+      if (humTrack.volume <= 0.001) { humTrack.pause(); humTrack.currentTime = 0; }
+    }
+  }
+  setInterval(function () { if (LIVE_CHOIR) { if (ctx && mOut) tickChoir(); } else tickHumTrack(); }, 100);
   function showMusic() {
     if (!H) return;
     var singing = H.organs.filter(function (o) { return o.alive && o.part; }).map(function (o) { return 'G' + o.board + ' ' + o.organ; });

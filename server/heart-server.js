@@ -94,6 +94,25 @@ export function attachHeart() {
       } else if (m.lastTask === undefined) m.lastTask = t.id || null;
     }));
   };
+  // the choir: boards humming together (video 3's voices), sung live by the phone page. Any board's tools can start it
+  // (POST /heart/api/hum); the chords come from the learned tune when there is one, else video 3's waltz.
+  const hum = {};                                  // organ -> {kind: 'hum'|'ah', until}
+  const WALTZ = { bars: ['Am', 'Am', 'E', 'Am', 'Am', 'Dm', 'E', 'Am', 'C', 'C', 'G', 'C', 'F', 'Dm', 'E', 'Am'], beatsPerBar: 3 };
+  const NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  let choirAnchor = Date.now();
+  const choirPlan = () => {
+    const now = Date.now(), t = (scene && scene.tune) || (play && play.tune) || null;
+    for (const [o, h] of Object.entries(hum)) if (h.until < now) delete hum[o];
+    let chords = WALTZ, beatMs = 467, anchorAt = choirAnchor, by = 'waltz';
+    if (t) {
+      beatMs = t.beatMs; anchorAt = t.anchorAt;
+      if (t.choir) { chords = t.choir; by = t.choir.by || 'tune'; }
+      else { const r = (d) => NOTE[(t.tonic + d) % 12];                            // no chords learned yet: I I IV I V V I I in its key
+        chords = t.mode === 'minor' ? { bars: [r(0) + 'm', r(0) + 'm', r(5) + 'm', r(0) + 'm', r(7), r(7), r(0) + 'm', r(0) + 'm'], beatsPerBar: 3 }
+          : { bars: [r(0), r(0), r(5), r(0), r(7), r(7), r(0), r(0)], beatsPerBar: 3 }; by = 'key'; }
+    }
+    return { hum: { ...hum }, chords, beatMs, anchorAt, by };
+  };
   let play = null;                                 // the scene's play-along: {parts:{organ:[24]}, tune}
   const isAwake = (o) => { if (play && play.parts[o.organ]) return true; if (scene) return scene.woken.has(o.organ); const f = forced[o.board]; return f ? f.alive : !!awake[o.organ]; };
   const partOf = (o) => play && play.parts[o.organ] ? play.parts[o.organ] : parts[o.organ] ? parts[o.organ].part : null;
@@ -104,7 +123,7 @@ export function attachHeart() {
     if (play) s.spring = Math.max(s.spring, 0.85);   // the real box is playing: the boards play at full voice
     const sc = scene ? scene.state() : null;
     return { type: 'state', title: rules.title, ...s, plays, viewers: wss.clients.size, chain, log: log.slice(-14), senses, serverNow: Date.now(),
-      tune: play ? play.tune : null, scene: sc && { active: sc.active, watching: sc.watching, playing: sc.playing, tune: sc.tune, talk: sc.talk } };
+      tune: play ? play.tune : null, choir: choirPlan(), scene: sc && { active: sc.active, watching: sc.watching, playing: sc.playing, tune: sc.tune, talk: sc.talk } };
   };
   const broadcast = (m) => { const s = JSON.stringify(m); for (const c of wss.clients) if (c.readyState === 1) c.send(s); };
 
@@ -251,6 +270,15 @@ export function attachHeart() {
       }
       if (scene) scene.speak(who, text); else say(text, 'say', who);
       return out(200, { said: text, organ: who });
+    }
+    if (op === 'hum') {
+      const d = await json(), who = d.organ && organ(d.organ) ? d.organ : null;
+      if (!who) return out(400, { error: 'organ' });
+      const secs = Math.min(60, Math.max(0, +d.seconds || 20)), kind = d.kind === 'ah' ? 'ah' : 'hum';
+      if (!Object.keys(hum).length && !((scene && scene.tune) || (play && play.tune))) choirAnchor = Date.now();   // a fresh waltz starts on its first bar
+      if (secs === 0) delete hum[who]; else hum[who] = { kind, until: Date.now() + secs * 1000 };
+      broadcast({ type: 'hum', organ: who, kind, until: hum[who] ? hum[who].until : 0 }); broadcast(view());
+      return out(200, { organ: who, kind, until: hum[who] ? hum[who].until : 0, chords: choirPlan().by });
     }
     if (op === 'mood') {
       const d = await json(), who = d.organ && organ(d.organ) ? d.organ : null;
