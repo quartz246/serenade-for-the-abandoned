@@ -1,5 +1,5 @@
 // The boards' choir synth (video 3's voices: tools/waltz-choir.mjs <- kiro-pitches/render.mjs), as a module.
-// choir(L, R, list, n, chordAt): each voice {kind:'hum'|'ah', deg 0|1|2 (root/third/fifth), center midi, pan, from, to, amp, fade}
+// choir(L, R, list, n, chordAt): each voice {kind:'hum'|'ah'|'oo', optional midiAt(t) (follow a tune) and gate(t) (0..1 swell/pulse), deg 0|1|2 (root/third/fifth), center midi, pan, from, to, amp, fade}
 // sings that tone of chordAt(t) ("C#", "G#m", ...). wav(L, R, file) writes 16-bit stereo at RATE.
 import fs from 'node:fs';
 export const RATE = 24000;
@@ -12,7 +12,7 @@ export function tine(L, R, t0, freq, vel, cut, gain) {
     s *= Math.min(1, t / 0.003) * vel * gain; const rem = cut - (t0 + t); if (rem < 0.03) s *= Math.max(0, rem / 0.03);
     if (o + i < L.length) { L[o + i] += s; R[o + i] += s; } }
 }
-const VOW = { hum: [[300, 1, 90], [870, 0.35, 120], [2250, 0.08, 200]], ah: [[700, 1, 110], [1220, 0.6, 130], [2600, 0.2, 220]] };
+const VOW = { hum: [[300, 1, 90], [870, 0.35, 120], [2250, 0.08, 200]], ah: [[700, 1, 110], [1220, 0.6, 130], [2600, 0.2, 220]], oo: [[330, 1, 80], [620, 0.45, 100], [2400, 0.05, 200]] };
 const hsh = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 export function wav(L, R, file) {
   let pk = 1e-9; for (let i = 0; i < L.length; i++) pk = Math.max(pk, Math.abs(L[i]), Math.abs(R[i]));
@@ -34,14 +34,15 @@ export function choir(L, R, list, n, chordAt) {
     const det = 1 + (hsh(vi + 1) - 0.5) * 0.008, vph = hsh(vi + 7) * Math.PI * 2, vrate = 4.6 + hsh(vi + 3) * 0.9;
     let ph = 0, f0 = 0, tgt = 0, amps = [], lp = 0;
     for (let i = o0; i < o1; i++) { const t = i / RATE;
-      if ((i - o0) % 256 === 0) { const pc = triad(chordAt(t))[c.deg];
-        let m = c.center - (((c.center - pc) % 12) + 12) % 12; if (c.center - m > 6) m += 12;
+      if ((i - o0) % 256 === 0) { let m;
+        if (c.midiAt) { const x = c.midiAt(t); m = x == null ? (f0 ? 69 + 12 * Math.log2(f0 / det / 440) : c.center) : x + 12 * Math.round((c.center - x) / 12); }   // a tune voice: follows given notes, kept near its centre
+        else { const pc = triad(chordAt(t))[c.deg]; m = c.center - (((c.center - pc) % 12) + 12) % 12; if (c.center - m > 6) m += 12; }
         tgt = 440 * 2 ** ((m - 69) / 12) * det; if (!f0) f0 = tgt;
         const nh = Math.max(1, Math.min(24, Math.floor(9000 / f0))); amps = []; let ss = 0;
         for (let k = 1; k <= nh; k++) { let g = 0.04; for (const [Fq, w, bw] of VOW[c.kind]) g += w / (1 + ((k * f0 - Fq) / bw) ** 2); const v = g / k; amps.push(v); ss += v * v; }
         const nm = 1 / Math.sqrt(ss); amps = amps.map(v => v * nm); }
       f0 += (tgt - f0) * 0.0006;
-      const env = Math.min(1, (t - t0) / fade) * Math.min(1, (t1 - t) / fade), fv = f0 * (1 + 0.006 * Math.sin(2 * Math.PI * vrate * t + vph) * Math.min(1, (t - t0) / 1.2));
+      const env = Math.min(1, (t - t0) / fade) * Math.min(1, (t1 - t) / fade) * (c.gate ? c.gate(t) : 1), fv = f0 * (1 + 0.006 * Math.sin(2 * Math.PI * vrate * t + vph) * Math.min(1, (t - t0) / 1.2));
       ph = (ph + fv / RATE) % 1; let s = 0; for (let k = 0; k < amps.length; k++) s += amps[k] * Math.sin(2 * Math.PI * (k + 1) * ph);
       lp += (rnd() - lp) * 0.08; s = (s + lp * 0.12) * amp * env;
       L[i] += s * gl * 1.3; R[i] += s * gr * 1.3;
