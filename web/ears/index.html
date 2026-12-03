@@ -114,6 +114,7 @@ $('vio').onclick = async () => {
   stop(); vio.pause(); $('vio').disabled = true; $('vstatus').textContent = 'the violin is playing it on the GPU…'; const t = performance.now();
   try { const r = await (await fetch('api/violin', { method: 'POST', body: JSON.stringify({ source: $('src').value }) })).json();
     if (r.error) throw new Error(r.error);
+    if (!R || R.source !== r.detected.source) { R = r.detected; show(); }   // the original and the notes come with it
     const blob = await (await fetch(r.url + '?' + Date.now())).blob(); vio.src = URL.createObjectURL(blob); $('pVio').disabled = $('pBoth').disabled = false;   // whole file first: phones need it
     $('vstatus').textContent = `violin made in ${((performance.now() - t) / 1000).toFixed(1)} s (GPU ${(r.ms / 1000).toFixed(1)} s for ${r.seconds} s of music, ${r.notes} notes)`;
   } catch (e) { $('vstatus').textContent = e.message; }

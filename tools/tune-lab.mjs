@@ -90,7 +90,7 @@ http.createServer(async (req, res) => {
       const key = JSON.parse(b || '{}').source, d = LAST[key] || await detect(key);
       let r; try { r = await fetch(VIOLIN_URL + '/violin', { method: 'POST', body: JSON.stringify({ melody: d.melody, seconds: d.seconds, out: WORK + key + '-violin.wav' }), signal: AbortSignal.timeout(60000) }); }
       catch { return json(503, { error: 'the violin model is still being installed on the GPU (DDSP solo violin); try again in a few minutes' }); }
-      const v = await r.json(); if (v.error) return json(500, v); return json(200, { ...v, url: 'api/audio/' + key + '-violin.wav' }); }
+      const v = await r.json(); if (v.error) return json(500, v); return json(200, { ...v, url: 'api/audio/' + key + '-violin.wav', detected: d }); }
     if (p.startsWith('/api/audio/')) { const f = WORK + p.slice(11).replace(/[^a-z0-9.-]/gi, ''); if (!fs.existsSync(f)) return json(404, { error: 'no audio yet' });
       res.writeHead(200, { 'content-type': 'audio/wav', 'cache-control': 'no-store' }); return fs.createReadStream(f).pipe(res); }
     if (p === '/api/sources') return json(200, Object.entries(SOURCES).map(([k, s]) => ({ key: k, name: s.name, url: s.url, truth: s.truth })));
