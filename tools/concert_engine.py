@@ -31,6 +31,31 @@ PREROLL = 0.03          # a bowed/blown note speaks a little after it starts: st
 
 def sect_for(j): return FORM[j] if j < len(FORM) else AFTER[(j - len(FORM)) % len(AFTER)]
 
+# ---------------------------------------------------------------- the feel (design: Feel) ----------------------------------
+def norm_feel(feel):
+    """a feel (any dict, every key optional) -> the settings the engine uses; unknown keys are dropped, values are clamped, missing keys
+    mean today's behaviour (variety 0 = the same arrangement every time)"""
+    f = feel if isinstance(feel, dict) else {}
+    def num(k, lo, hi, d):
+        try: return float(min(hi, max(lo, float(f[k]))))
+        except (KeyError, TypeError, ValueError): return d
+    def pick(k, ok, d): return f[k] if f.get(k) in ok else d
+    form = [x for x in f.get('form', []) if x in SECTIONS] if isinstance(f.get('form'), list) else []
+    mute = [x for x in f.get('mute', []) if x in ROLES] if isinstance(f.get('mute'), list) else []
+    try: seed = int(f.get('seed', 0)) % (2 ** 31)
+    except (TypeError, ValueError): seed = 0
+    return {'form': form or list(FORM), 'mute': mute, 'intensity': num('intensity', 0.4, 1.3, 1.0), 'style': pick('style', ('auto', 'waltz', 'legato'), 'auto'),
+            'harmony': pick('harmony', ('auto', 'bright', 'dark'), 'auto'), 'reverb': num('reverb', 0.15, 0.8, 0.42), 'drone': bool(f.get('drone', True)),
+            'variety': num('variety', 0.0, 1.0, 0.0), 'seed': seed}
+
+def form_order(form, variety, seed):
+    """the sections in order: with probability variety two neighbouring sections after the first swap (the first never moves)"""
+    order = list(form)
+    if variety > 0 and len(order) >= 3:
+        rng = np.random.default_rng(seed * 7919)
+        if rng.random() < variety: i = int(rng.integers(1, len(order) - 1)); order[i], order[i + 1] = order[i + 1], order[i]
+    return order
+
 # ---------------------------------------------------------------- music analysis (pure functions, template time) ---------
 def onset_clusters(notes, tol=0.03):
     out = []
@@ -99,7 +124,7 @@ def find_loop(notes, t_from, t_to, lo=3.0, hi=45.0):
     L = float(cands[int(np.argmax(ms))]); m, mass = match(L)
     return {'L': L, 'score': float(top), 'match': float(m), 'evidence': float(t_to - t_from - L)}
 
-def analyse(tmpl, L, beat):
+def analyse(tmpl, L, beat, harmony='auto'):
     """the template loop -> beats, meter, bars, key, chords per bar, the melody line"""
     p = beat['period']; oc = onset_clusters(tmpl)
     t = np.array([o[0] for o in oc]); w = np.array([o[1] for o in oc])
@@ -136,7 +161,9 @@ def analyse(tmpl, L, beat):
         if W <= 0: chords.append(prev); continue
         def sc(i):
             T = tri[i]; held = sum(wv[q] for q in T); clash = sum(wv[q] for q in range(12) if q not in T and any((q - x) % 12 in (1, 11) for x in T))
-            return held - 1.2 * clash + W * (0.1 * (i == prev) + 0.06 * (i in (0, 3, 4)) + 0.1 * (wv[T[0]] > 0))
+            minor = (T[1] - T[0]) % 12 == 3
+            bias = 0.12 * W * ((1 if minor else -1) if harmony == 'dark' else (-1 if minor else 1) if harmony == 'bright' else 0)   # the feel's lean toward minor or major chords
+            return held - 1.2 * clash + W * (0.1 * (i == prev) + 0.06 * (i in (0, 3, 4)) + 0.1 * (wv[T[0]] > 0)) + bias
         prev = max(ok, key=sc); chords.append(prev)
     # the melody: the top note of each onset, then its long notes and the notes on beats (the box keeps the fast ones)
     tops = []
@@ -150,19 +177,23 @@ def analyse(tmpl, L, beat):
     return {'beat': p, 'pulse': pulse, 'phase': float(ph), 'beats': [float(b) for b in beats], 'meter': meter, 'bars': bars, 'tonic': tonic, 'mode': mode, 'scale': scale,
             'tri': tri, 'chords': chords, 'melody': mel, 'L': L}
 
-def voicing(pcs, prev, lo, hi, n=3):
+def voicing_ranked(pcs, prev, lo, hi, n=3):
+    """every voicing of the chord, the one that moves the least first"""
     import itertools
     opts = [[m for m in range(lo, hi + 1) if m % 12 == pc] for pc in pcs[:n]]
-    best, bc = None, 1e9
+    found = []
     for combo in itertools.product(*opts):
         v = sorted(combo)
         if len(set(v)) < len(v): continue
-        c = sum(abs(a - b) for a, b in zip(v, prev)) + sum(4 for a, b in zip(v, v[1:]) if b - a < 3)
-        if c < bc: best, bc = v, c
-    return best or prev
+        found.append((sum(abs(a - b) for a, b in zip(v, prev)) + sum(4 for a, b in zip(v, v[1:]) if b - a < 3), v))
+    found.sort(key=lambda x: x[0])
+    return [v for _, v in found] or [prev]
 
-def arrange(A, section, style, intensity, mute, th0, th1):
-    """lines of notes for template times [th0, th1) (within one loop) -> {role: [lines: [notes {t, end, midi, amp, legato}]]}"""
+def voicing(pcs, prev, lo, hi, n=3): return voicing_ranked(pcs, prev, lo, hi, n)[0]
+
+def arrange(A, section, style, intensity, mute, th0, th1, rng=None, variety=0.0):
+    """lines of notes for template times [th0, th1) (within one loop) -> {role: [lines: [notes {t, end, midi, amp, legato}]]}.
+    rng (numpy Generator) + variety make the choices vary, repeatably; without rng the arrangement is always the same."""
     roles, I, sstyle = SECTIONS[section]
     style = style or sstyle; I = max(0.15, min(1.0, intensity if intensity is not None else I))
     if A['meter'] != 3 and style == 'waltz': style = 'legato'
@@ -174,7 +205,8 @@ def arrange(A, section, style, intensity, mute, th0, th1):
     if 'strings' in roles:
         prev = [60, 64, 67]; lines = [[], [], []]
         for (a, b), c in zip(bars, chords):
-            v = voicing(tri[c], prev, 55, 76); prev = v
+            vs = voicing_ranked(tri[c], prev, 55, 76)
+            v = vs[int(rng.integers(min(3, len(vs))))] if rng is not None and rng.random() < variety else vs[0]; prev = v
             if style == 'waltz':
                 for k in (1, 2):
                     s = a + k * p
@@ -195,7 +227,7 @@ def arrange(A, section, style, intensity, mute, th0, th1):
             else: s0, s1 = clipn(a, b); leg = True
             if s1 - s0 > 0.06: line.append({'t': s0, 'end': s1, 'midi': m, 'amp': 0.35 + 0.5 * I + ramp(a), 'legato': leg})
             # a passing note on the bar's last beat, toward the next root (legato style only)
-            if style != 'waltz' and j + 1 < len(bars) and b - a > 2 * p:
+            if style != 'waltz' and j + 1 < len(bars) and b - a > 2 * p and (rng is None or rng.random() < 0.5 + variety / 2):
                 nr = tri[chords[j + 1]][0]; nm = min((x for x in range(43, 56) if x % 12 == nr), key=lambda x: abs(x - m))
                 if abs(nm - m) >= 3:
                     step = [x for x in range(min(m, nm) + 1, max(m, nm)) if x % 12 in scale]
@@ -223,7 +255,8 @@ def arrange(A, section, style, intensity, mute, th0, th1):
         for (a, b), c in zip(bars, chords):
             bm = bar_mel(a, b); floor = bm[0] + 3 if bm else 74
             cands = [x for x in range(max(74, floor), 92) if x % 12 in tri[c]] or [x for x in range(74, 92) if x % 12 in tri[c]]
-            m = min(cands, key=lambda x: abs(x - prev)); prev = m; s0, s1 = clipn(a, b)
+            near = sorted(cands, key=lambda x: abs(x - prev))
+            m = near[1] if rng is not None and len(near) > 1 and rng.random() < variety / 2 else near[0]; prev = m; s0, s1 = clipn(a, b)
             if s1 - s0 > 0.06: line.append({'t': s0, 'end': s1, 'midi': m, 'amp': 0.3 + 0.45 * I + ramp(a), 'legato': True})
         out['flute'] = [line]
     if 'inner' in roles:
@@ -244,8 +277,9 @@ def arrange(A, section, style, intensity, mute, th0, th1):
 
 # ---------------------------------------------------------------- the engine ----------------------------------------------
 class Engine:
-    def __init__(self, detect, render, write, block_path, live=True):
+    def __init__(self, detect, render, write, block_path, live=True, feel=None):
         self.detect, self.render, self.write, self.block_path, self.live = detect, render, write, block_path, live
+        self.feel = norm_feel(feel); self.order = form_order(self.feel['form'], self.feel['variety'], self.feel['seed'])
         self.lock = threading.RLock(); self.overrides = {}; self.block_id = 0; self.queue = []; self.qcv = threading.Condition()
         self.tick = 0.5 if live else 2.5     # how often the planner runs (live: timer; rehearsal: one feed)
         self.rend = {}                      # render time estimate (ms): exponential average per number of instrument lines
@@ -346,7 +380,7 @@ class Engine:
         tmpl = [{'t': n['t'] - c0, 'end': n['end'] - c0, 'midi': n['midi'], 'amp': n['amp']} for n in hist if c0 <= n['t'] < c0 + L]
         beat = self.beat or find_beat(tmpl) or {'period': 0.5, 'phase': 0.0}
         self.loop = {'L': L, 'c0': c0, 'score': lp['score'], 'match': lp['match'], 'at': t_end}
-        self.A = analyse(tmpl, L, beat); self.tmpl = tmpl
+        self.A = analyse(tmpl, L, beat, self.feel['harmony']); self.tmpl = tmpl; self.lbeat = beat
         self.clock = {'th': 0.0, 't': c0, 's': 1.0, 'ds': 0.0}
         self.state = 'locked'; self.matches = []
         self.follow([n for n in hist if n['t'] >= c0 + L], t_end)
@@ -430,7 +464,7 @@ class Engine:
             lead = self.render_est(3) + 2.5                                    # a drone block is 3 lines (strings)
             if self.plan_end is None or self.plan_end < t_now + lead - 0.6:
                 s = t_now + lead; self.plan_end = s + ((self.beat['phase'] - s) % p)
-            while self.plan_end - t_now < max(4.5, lead + self.tick + 3.0):
+            while self.feel['drone'] and self.plan_end - t_now < max(4.5, lead + self.tick + 3.0):
                 self.make_drone(self.plan_end, n * p); self.plan_end += n * p
         elif self.state == 'locked':
             L = self.loop['L']
@@ -464,8 +498,24 @@ class Engine:
             if a >= tau: return a
         return self.A['L']
 
+    def sect(self, j):
+        """the section of loop j under the feel's form; after the form, its last three go round (variety: the next one is picked at random)"""
+        f = self.feel
+        if j < len(self.order): return self.order[j]
+        tail = f['form'][-3:]
+        if f['variety'] > 0 and np.random.default_rng(f['seed'] * 7919 + j).random() < f['variety']: return tail[int(np.random.default_rng([f['seed'] * 7919 + j, 3]).integers(len(tail)))]
+        return tail[(j - len(f['form'])) % len(tail)]
+
     def section(self):
-        return self.overrides.get('section') or sect_for(self.j)
+        return self.overrides.get('section') or self.sect(self.j)
+
+    def set_feel(self, feel):
+        """change the feel; the chords are re-fitted at once when the loop is already found"""
+        with self.lock:
+            self.feel = norm_feel(feel); f = self.feel; self.order = form_order(f['form'], f['variety'], f['seed'])
+            if self.A is not None: self.A = analyse(self.tmpl, self.loop['L'], self.lbeat, f['harmony'])
+            self.ending = None                                          # re-rendered with the new reverb
+            return self.status()
 
     def make_drone(self, start, dur):
         tonic = self.key[0]; root = min((x for x in range(52, 64) if x % 12 == tonic), key=lambda x: abs(x - 57))
@@ -476,8 +526,12 @@ class Engine:
 
     def block_parts(self, th0, th1):
         L = self.loop['L']; k = math.floor(th0 / L + 1e-6); a, b = th0 - k * L, th1 - k * L
-        o = self.overrides; sec = self.section()
-        return arrange(self.A, sec, o.get('style'), (SECTIONS[sec][1] + o.get('intensity_offset', 0)) if 'intensity' not in o else o['intensity'], o.get('mute'), a, b)
+        o = self.overrides; sec = self.section(); f = self.feel; v = f['variety']
+        style = o.get('style') or (None if f['style'] == 'auto' else f['style'])
+        if style is None and v > 0 and np.random.default_rng([f['seed'] * 7919 + self.j, 7]).random() < 0.3 * v: style = 'legato' if SECTIONS[sec][2] == 'waltz' else 'waltz'   # one flip per section's loop
+        inten = o['intensity'] if 'intensity' in o else (SECTIONS[sec][1] + o.get('intensity_offset', 0)) * f['intensity']
+        rng = np.random.default_rng(f['seed'] * 7919 + self.block_id + 1) if v > 0 else None          # this block's number
+        return arrange(self.A, sec, style, inten, list(f['mute']) + list(o.get('mute') or []), a, b, rng, v)
 
     def make_block(self, th0, th1, parts=None):
         L = self.loop['L']; k = math.floor(th0 / L + 1e-6); sec = self.section()
@@ -494,7 +548,7 @@ class Engine:
         lines = {'strings': [[{'t': 0, 'end': d, 'midi': m, 'amp': 0.6, 'legato': True, 'swell': True}] for m in v],
                  'bass': [[{'t': 0, 'end': d, 'midi': root, 'amp': 0.65, 'legato': True}]], 'flute': [[{'t': 0, 'end': d - 0.5, 'midi': top, 'amp': 0.55, 'legato': True}]],
                  'inner': [[{'t': 0, 'end': d, 'midi': min((x for x in range(64, 80) if x % 12 == T[1]), key=lambda x: abs(x - 70)), 'amp': 0.5, 'legato': True}]]}
-        audio, meta = self.render(lines, d, 2.5, fade_out=True)
+        audio, meta = self.render(lines, d, 2.5, fade_out=True, reverb=self.feel['reverb'])
         self.ending = {'key': (A['tonic'], A['mode']), 'audio': audio, 'meta': meta, 'dur': d}
 
     def emit_ending(self, t):
@@ -513,7 +567,7 @@ class Engine:
 
     def work(self, job):
         blk, lines, dur, bid = job; t0 = time.time()
-        audio, meta = self.render(lines, dur, 1.8)
+        audio, meta = self.render(lines, dur, 1.8, reverb=self.feel['reverb'])
         path = self.block_path(bid); self.write(path, audio)
         blk.update(meta); blk['path'] = path; blk['render_ms'] = int((time.time() - t0) * 1000); blk['ready'] = time.time()
         with self.lock: self.note_render(blk['n_lines'], blk['render_ms'])
@@ -542,7 +596,7 @@ class Engine:
                 'loop': self.loop and {'seconds': round(self.loop['L'], 3), 'match': round(self.loop['match'], 2), 'found_at': round(self.loop['at'], 1)},
                 'meter': A and A['meter'], 'chords': A and [NAMES[A['tri'][c][0]] + ('m' if (A['tri'][c][1] - A['tri'][c][0]) % 12 == 3 else '') for c in A['chords']],
                 'tempo': self.clock and round(1 / self.clock['s'], 3), 'follow_fit': self.fit and round(self.fit, 2), 'section': self.section() if self.state == 'locked' else self.state,
-                'loop_count': self.j, 'overrides': self.overrides, 'blocks': len([b for b in self.blocks if b.get('kind') == 'music']),
+                'loop_count': self.j, 'overrides': self.overrides, 'feel': self.feel, 'blocks': len([b for b in self.blocks if b.get('kind') == 'music']),
                 'log': [f'{t:.1f}s {m}' for t, m in self.log[-8:]]}
 
     def blocks_after(self, after):
@@ -573,9 +627,11 @@ def box_stream(path, seconds, rundown, load):
         s = np.concatenate([s] + out + [np.zeros(int(6 * SR), np.float32)]); rates += ['1.00->0.75']
     return s, rates
 
-def rehearse(make_engine, path, out, write_room, load, detect_all, seconds=80, rundown=True, chunk=2.5, out_sr=32000):
+def rehearse(make_engine, path, out, write_room, load, detect_all, seconds=80, rundown=True, chunk=2.5, out_sr=32000, feel=None):
     box, rates = box_stream(path, seconds, rundown, load)
-    eng = make_engine(); eng.tick = chunk; t = 0.0; feeds = []; total = len(box) / SR
+    eng = make_engine()
+    if feel is not None: eng.set_feel(feel)
+    eng.tick = chunk; t = 0.0; feeds = []; total = len(box) / SR
     while t + chunk <= total + 1e-6:
         a = time.time(); eng.feed(box[int(t * SR):int((t + chunk) * SR)], t); feeds.append(time.time() - a); t += chunk
     # assemble what the room hears: the box + every block that was ready in time (cut where the box stopped)

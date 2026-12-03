@@ -23,7 +23,7 @@ Status note: tasks 1–8 were written by hand (another AI coding assistant) on D
 - [ ] 11. **Unit tests** `test/concert_engine_test.py` (plain asserts, runnable with the ddsp venv python): find_beat on a
   synthetic 0.5 s grid (±2 ms), find_loop on a repeated random note pattern (±10 ms), analyse picks I–IV–V–I on a
   synthetic cadence, voicing moves the least, the clock follows a synthetic 10% slow-down within 1%. _R2, R3, R4_
-- [ ] 12. **Feel + variety in the engine (R10, R11).** Per design "Feel": `tools/concert_engine.py` (feel in Engine,
+- [x] 12. **Feel + variety in the engine (R10, R11).** (built by Kiro; rehearsal checks run by Claude: dark+no trumpet+variety 1 → late 0, gap 0, no trumpet, minor-leaning chords) Per design "Feel": `tools/concert_engine.py` (feel in Engine,
   set_feel, form/mute/intensity/style/harmony/drone/variety/seed, seeded variety in arrange and the form; feel in status;
   `rehearse(..., feel=None)` passes it to the engine) and `tools/violin-worker.py` (`render_block(..., reverb=)`, feel on
   `/engine/start` and `/engine/rehearse`). Test file `test/concert_feel_test.py` (plain asserts, run with

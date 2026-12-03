@@ -341,7 +341,7 @@ def calibrate():
             y = play2([{'t': 0.1, 'end': 2.4, 'midi': m, 'amp': 0.6, 'legato': False}], 2.6, inst)
             CAL[inst] = 0.05 / (np.sqrt((y[int(0.3 * SR):int(2.3 * SR)] ** 2).mean()) + 1e-9)
 
-def render_block(lines, seconds, tail=1.8, fade_out=False):
+def render_block(lines, seconds, tail=1.8, fade_out=False, reverb=0.42):
     N = int((seconds + tail) * SR); mix = np.zeros((N, 2), np.float32); stems = {}
     for role, ls in lines.items():
         inst, board, color, pan, gain = CE.ROLES[role]
@@ -352,7 +352,7 @@ def render_block(lines, seconds, tail=1.8, fade_out=False):
             th = (pj + 1) * np.pi / 4; mix[:, 0] += y * np.cos(th); mix[:, 1] += y * np.sin(th)
             stems[role] = stems.get(role, 0) + y
     wet = np.stack([fftconvolve(mix[:, c], IR[:, c])[:N] for c in range(2)], 1)
-    out = mix * 0.85 + wet * 0.42
+    out = mix * 0.85 + wet * reverb
     if fade_out: f = np.ones(N, np.float32); k = int(2.5 * SR); f[-k:] = np.linspace(1, 0, k) ** 2; out *= f[:, None]
     out = np.tanh(out * 1.6) / 1.6                                              # a gentle limiter, never clips
     fps = 10; nfr = int((seconds + tail) * fps); env = {}
@@ -383,7 +383,7 @@ def load16(path):
     return np.concatenate(o).astype(np.float32)
 
 def write_block(path, audio): sf.write(path, audio, SR, subtype='PCM_16')
-def make_engine(live=True, prefix='engine'): return CE.Engine(detect, render_block, write_block, lambda i: os.path.join(LAB, f'{prefix}-{i % 40}.wav'), live=live)
+def make_engine(live=True, prefix='engine', feel=None): return CE.Engine(detect, render_block, write_block, lambda i: os.path.join(LAB, f'{prefix}-{i % 40}.wav'), live=live, feel=feel)
 ENGINE = None
 
 class H(BaseHTTPRequestHandler):
@@ -420,7 +420,7 @@ class H(BaseHTTPRequestHandler):
         from urllib.parse import urlparse, parse_qs
         u = urlparse(self.path); q = parse_qs(u.query); op = u.path[len('/engine/'):]
         try:
-            if op == 'start': ENGINE = make_engine(live=True); return self.send_json(200, ENGINE.status())
+            if op == 'start': ENGINE = make_engine(live=True, feel=(json.loads(raw or b'{}') or {}).get('feel')); return self.send_json(200, ENGINE.status())
             if ENGINE is None: ENGINE = make_engine(live=True)
             if op == 'feed':
                 x, sr = sf.read(io.BytesIO(raw), dtype='float32')
@@ -431,7 +431,7 @@ class H(BaseHTTPRequestHandler):
             if op == 'rehearse':
                 b = json.loads(raw or b'{}'); t0 = time.time()
                 r = CE.rehearse(lambda: make_engine(live=False, prefix='rehearse'), b['box'], b['out'], lambda p, a, r=SR: sf.write(p, a, r, subtype='PCM_16'), load16,
-                                lambda x: detect(x), seconds=float(b.get('seconds', 80)), rundown=bool(b.get('rundown', True)))
+                                lambda x: detect(x), seconds=float(b.get('seconds', 80)), rundown=bool(b.get('rundown', True)), feel=b.get('feel'))
                 r['ms'] = int((time.time() - t0) * 1000); return self.send_json(200, r)
             return self.send_json(404, {'error': 'unknown op'})
         except Exception as e:
