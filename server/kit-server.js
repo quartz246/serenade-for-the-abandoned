@@ -20,7 +20,6 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SAVED = ROOT + 'data/recipes/';
 const LOG = ROOT + 'data/kit_make.jsonl';
 const ENGINE = readFileSync(ROOT + 'kit/host/recipe.js', 'utf8');
-const RELAY = process.env.BOARD_RELAY || 'http://10.77.0.11:8399';
 
 export function attachKit({ say = () => {} } = {}) {
   mkdirSync(SAVED, { recursive: true });
@@ -37,7 +36,7 @@ export function attachKit({ say = () => {} } = {}) {
     return e;
   };
   setInterval(() => { for (const r of ears) { try { r.write(': still here\n\n'); } catch {} } }, 20000).unref();
-  const fleet = sim ? null : new Fleet({ boards: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [n, {}])), relay: RELAY });
+  const fleet = sim ? null : Fleet.real();
   const runner = fleet ? new Runner(fleet, { say: (t, r) => speak(t, r && r.name), log: (m) => console.log('kit:', m) }) : null;
   if (runner) {
     for (const f of readdirSync(SAVED).filter((x) => x.endsWith('.json'))) { try { runner.add(JSON.parse(readFileSync(SAVED + f, 'utf8'))); } catch (e) { console.log('kit: skipped', f, e.message); } }

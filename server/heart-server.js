@@ -16,11 +16,10 @@ import { STRIP_LOCK } from '../kit/host/runner.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const LOG = ROOT + 'data/serenade_log.jsonl';
-const RELAY = process.env.BOARD_RELAY || 'http://10.77.0.11:8399';
 const SIM = process.env.HEART_SIM === '1';          // never touch any boards (tests)
 // The boards, through the Resurrection Kit: real ones via the relay, or KIT_SIM=1 for seven simulated boards on this machine.
 const openFleet = () => SIM ? Promise.resolve(null) : process.env.KIT_SIM === '1' ? Fleet.sim({ basePort: +process.env.KIT_SIM_PORT || 8300 })
-  : Promise.resolve(new Fleet({ boards: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [n, {}])), relay: RELAY }));
+  : Promise.resolve(Fleet.real());
 
 export function attachHeart() {
   const rules = loadRules();

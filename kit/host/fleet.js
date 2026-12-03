@@ -29,6 +29,13 @@ export class Fleet {
   }
 
   // A simulated row: the real board program (boardd.js) runs here, drawing its strip in memory.
+  // the real row for a hub: BOARD_RELAY set -> through that relay; otherwise straight to the IPs in boards/boards.json
+  static real(env = process.env) {
+    const nums = [1, 2, 3, 4, 5, 6, 7];
+    if (env.BOARD_RELAY) return new Fleet({ boards: Object.fromEntries(nums.map((n) => [n, {}])), relay: env.BOARD_RELAY });
+    let file = {}; try { file = JSON.parse(readFileSync(env.KIT_BOARDS || new URL('../../boards/boards.json', import.meta.url), 'utf8')); } catch {}
+    return new Fleet({ boards: Object.fromEntries(nums.map((n) => [n, { ip: (file[n] && file[n].ip) || '0.0.0.0' }])) });
+  }
   static async sim({ count = 7, basePort = 8300, stripOn = [1] } = {}) {
     const { create } = require('../board/boardd.js');
     const boards = {}, sims = [];
