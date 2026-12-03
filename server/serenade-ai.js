@@ -1,28 +1,50 @@
-// The boards' agents for Serenade for the Abandoned. Claude (Sonnet 5.5) stands in for Kiro agents.
+// The boards' agents for Serenade for the Abandoned. They think with Kiro (kiro-cli headless, no-tools agent serenade-voice);
+// if Kiro fails a call, that call falls back to Claude, and every call is logged with its provider (data/agent_calls.jsonl).
+// The provider follows the switch on /minds/ (data/brain.json, the same one the board agents use).
 // Each board writes (1) a note to the next board about what its organ senses, and (2) its own sung part, live.
 // The voice rules come from .kiro/steering/serenade.md, the same file that sets the wake/sleep order.
 import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const MODEL = process.env.SERENADE_MODEL || 'claude-sonnet-5-5';
 const CWD = process.env.GHOST_CWD || '/tmp/scratch/ghost-cwd';
 mkdirSync(CWD, { recursive: true });
 const OFFLINE = process.env.MYSTERY_AI === 'test' || process.env.SERENADE_AI === 'off';
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const KIRO = process.env.KIRO_BIN || (process.env.HOME + '/.local/bin/kiro-cli');
+const CALLS = ROOT + 'data/agent_calls.jsonl';
+export const calls = [];                          // the last model calls: {at, provider, ms, ok, what, fellBack}
+const provider = () => { try { return JSON.parse(readFileSync(ROOT + 'data/brain.json', 'utf8')).provider || 'kiro'; } catch { return 'kiro'; } };
 const STEERING = fileURLToPath(new URL('../.kiro/steering/serenade.md', import.meta.url));
 const steer = () => { const md = readFileSync(STEERING, 'utf8'); return md.slice(0, md.indexOf('```json')).replace(/^---[\s\S]*?---/, '').trim(); };
 
-function claude(system, prompt, timeoutMs = 20000) {
-  if (OFFLINE) return Promise.resolve(null);
+function run(bin, args, input, cwd, timeoutMs) {
   return new Promise((resolve) => {
-    const p = spawn('claude', ['-p', '--model', MODEL, '--tools', '', '--no-session-persistence', '--setting-sources', 'local', '--system-prompt', system], { cwd: CWD, stdio: ['pipe', 'pipe', 'ignore'] });
+    let p; try { p = spawn(bin, args, { cwd, stdio: ['pipe', 'pipe', 'ignore'] }); } catch { return resolve(null); }
     let out = '';
     const t = setTimeout(() => { try { p.kill('SIGKILL'); } catch {} resolve(null); }, timeoutMs);
+    p.on('error', () => { clearTimeout(t); resolve(null); });
     p.stdout.on('data', (d) => (out += d));
-    p.on('close', () => { clearTimeout(t); resolve(out.trim() || null); });
-    p.stdin.end(prompt);
+    p.on('close', (code) => { clearTimeout(t); out = out.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/^>\s?/, '').trim(); resolve(code === 0 && out && !/^API Error/.test(out) ? out : null); });
+    p.stdin.end(input);
   });
 }
+const claudeRaw = (model, system, prompt, timeoutMs) => run('claude', ['-p', '--model', model, '--tools', '', '--no-session-persistence', '--setting-sources', 'local', '--system-prompt', system], prompt, CWD, timeoutMs);
+const kiroRaw = (system, prompt, timeoutMs) => run(KIRO, ['chat', '--no-interactive', '--agent', 'serenade-voice'], `${system}\n\n---\n\n${prompt}`, ROOT, timeoutMs);
+// one model call: Kiro first (when the switch says kiro), Claude if Kiro fails; logged either way
+async function think(system, prompt, { model = MODEL, timeoutMs = 20000, what = '' } = {}) {
+  if (OFFLINE) return null;
+  const t0 = Date.now(), want = provider();
+  let out = null, used = want, fellBack = false;
+  if (want === 'kiro') { out = await kiroRaw(system, prompt, Math.max(timeoutMs, 45000)); if (!out) { fellBack = true; used = 'claude'; } }
+  if (!out) out = await claudeRaw(model, system, prompt, timeoutMs);
+  const e = { at: new Date(t0).toISOString(), provider: used, ms: Date.now() - t0, ok: !!out, what, ...(fellBack ? { fellBack: 'kiro failed' } : {}) };
+  calls.push(e); if (calls.length > 50) calls.shift();
+  try { appendFileSync(CALLS, JSON.stringify(e) + '\n'); } catch {}
+  return out;
+}
+const claude = (system, prompt, timeoutMs = 20000, what = '') => think(system, prompt, { timeoutMs, what });
 const clean = (s) => String(s || '').replace(/[*_#`"“”]/g, '').replace(/\s+/g, ' ').trim().slice(0, 220);
 // what each board senses, in its own words. The real readings come in ctx.senses (null = that sensor is not reporting).
 const pct = (x) => Math.round(x * 100);
@@ -60,7 +82,7 @@ export async function writeNote(organ, toOrgan, ctx) {
   const to = toOrgan ? cap(toOrgan) : 'Everyone';
   const system = `${steer()}\n\nYou are the ${organ.toUpperCase()} board, one of seven old Intel Galileo computers that have just been woken by a wind-up music box. Write ONE note to ${to}. One or two short sentences, under 28 words. No quotes, no stage directions.`;
   const prompt = `Right now ${senseLine(organ, ctx)}.${ctx.prev ? ` The note you received: "${ctx.prev}"` : ''} Write your note to ${to}.`;
-  const r = clean(await claude(system, prompt));
+  const r = clean(await claude(system, prompt, 20000, `note ${organ}`));
   return r && r.length > 8 ? r : FALLBACK[organ](to);
 }
 
@@ -82,22 +104,10 @@ export async function writePart(organ, timbre, ctx) {
   const prompt = t
     ? `The music box's tune, as the ears heard it (scale degrees of ${t.keyName}, in order): ${t.degrees.join(' ')}. About ${t.bpm} beats a minute. Parts the other boards wrote: ${JSON.stringify(ctx.others || {})}. Write your part to play along.`
     : `Spring at ${Math.round(ctx.spring * 100)}%. ${ctx.mood || ''} Earlier parts tonight: ${JSON.stringify(ctx.others || {})}. Write a part that answers them.`;
-  const raw = await claude(system, prompt);
-  try { const p = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).part; if (validPart(p)) return { part: p, by: 'agent' }; } catch {}
+  const raw = await claude(system, prompt, 20000, `part ${organ}`);
+  try { const p = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).part; if (validPart(p)) return { part: p, by: (calls.at(-1) || {}).provider || 'agent' }; } catch {}
   return { part: fallbackPart(organ, ctx.seed || Date.now() % 1000), by: 'fallback' };
 }
 
 // one agent call with any system prompt (the scene: boards talking with a person). Returns the raw text or null.
-export const askAgent = (system, prompt, { model, timeoutMs = 25000 } = {}) => (model && model !== MODEL)
-  ? claudeWith(model, system, prompt, timeoutMs) : claude(system, prompt, timeoutMs);
-function claudeWith(model, system, prompt, timeoutMs) {
-  if (OFFLINE) return Promise.resolve(null);
-  return new Promise((resolve) => {
-    const p = spawn('claude', ['-p', '--model', model, '--tools', '', '--no-session-persistence', '--setting-sources', 'local', '--system-prompt', system], { cwd: CWD, stdio: ['pipe', 'pipe', 'ignore'] });
-    let out = '';
-    const t = setTimeout(() => { try { p.kill('SIGKILL'); } catch {} resolve(null); }, timeoutMs);
-    p.stdout.on('data', (d) => (out += d));
-    p.on('close', () => { clearTimeout(t); resolve(out.trim() || null); });
-    p.stdin.end(prompt);
-  });
-}
+export const askAgent = (system, prompt, { model, timeoutMs = 25000, what = 'scene' } = {}) => think(system, prompt, { model: model || MODEL, timeoutMs, what });

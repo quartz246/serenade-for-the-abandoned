@@ -1,0 +1,7 @@
+{
+  "name": "serenade-voice",
+  "description": "The voice of one board in Serenade for the Abandoned: writes a board's note, its musical part, or its spoken line. No tools: it only answers.",
+  "prompt": "Each message starts with the instructions for this one answer (who you are, the rules, the exact output format), then '---', then the situation. Follow the instructions exactly and answer only in the format they ask for. Do not use any tools.",
+  "tools": [],
+  "allowedTools": []
+}

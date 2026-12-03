@@ -13,7 +13,7 @@ import { WebSocketServer } from 'ws';
 import { Heart, loadRules } from './heart.js';
 import { writeNote, writePart, senseLine } from './serenade-ai.js';
 import { Scene } from './scene.js';
-import { design, parseMood } from './moods.js';
+import { design, parseMood, MOOD_WORDS } from './moods.js';
 import { register } from './tts.js';
 import { Fleet } from '../kit/host/fleet.js';
 import { STRIP_LOCK } from '../kit/host/runner.js';
@@ -238,7 +238,26 @@ export function attachHeart() {
     }
     if (op === 'hear' && scene) { let body = ''; for await (const c of req) { body += c; if (body.length > 2000) break; } let text = ''; try { text = String(JSON.parse(body || '{}').text || '').slice(0, 300); } catch {} if (text) scene.onWords(text); return out(200, { heard: text }); }
     if (op === 'scene' && scene) return out(200, scene.state());
-    if (op === 'say') { let body = ''; for await (const c of req) { body += c; if (body.length > 2000) break; } let text = ''; try { text = String(JSON.parse(body || '{}').text || '').slice(0, 200); } catch {} say(text, 'agent', 'kiro'); return out(200, { said: text }); }
+    // a board's own tools (kaggle-2e's organsd) speak, write notes and set moods through these two, local only
+    const json = async () => { let body = ''; for await (const c of req) { body += c; if (body.length > 4000) break; } try { return JSON.parse(body || '{}'); } catch { return {}; } };
+    if (op === 'say') {
+      const d = await json(), text = String(d.text || '').slice(0, 300), who = d.organ && organ(d.organ) ? d.organ : null;
+      if (!text) return out(400, { error: 'text' });
+      if (!who) { say(text, 'agent', 'kiro'); return out(200, { said: text }); }
+      if (d.kind === 'note') {
+        const to = d.to && organ(String(d.to)) ? String(d.to) : null;
+        say(text, 'note', who, false); broadcast({ type: 'note', from: who, to, text, at: Date.now() });
+        return out(200, { note: text, from: who, to });
+      }
+      if (scene) scene.speak(who, text); else say(text, 'say', who);
+      return out(200, { said: text, organ: who });
+    }
+    if (op === 'mood') {
+      const d = await json(), who = d.organ && organ(d.organ) ? d.organ : null;
+      if (!who || !MOOD_WORDS.includes(d.mood)) return out(400, { error: `organ and mood (${MOOD_WORDS.join('|')})` });
+      const m = mind(who); m.mood = d.mood; m.moodUntil = Date.now() + Math.min(60, Math.max(1, +d.seconds || 20)) * 1000;
+      return out(200, { organ: who, mood: d.mood, until: m.moodUntil });
+    }
     return out(404, { error: 'unknown' });
   }
 
