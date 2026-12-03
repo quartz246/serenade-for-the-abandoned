@@ -31,7 +31,7 @@ export function choir(L, R, list, n, chordAt) {
   list.forEach((c, vi) => {
     const t0 = c.from, t1 = c.to, o0 = Math.max(0, Math.round(t0 * RATE)), o1 = Math.min(n, Math.round(t1 * RATE)), fade = c.fade ?? 2;
     const a = ((c.pan ?? 0) + 1) * Math.PI / 4, gl = Math.cos(a), gr = Math.sin(a), amp = c.amp ?? (c.kind === 'ah' ? 0.06 : 0.045);
-    const det = 1 + (hsh(vi + 1) - 0.5) * 0.008, vph = hsh(vi + 7) * Math.PI * 2, vrate = 4.6 + hsh(vi + 3) * 0.9;
+    const det = (1 + (hsh(vi + 1) - 0.5) * 0.008) * 2 ** ((c.cents || 0) / 1200), vph = hsh(vi + 7) * Math.PI * 2, vrate = 4.6 + hsh(vi + 3) * 0.9;
     let ph = 0, f0 = 0, tgt = 0, amps = [], lp = 0;
     for (let i = o0; i < o1; i++) { const t = i / RATE;
       if ((i - o0) % 256 === 0) { let m;

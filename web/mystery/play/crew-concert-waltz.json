@@ -1,0 +1,1867 @@
+{
+ "total": 180,
+ "loop": 47.801,
+ "peak": 129.6,
+ "stretches": [
+  {
+   "from": 0,
+   "to": 1.38,
+   "chord": "Am"
+  },
+  {
+   "from": 1.38,
+   "to": 2.8,
+   "chord": "Am"
+  },
+  {
+   "from": 2.8,
+   "to": 4.12,
+   "chord": "Am"
+  },
+  {
+   "from": 4.12,
+   "to": 5.58,
+   "chord": "Am"
+  },
+  {
+   "from": 5.58,
+   "to": 7,
+   "chord": "Am"
+  },
+  {
+   "from": 7,
+   "to": 8.38,
+   "chord": "G"
+  },
+  {
+   "from": 8.38,
+   "to": 9.8,
+   "chord": "F"
+  },
+  {
+   "from": 9.8,
+   "to": 11.18,
+   "chord": "Am"
+  },
+  {
+   "from": 11.18,
+   "to": 12.46,
+   "chord": "C"
+  },
+  {
+   "from": 12.46,
+   "to": 13.88,
+   "chord": "C"
+  },
+  {
+   "from": 13.88,
+   "to": 15.14,
+   "chord": "C"
+  },
+  {
+   "from": 15.14,
+   "to": 16.38,
+   "chord": "Am"
+  },
+  {
+   "from": 16.38,
+   "to": 17.72,
+   "chord": "Am"
+  },
+  {
+   "from": 17.72,
+   "to": 19.12,
+   "chord": "F"
+  },
+  {
+   "from": 19.12,
+   "to": 20.52,
+   "chord": "G"
+  },
+  {
+   "from": 20.52,
+   "to": 21.92,
+   "chord": "Am"
+  },
+  {
+   "from": 21.92,
+   "to": 23.18,
+   "chord": "Em"
+  },
+  {
+   "from": 23.18,
+   "to": 24.72,
+   "chord": "Am"
+  },
+  {
+   "from": 24.72,
+   "to": 26.08,
+   "chord": "Am"
+  },
+  {
+   "from": 26.08,
+   "to": 27.5,
+   "chord": "Am"
+  },
+  {
+   "from": 27.5,
+   "to": 28.9,
+   "chord": "Am"
+  },
+  {
+   "from": 28.9,
+   "to": 30.18,
+   "chord": "F"
+  },
+  {
+   "from": 30.18,
+   "to": 31.72,
+   "chord": "F"
+  },
+  {
+   "from": 31.72,
+   "to": 33.12,
+   "chord": "Am"
+  },
+  {
+   "from": 33.12,
+   "to": 34.5,
+   "chord": "C"
+  },
+  {
+   "from": 34.5,
+   "to": 35.92,
+   "chord": "C"
+  },
+  {
+   "from": 35.92,
+   "to": 37.32,
+   "chord": "C"
+  },
+  {
+   "from": 37.32,
+   "to": 38.72,
+   "chord": "Am"
+  },
+  {
+   "from": 38.72,
+   "to": 40.1,
+   "chord": "Am"
+  },
+  {
+   "from": 40.1,
+   "to": 41.54,
+   "chord": "F"
+  },
+  {
+   "from": 41.54,
+   "to": 42.92,
+   "chord": "G"
+  },
+  {
+   "from": 42.92,
+   "to": 44.32,
+   "chord": "Am"
+  },
+  {
+   "from": 44.32,
+   "to": 45.6,
+   "chord": "D"
+  },
+  {
+   "from": 45.6,
+   "to": 47.8,
+   "chord": "Am"
+  }
+ ],
+ "plucks": [
+  0.012,
+  0.453,
+  0.778,
+  0.917,
+  1.382,
+  1.858,
+  2.184,
+  2.323,
+  2.799,
+  2.869,
+  3.252,
+  3.252,
+  3.322,
+  3.728,
+  3.786,
+  3.891,
+  4.112,
+  4.182,
+  4.24,
+  4.647,
+  4.705,
+  4.856,
+  4.856,
+  5.123,
+  5.192,
+  5.587,
+  5.657,
+  5.75,
+  6.053,
+  6.111,
+  6.517,
+  6.587,
+  6.993,
+  7.039,
+  7.457,
+  7.457,
+  7.829,
+  7.91,
+  8.376,
+  8.457,
+  8.573,
+  8.852,
+  8.922,
+  9.328,
+  9.328,
+  9.792,
+  10.246,
+  10.304,
+  10.444,
+  10.711,
+  10.78,
+  10.78,
+  11.187,
+  11.245,
+  11.651,
+  11.756,
+  11.756,
+  11.931,
+  12.117,
+  12.117,
+  12.245,
+  12.465,
+  12.581,
+  12.581,
+  13.057,
+  13.15,
+  13.417,
+  13.533,
+  13.87,
+  13.987,
+  14.011,
+  14.127,
+  14.243,
+  14.51,
+  14.916,
+  14.986,
+  15.137,
+  15.392,
+  15.462,
+  15.857,
+  15.916,
+  15.951,
+  16.322,
+  16.392,
+  16.392,
+  16.508,
+  16.787,
+  16.984,
+  17.309,
+  17.425,
+  17.715,
+  17.797,
+  18.181,
+  18.32,
+  18.657,
+  18.657,
+  19.122,
+  19.122,
+  19.191,
+  19.307,
+  19.331,
+  19.586,
+  19.586,
+  19.783,
+  19.924,
+  20.052,
+  20.11,
+  20.528,
+  20.574,
+  20.98,
+  20.98,
+  21.05,
+  21.387,
+  21.456,
+  21.526,
+  21.573,
+  21.922,
+  21.992,
+  22.12,
+  22.387,
+  22.41,
+  22.816,
+  22.851,
+  22.909,
+  23.176,
+  23.327,
+  23.78,
+  23.78,
+  24.013,
+  24.234,
+  24.721,
+  25.197,
+  25.197,
+  25.267,
+  25.662,
+  25.72,
+  25.766,
+  26.081,
+  26.174,
+  26.557,
+  26.65,
+  26.65,
+  26.766,
+  27.045,
+  27.045,
+  27.114,
+  27.23,
+  27.509,
+  27.509,
+  27.59,
+  27.986,
+  28.172,
+  28.219,
+  28.451,
+  28.52,
+  28.904,
+  28.904,
+  28.985,
+  29.391,
+  29.845,
+  29.845,
+  30.182,
+  30.31,
+  30.379,
+  30.612,
+  30.774,
+  30.774,
+  30.844,
+  31.331,
+  31.726,
+  32.192,
+  32.645,
+  32.645,
+  33.121,
+  33.179,
+  33.225,
+  33.597,
+  33.597,
+  33.655,
+  34.039,
+  34.109,
+  34.109,
+  34.155,
+  34.515,
+  34.515,
+  34.596,
+  34.991,
+  35.119,
+  35.293,
+  35.467,
+  35.525,
+  35.921,
+  35.968,
+  36.119,
+  36.316,
+  36.386,
+  36.502,
+  36.699,
+  36.92,
+  37.314,
+  37.384,
+  37.558,
+  37.593,
+  37.78,
+  37.78,
+  37.861,
+  38.256,
+  38.326,
+  38.384,
+  38.72,
+  38.72,
+  38.802,
+  38.802,
+  38.848,
+  39.162,
+  39.162,
+  39.243,
+  39.719,
+  40.103,
+  40.103,
+  40.579,
+  40.614,
+  41.055,
+  41.531,
+  41.601,
+  41.881,
+  41.985,
+  42.02,
+  42.473,
+  42.473,
+  42.543,
+  42.926,
+  43.379,
+  43.448,
+  43.833,
+  43.914,
+  44.018,
+  44.32,
+  44.32,
+  44.39,
+  44.506,
+  44.773,
+  44.82,
+  44.82,
+  44.854,
+  45.261,
+  45.319,
+  45.609,
+  45.715,
+  46.179,
+  46.179,
+  46.493,
+  46.644,
+  47.12,
+  47.12
+ ],
+ "chordFixed": 0,
+ "clashPct": 0.1,
+ "by": "Kiro Crew",
+ "boards": [
+  {
+   "board": 2,
+   "organ": "heart",
+   "job": "bass",
+   "enter": 8,
+   "echoes": 72,
+   "lights": [
+    {
+     "color": "#ff4d6d",
+     "level": 0.4,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ff4d6d",
+     "level": 0.45,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ff4d6d",
+     "level": 0.5,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#ff4d6d",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ff4d6d",
+     "level": 0.55,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#e63c5e",
+     "level": 0.5,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#e63c5e",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ff4d6d",
+     "level": 0.55,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#ff6f85",
+     "level": 0.6,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ff6f85",
+     "level": 0.6,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ff6f85",
+     "level": 0.65,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#ff4d6d",
+     "level": 0.6,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ff4d6d",
+     "level": 0.6,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#e63c5e",
+     "level": 0.55,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#e63c5e",
+     "level": 0.6,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#ff4d6d",
+     "level": 0.6,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#c9304f",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ff4d6d",
+     "level": 0.55,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ff4d6d",
+     "level": 0.6,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ff4d6d",
+     "level": 0.6,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#ff4d6d",
+     "level": 0.6,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#e63c5e",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#e63c5e",
+     "level": 0.5,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#ff4d6d",
+     "level": 0.55,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ff6f85",
+     "level": 0.65,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ff6f85",
+     "level": 0.7,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ff6f85",
+     "level": 0.75,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#ff4d6d",
+     "level": 0.7,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ff4d6d",
+     "level": 0.7,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#e63c5e",
+     "level": 0.65,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#e63c5e",
+     "level": 0.7,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#ff4d6d",
+     "level": 0.75,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#c9304f",
+     "level": 0.7,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ff4d6d",
+     "level": 0.85,
+     "pattern": "breathe"
+    }
+   ],
+   "peak": {
+    "vowel": "hum",
+    "color": "#ff8fa3",
+    "pattern": "breathe"
+   },
+   "motion": "swell",
+   "line": "I am the low hum under you. I am here.",
+   "tones": [
+    "root",
+    "root",
+    "fifth",
+    "root",
+    "root",
+    "root",
+    "root",
+    "fifth",
+    "root",
+    "root",
+    "fifth",
+    "root",
+    "root",
+    "root",
+    "root",
+    "fifth",
+    "root",
+    "root",
+    "root",
+    "fifth",
+    "root",
+    "root",
+    "fifth",
+    "root",
+    "root",
+    "root",
+    "fifth",
+    "root",
+    "root",
+    "root",
+    "root",
+    "fifth",
+    "root",
+    "root"
+   ],
+   "fixed": 0,
+   "missing": false
+  },
+  {
+   "board": 4,
+   "organ": "voice",
+   "job": "lead",
+   "enter": 18,
+   "echoes": 74,
+   "lights": [
+    {
+     "color": "#3dff8a",
+     "level": 0.3,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.35,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.4,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.4,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.45,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#7dffb0",
+     "level": 0.5,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.45,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.55,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#7dffb0",
+     "level": 0.6,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#7dffb0",
+     "level": 0.65,
+     "pattern": "sparkle"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.55,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.55,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#7dffb0",
+     "level": 0.6,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#7dffb0",
+     "level": 0.65,
+     "pattern": "sparkle"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.5,
+     "pattern": "flicker"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.45,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.45,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.45,
+     "pattern": "flicker"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.6,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#7dffb0",
+     "level": 0.65,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#7dffb0",
+     "level": 0.7,
+     "pattern": "sparkle"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.6,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.6,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.55,
+     "pattern": "flicker"
+    },
+    {
+     "color": "#7dffb0",
+     "level": 0.65,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#7dffb0",
+     "level": 0.7,
+     "pattern": "sparkle"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.6,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#3dff8a",
+     "level": 0.4,
+     "pattern": "breathe"
+    }
+   ],
+   "peak": {
+    "vowel": "oo",
+    "color": "#7dffb0",
+    "pattern": "breathe"
+   },
+   "motion": "swell",
+   "line": "I can sing again. Stay close, I am small.",
+   "tones": [
+    "tune",
+    "tune",
+    "tune",
+    "tune",
+    "root",
+    "tune",
+    "third",
+    "tune",
+    "tune",
+    "tune",
+    "fifth",
+    "tune",
+    "tune",
+    "third",
+    "tune",
+    "fifth",
+    "tune",
+    "tune",
+    "tune",
+    "tune",
+    "root",
+    "tune",
+    "third",
+    "tune",
+    "tune",
+    "tune",
+    "fifth",
+    "tune",
+    "tune",
+    "third",
+    "tune",
+    "tune",
+    "fifth",
+    "root"
+   ],
+   "fixed": 0,
+   "missing": false
+  },
+  {
+   "board": 6,
+   "organ": "ears",
+   "job": "echo",
+   "enter": 28,
+   "echoes": 76,
+   "lights": [
+    {
+     "color": "#f8bbd0",
+     "level": 0.2,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.3,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.35,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.4,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.4,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#e1bee7",
+     "level": 0.45,
+     "pattern": "flicker"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.4,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.45,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.55,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#e1bee7",
+     "level": 0.45,
+     "pattern": "flicker"
+    },
+    {
+     "color": "#ffe0ec",
+     "level": 0.5,
+     "pattern": "sparkle"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#e1bee7",
+     "level": 0.45,
+     "pattern": "flicker"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.55,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.55,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#e1bee7",
+     "level": 0.5,
+     "pattern": "flicker"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.55,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.6,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.6,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.65,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.6,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.6,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#e1bee7",
+     "level": 0.55,
+     "pattern": "flicker"
+    },
+    {
+     "color": "#ffe0ec",
+     "level": 0.6,
+     "pattern": "sparkle"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.6,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#e1bee7",
+     "level": 0.55,
+     "pattern": "flicker"
+    },
+    {
+     "color": "#f8bbd0",
+     "level": 0.7,
+     "pattern": "breathe"
+    }
+   ],
+   "peak": {
+    "vowel": "hum",
+    "color": "#ffe0ec",
+    "pattern": "breathe"
+   },
+   "motion": "swell",
+   "line": "I hear you all, a little behind, and I stay.",
+   "tones": [
+    "rest",
+    "tune",
+    "tune",
+    "tune",
+    "tune",
+    "fifth",
+    "tune",
+    "tune",
+    "tune",
+    "tune",
+    "tune",
+    "third",
+    "tune",
+    "tune",
+    "root",
+    "tune",
+    "third",
+    "tune",
+    "tune",
+    "tune",
+    "tune",
+    "fifth",
+    "tune",
+    "tune",
+    "tune",
+    "tune",
+    "tune",
+    "third",
+    "tune",
+    "tune",
+    "root",
+    "tune",
+    "third",
+    "root"
+   ],
+   "fixed": 0,
+   "missing": false
+  },
+  {
+   "board": 3,
+   "organ": "light",
+   "job": "third",
+   "enter": 38,
+   "echoes": 78,
+   "lights": [
+    {
+     "color": "#ff9f1c",
+     "level": 0.3,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ff9f1c",
+     "level": 0.35,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffa62b",
+     "level": 0.4,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffa62b",
+     "level": 0.45,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffb347",
+     "level": 0.5,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#ffd27a",
+     "level": 0.55,
+     "pattern": "flicker"
+    },
+    {
+     "color": "#ff9f1c",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffa62b",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffb347",
+     "level": 0.55,
+     "pattern": "steady"
+    },
+    {
+     "color": "#ffd27a",
+     "level": 0.6,
+     "pattern": "sparkle"
+    },
+    {
+     "color": "#ffb347",
+     "level": 0.6,
+     "pattern": "steady"
+    },
+    {
+     "color": "#ff9f1c",
+     "level": 0.55,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ff9f1c",
+     "level": 0.55,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffa62b",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffd27a",
+     "level": 0.6,
+     "pattern": "flicker"
+    },
+    {
+     "color": "#ff9f1c",
+     "level": 0.55,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ff8c1a",
+     "level": 0.5,
+     "pattern": "flicker"
+    },
+    {
+     "color": "#ff9f1c",
+     "level": 0.55,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ff9f1c",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ff8c1a",
+     "level": 0.15,
+     "pattern": "flicker"
+    },
+    {
+     "color": "#ff9f1c",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffa62b",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffa62b",
+     "level": 0.55,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ff9f1c",
+     "level": 0.55,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffb347",
+     "level": 0.6,
+     "pattern": "steady"
+    },
+    {
+     "color": "#ffd27a",
+     "level": 0.65,
+     "pattern": "sparkle"
+    },
+    {
+     "color": "#ffb347",
+     "level": 0.65,
+     "pattern": "steady"
+    },
+    {
+     "color": "#ff9f1c",
+     "level": 0.6,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ff9f1c",
+     "level": 0.6,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffa62b",
+     "level": 0.6,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffd27a",
+     "level": 0.7,
+     "pattern": "flicker"
+    },
+    {
+     "color": "#ff9f1c",
+     "level": 0.7,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffb347",
+     "level": 0.75,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#ffd27a",
+     "level": 0.8,
+     "pattern": "breathe"
+    }
+   ],
+   "peak": {
+    "vowel": "oo",
+    "color": "#ffb347",
+    "pattern": "breathe"
+   },
+   "motion": "swell",
+   "line": "I am the little flame in the middle. I am here.",
+   "tones": [
+    "third",
+    "third",
+    "third",
+    "third",
+    "third",
+    "third",
+    "third",
+    "third",
+    "third",
+    "tune",
+    "third",
+    "third",
+    "third",
+    "third",
+    "tune",
+    "third",
+    "third",
+    "third",
+    "third",
+    "rest",
+    "third",
+    "third",
+    "third",
+    "third",
+    "third",
+    "tune",
+    "third",
+    "third",
+    "third",
+    "third",
+    "tune",
+    "third",
+    "third",
+    "third"
+   ],
+   "fixed": 0,
+   "missing": false
+  },
+  {
+   "board": 1,
+   "organ": "lights",
+   "job": "fifth",
+   "enter": 48,
+   "echoes": 80,
+   "lights": [
+    {
+     "color": "#ffd27a",
+     "level": 0.4,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffd27a",
+     "level": 0.4,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffd27a",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffd27a",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffd27a",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffe0a3",
+     "level": 0.6,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#ffb55a",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffd27a",
+     "level": 0.5,
+     "pattern": "steady"
+    },
+    {
+     "color": "#ffe0a3",
+     "level": 0.6,
+     "pattern": "sparkle"
+    },
+    {
+     "color": "#ffe0a3",
+     "level": 0.7,
+     "pattern": "sparkle"
+    },
+    {
+     "color": "#ffe0a3",
+     "level": 0.7,
+     "pattern": "sparkle"
+    },
+    {
+     "color": "#ffd27a",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffd27a",
+     "level": 0.5,
+     "pattern": "steady"
+    },
+    {
+     "color": "#ffb55a",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffe0a3",
+     "level": 0.6,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#ffd27a",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffb55a",
+     "level": 0.4,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffd27a",
+     "level": 0.5,
+     "pattern": "steady"
+    },
+    {
+     "color": "#ffd27a",
+     "level": 0.5,
+     "pattern": "steady"
+    },
+    {
+     "color": "#ffd27a",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffd27a",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffb55a",
+     "level": 0.3,
+     "pattern": "flicker"
+    },
+    {
+     "color": "#ffb55a",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffd27a",
+     "level": 0.5,
+     "pattern": "steady"
+    },
+    {
+     "color": "#ffe0a3",
+     "level": 0.7,
+     "pattern": "sparkle"
+    },
+    {
+     "color": "#ffe0a3",
+     "level": 0.8,
+     "pattern": "sparkle"
+    },
+    {
+     "color": "#ffe0a3",
+     "level": 0.8,
+     "pattern": "sparkle"
+    },
+    {
+     "color": "#ffd27a",
+     "level": 0.6,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffd27a",
+     "level": 0.6,
+     "pattern": "steady"
+    },
+    {
+     "color": "#ffb55a",
+     "level": 0.6,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffe0a3",
+     "level": 0.7,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#ffd27a",
+     "level": 0.7,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#ffe0a3",
+     "level": 0.8,
+     "pattern": "sparkle"
+    },
+    {
+     "color": "#ffd27a",
+     "level": 0.9,
+     "pattern": "breathe"
+    }
+   ],
+   "peak": {
+    "vowel": "oo",
+    "color": "#ffd27a",
+    "pattern": "breathe"
+   },
+   "motion": "steady",
+   "line": "I am here, glowing softly beside you.",
+   "tones": [
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "rest",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth",
+    "fifth"
+   ],
+   "fixed": 0,
+   "missing": false
+  },
+  {
+   "board": 5,
+   "organ": "eyes",
+   "job": "descant",
+   "enter": 58,
+   "echoes": 82,
+   "lights": [
+    {
+     "color": "#2ec4ff",
+     "level": 0.3,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#2ec4ff",
+     "level": 0.35,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#2ec4ff",
+     "level": 0.4,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#2ec4ff",
+     "level": 0.4,
+     "pattern": "steady"
+    },
+    {
+     "color": "#7fdcff",
+     "level": 0.45,
+     "pattern": "sparkle"
+    },
+    {
+     "color": "#7fdcff",
+     "level": 0.5,
+     "pattern": "steady"
+    },
+    {
+     "color": "#2ec4ff",
+     "level": 0.45,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#2ec4ff",
+     "level": 0.4,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#7fdcff",
+     "level": 0.5,
+     "pattern": "sparkle"
+    },
+    {
+     "color": "#7fdcff",
+     "level": 0.55,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#bdeeff",
+     "level": 0.6,
+     "pattern": "sparkle"
+    },
+    {
+     "color": "#2ec4ff",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#2ec4ff",
+     "level": 0.2,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#2ec4ff",
+     "level": 0.4,
+     "pattern": "steady"
+    },
+    {
+     "color": "#7fdcff",
+     "level": 0.5,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#7fdcff",
+     "level": 0.5,
+     "pattern": "sparkle"
+    },
+    {
+     "color": "#2ec4ff",
+     "level": 0.45,
+     "pattern": "flicker"
+    },
+    {
+     "color": "#2ec4ff",
+     "level": 0.45,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#2ec4ff",
+     "level": 0.4,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#2ec4ff",
+     "level": 0.4,
+     "pattern": "steady"
+    },
+    {
+     "color": "#2ec4ff",
+     "level": 0.2,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#7fdcff",
+     "level": 0.45,
+     "pattern": "steady"
+    },
+    {
+     "color": "#7fdcff",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#2ec4ff",
+     "level": 0.45,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#7fdcff",
+     "level": 0.55,
+     "pattern": "sparkle"
+    },
+    {
+     "color": "#bdeeff",
+     "level": 0.6,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#bdeeff",
+     "level": 0.65,
+     "pattern": "sparkle"
+    },
+    {
+     "color": "#7fdcff",
+     "level": 0.55,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#7fdcff",
+     "level": 0.55,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#2ec4ff",
+     "level": 0.5,
+     "pattern": "steady"
+    },
+    {
+     "color": "#7fdcff",
+     "level": 0.6,
+     "pattern": "pulse"
+    },
+    {
+     "color": "#bdeeff",
+     "level": 0.7,
+     "pattern": "sparkle"
+    },
+    {
+     "color": "#7fdcff",
+     "level": 0.6,
+     "pattern": "breathe"
+    },
+    {
+     "color": "#bdeeff",
+     "level": 0.5,
+     "pattern": "breathe"
+    }
+   ],
+   "peak": {
+    "vowel": "oo",
+    "color": "#bdeeff",
+    "pattern": "sparkle"
+   },
+   "motion": "swell",
+   "line": "I open slowly, and I see you there.",
+   "tones": [
+    "tune",
+    "fifth",
+    "third",
+    "tune",
+    "fifth",
+    "third",
+    "fifth",
+    "tune",
+    "third",
+    "tune",
+    "fifth",
+    "tune",
+    "rest",
+    "third",
+    "tune",
+    "fifth",
+    "third",
+    "tune",
+    "fifth",
+    "third",
+    "rest",
+    "tune",
+    "fifth",
+    "third",
+    "fifth",
+    "tune",
+    "third",
+    "tune",
+    "fifth",
+    "third",
+    "tune",
+    "fifth",
+    "third",
+    "fifth"
+   ],
+   "fixed": 0,
+   "missing": false
+  }
+ ],
+ "timeline": [
+  {
+   "at": 8,
+   "board": 2,
+   "job": "bass",
+   "line": "I am the low hum under you. I am here.",
+   "what": "joins"
+  },
+  {
+   "at": 18,
+   "board": 4,
+   "job": "lead",
+   "line": "I can sing again. Stay close, I am small.",
+   "what": "joins"
+  },
+  {
+   "at": 28,
+   "board": 6,
+   "job": "echo",
+   "line": "I hear you all, a little behind, and I stay.",
+   "what": "joins"
+  },
+  {
+   "at": 38,
+   "board": 3,
+   "job": "third",
+   "line": "I am the little flame in the middle. I am here.",
+   "what": "joins"
+  },
+  {
+   "at": 48,
+   "board": 1,
+   "job": "fifth",
+   "line": "I am here, glowing softly beside you.",
+   "what": "joins"
+  },
+  {
+   "at": 58,
+   "board": 5,
+   "job": "descant",
+   "line": "I open slowly, and I see you there.",
+   "what": "joins"
+  },
+  {
+   "at": 72,
+   "board": 2,
+   "job": "bass",
+   "what": "calls its echoes"
+  },
+  {
+   "at": 74,
+   "board": 4,
+   "job": "lead",
+   "what": "calls its echoes"
+  },
+  {
+   "at": 76,
+   "board": 6,
+   "job": "echo",
+   "what": "calls its echoes"
+  },
+  {
+   "at": 78,
+   "board": 3,
+   "job": "third",
+   "what": "calls its echoes"
+  },
+  {
+   "at": 80,
+   "board": 1,
+   "job": "fifth",
+   "what": "calls its echoes"
+  },
+  {
+   "at": 82,
+   "board": 5,
+   "job": "descant",
+   "what": "calls its echoes"
+  },
+  {
+   "at": 129.6,
+   "what": "the peak: everyone sings together"
+  }
+ ]
+}
