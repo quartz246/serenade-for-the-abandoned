@@ -199,6 +199,14 @@ def voicing_ranked(pcs, prev, lo, hi, n=3):
 
 def voicing(pcs, prev, lo, hi, n=3): return voicing_ranked(pcs, prev, lo, hi, n)[0]
 
+def near_tone(pcs, lo, hi, prev):
+    """the tone of pcs (pitch classes, the wanted one first) in [lo, hi) nearest prev; the wanted pitch class if it fits, else any other
+    tone of the chord in the range, else prev (never an empty min)"""
+    for ps in ([pcs[0]], pcs):
+        c = [x for x in range(lo, hi) if x % 12 in ps]
+        if c: return min(c, key=lambda x: abs(x - prev))
+    return prev
+
 def arrange(A, section, style, intensity, mute, th0, th1, rng=None, variety=0.0, lean=0, motion='still'):
     """lines of notes for template times [th0, th1) (within one loop) -> {role: [lines: [notes {t, end, midi, amp, legato}]]}.
     rng (numpy Generator) + variety make the choices vary, repeatably; without rng the arrangement is always the same.
@@ -238,13 +246,13 @@ def arrange(A, section, style, intensity, mute, th0, th1, rng=None, variety=0.0,
     if 'bass' in roles:
         blo = {-1: (43, 53), 0: (43, 56), 1: (46, 59)}[lean]; prev = 48 + 4 * lean; line = []
         for j, ((a, b), c) in enumerate(zip(bars, chords)):
-            root = tri[c][0]; m = min((x for x in range(*blo) if x % 12 == root), key=lambda x: abs(x - prev)); prev = m
+            root = tri[c][0]; m = near_tone(tri[c], blo[0], blo[1], prev); prev = m
             if style == 'waltz': s0, s1 = clipn(a, a + 0.9 * p); leg = False
             else: s0, s1 = clipn(a, b); leg = True
             if s1 - s0 > 0.06: line.append({'t': s0, 'end': s1, 'midi': m, 'amp': 0.35 + 0.5 * I + ramp(a), 'legato': leg})
             # a passing note on the bar's last beat, toward the next root (legato style only)
             if style != 'waltz' and j + 1 < len(bars) and b - a > 2 * p and (rng is None or rng.random() < 0.5 + variety / 2):
-                nr = tri[chords[j + 1]][0]; nm = min((x for x in range(*blo) if x % 12 == nr), key=lambda x: abs(x - m))
+                nr = tri[chords[j + 1]][0]; nm = near_tone([nr], blo[0], blo[1], m)
                 if abs(nm - m) >= 3:
                     step = [x for x in range(min(m, nm) + 1, max(m, nm)) if x % 12 in scale]
                     if step:
@@ -272,7 +280,7 @@ def arrange(A, section, style, intensity, mute, th0, th1, rng=None, variety=0.0,
             bm = bar_mel(a, b); floor = bm[0] + 3 if bm else 74
             cands = [x for x in range(max(74, floor), fhi) if x % 12 in tri[c]] or [x for x in range(74, fhi) if x % 12 in tri[c]]
             near = sorted(cands, key=lambda x: abs(x - prev))
-            m = near[1] if rng is not None and len(near) > 1 and rng.random() < variety / 2 else near[0]; prev = m
+            m = near[1] if rng is not None and len(near) > 1 and rng.random() < variety / 2 else (near[0] if near else prev); prev = m
             if motion == 'still':
                 s0, s1 = clipn(a, b)
                 if s1 - s0 > 0.06: line.append({'t': s0, 'end': s1, 'midi': m, 'amp': 0.3 + 0.45 * I + ramp(a), 'legato': True})
@@ -294,7 +302,7 @@ def arrange(A, section, style, intensity, mute, th0, th1, rng=None, variety=0.0,
     if 'inner' in roles:
         prev = 70 + 5 * lean; line = []
         for (a, b), c in zip(bars, chords):
-            pc = tri[c][1]; m = min((x for x in range(64 + 5 * lean, 80 + 5 * lean) if x % 12 == pc), key=lambda x: abs(x - prev)); prev = m; s0, s1 = clipn(a, b)
+            pc = tri[c][1]; m = near_tone([pc] + list(tri[c]), 64 + 5 * lean, 80 + 5 * lean, prev); prev = m; s0, s1 = clipn(a, b)
             if s1 - s0 > 0.06: line.append({'t': s0, 'end': s1, 'midi': m, 'amp': 0.28 + 0.4 * I + ramp(a), 'legato': True})
         out['inner'] = [line]
     if 'trumpet' in roles:
@@ -303,7 +311,7 @@ def arrange(A, section, style, intensity, mute, th0, th1, rng=None, variety=0.0,
             bm = bar_mel(a, b); top = bm[1] - 3 if bm else 72
             tlo, thi = 57 + 3 * lean, 75 + 5 * lean
             cands = [x for x in range(tlo, min(thi, top) + 1) if x % 12 in tri[c]] or [x for x in range(tlo, thi) if x % 12 in tri[c]]
-            m = min(cands, key=lambda x: abs(x - prev)); prev = m; s0, s1 = clipn(a, b)
+            m = min(cands, key=lambda x: abs(x - prev)) if cands else prev; prev = m; s0, s1 = clipn(a, b)
             if s1 - s0 > 0.06: line.append({'t': s0, 'end': s1, 'midi': m, 'amp': 0.25 + 0.4 * I + ramp(a), 'legato': True})
         out['trumpet'] = [line]
     return out

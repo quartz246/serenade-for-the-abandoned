@@ -245,7 +245,7 @@ $('live').onclick = async () => {
   if (L) { L.stop(); return; }
   try {
     await applyFeel();
-    const ms = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } });
+    const ms = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     const ctx = new AudioContext({ latencyHint: 'playback' }), srcN = ctx.createMediaStreamSource(ms), proc = ctx.createScriptProcessor(4096, 1, 1), an = ctx.createAnalyser(), out = ctx.createGain();
     out.connect(ctx.destination); const mute = ctx.createGain(); mute.gain.value = 0; proc.connect(mute); mute.connect(ctx.destination);
     srcN.connect(an); srcN.connect(proc);

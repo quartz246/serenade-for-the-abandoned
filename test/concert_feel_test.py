@@ -78,4 +78,14 @@ assert dd['strings'][0][0]['midi'] < db['strings'][0][0]['midi']
 assert drone({'harmony': 'dark', 'intensity': 0.6})['strings'][0][0]['amp'] < drone({'harmony': 'dark', 'intensity': 1.2})['strings'][0][0]['amp']   # the opening's loudness follows the feel
 assert len(db['flute'][0]) > 1 and len(dd['bass'][0]) == 1       # lively: a pulse on the beats; dark and still: a held note
 dw = drone({'style': 'waltz'}); assert len(dw['bass'][0]) == 2 and all(round(n['t'] / 0.5) % 3 for n in dw['strings'][0]) and len(dw['strings'][0]) == 4   # 1: bass, 2 and 3: the chord
+
+# regression: arrange never fails on an empty candidate list (min() arg is an empty sequence), whatever the harmony
+FEEL = {'form': ['soft', 'melody', 'breath', 'counter', 'breath'], 'mute': ['trumpet'], 'intensity': 0.5, 'style': 'legato', 'motion': 'still'}
+for harmony in ('auto', 'dark', 'bright'):
+    Ah = CE.analyse(TMPL, L, BEAT, harmony); lean = {'auto': 0, 'dark': -1, 'bright': 1}[harmony]
+    for sec in list(CE.SECTIONS):
+        for style in ('legato', 'waltz'):
+            for mute in (FEEL['mute'], None):
+                CE.arrange(Ah, sec, style, FEEL['intensity'], mute, 0, L, lean=lean, motion=FEEL['motion'])
+                CE.arrange(Ah, sec, style, FEEL['intensity'], mute, 0, L, np.random.default_rng(3), 1.0, lean, 'lively')
 print('ok')
