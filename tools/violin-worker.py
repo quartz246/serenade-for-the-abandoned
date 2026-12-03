@@ -174,11 +174,134 @@ def segment(mel, seconds, count, out):
     names = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B']
     return {'ms': int((time.time() - t0) * 1000), 'seconds': L, 'key': names[tonic] + ' ' + mode, 'fps': fps, 'tracks': playing, 'env': env}
 
+
+# ---------- concert v2: chords fitted to what the box plays, voice-led parts, set mix levels, hall reverb ----------
+from scipy.signal import fftconvolve
+GAIN = {'violin': 1.0, 'sax': 0.8, 'flute': 0.6, 'trumpet': 0.5, 'flute2': 0.5}   # the tune leads; the others sit under it
+JOIN = ['violin', 'sax', 'flute', 'trumpet', 'flute2']
+ROLE = {'violin': 'tune', 'sax': 'bass', 'flute': 'descant', 'trumpet': 'harmony', 'flute2': 'middle'}
+_rng = np.random.default_rng(7)
+def _ir(sec=2.2, rt=1.8):
+    n = int(sec * SR); t = np.arange(n) / SR; d = np.exp(-6.9 * t / rt)
+    ir = _rng.standard_normal((n, 2)).astype(np.float32) * d[:, None]
+    for c in range(2): ir[:, c] = np.convolve(ir[:, c], np.ones(6) / 6, mode='same')      # a soft, warm hall
+    ir[:int(0.012 * SR)] = 0; return ir / np.sqrt((ir ** 2).sum(0, keepdims=True))
+IR = _ir()
+
+def chords_for(notes, mel, L, tonic, mode):
+    """a chord every ~2 s (cut at a tune note), the diatonic triad that holds the most of what the box plays there"""
+    scale = [(x + tonic) % 12 for x in ([0, 2, 4, 5, 7, 9, 11] if mode == 'major' else [0, 2, 3, 5, 7, 8, 10])]
+    tri = [[scale[i], scale[(i + 2) % 7], scale[(i + 4) % 7]] for i in range(7)]
+    ok = [i for i in range(7) if (tri[i][2] - tri[i][0]) % 12 == 7]           # major and minor triads only
+    cuts = [0.0]
+    for m in mel:
+        if m['t'] - cuts[-1] >= 1.6 and L - m['t'] >= 1.0: cuts.append(m['t'])
+    out, prev = [], None
+    for k, a in enumerate(cuts):
+        b = cuts[k + 1] if k + 1 < len(cuts) else L
+        w = np.zeros(12)
+        for n in notes:
+            ov = min(b, n['end'] + 0.4) - max(a, n['t'])
+            if ov > 0: w[n['midi'] % 12] += ov * n.get('amp', 0.5)
+        def score(i):
+            T = tri[i]; held = sum(w[p] for p in T); clash = sum(w[p] for p in range(12) if p not in T and any((p - x) % 12 in (1, 11) for x in T))
+            return held - 1.5 * clash + (0.15 * w.sum() if i == prev else 0) + (0.05 * w.sum() if i in (0, 3, 4) else 0)
+        i = max(ok, key=score); prev = i; out.append((a, b, tri[i]))
+    return out
+
+def lead(seq, start, lo, hi):
+    """voice leading: each chord's tones, the nearest to the last note, kept in [lo, hi]"""
+    last, out = start, []
+    for a, b, pcs in seq:
+        cands = [m for m in range(lo, hi + 1) if m % 12 in pcs]
+        m = min(cands, key=lambda x: abs(x - last)) if cands else last; out.append({'t': a, 'end': b, 'midi': m, 'amp': 0.55}); last = m
+    return out
+
+def parts_v2(notes, mel, L):
+    tonic, mode = key_of(mel); ch = chords_for(notes, mel, L, tonic, mode)
+    at = lambda t: next((c for c in ch if c[0] <= t < c[1]), ch[-1])[2]
+    harmony, descant = [], []
+    for m in mel:
+        pcs = at(m['t'])
+        below = [x for x in range(m['midi'] - 9, m['midi'] - 2) if x % 12 in pcs]
+        above = [x for x in range(m['midi'] + 3, m['midi'] + 10) if x % 12 in pcs]
+        if below: harmony.append({**m, 'midi': max(below)})
+        if above: descant.append({**m, 'midi': min(above), 'amp': m.get('amp', 0.5) * 0.8})
+    return {'tune': mel, 'harmony': harmony, 'descant': descant,
+            'bass': lead([(a, b, [p[0]]) for a, b, p in ch], 43, 36, 55),
+            'middle': lead([(a, b, [p[1]]) for a, b, p in ch], 64, 57, 72)}, (tonic, mode, ch)
+
+def phrase(notes, mel, L, count, tail=1.2):
+    """one heard window played by the first `count` instruments: stems, mix with reverb, lights envelopes"""
+    t0 = time.time(); P, (tonic, mode, ch) = parts_v2(notes, mel, L); N = int((L + tail) * SR); fps = 10
+    mix = np.zeros((N, 2), np.float32); env, stems = {}, {}
+    pans = {'violin': -0.25, 'sax': 0.15, 'flute': 0.45, 'trumpet': -0.5, 'flute2': 0.6}
+    for inst in JOIN[:count]:
+        part = P[ROLE[inst]]
+        if not part: continue
+        a, _ = play(part, L + tail, inst); y = np.zeros(N, np.float32); y[:min(N, len(a))] = a[:N]
+        r = np.sqrt((y[:int(L * SR)] ** 2).mean()) + 1e-9; y = y / r * 0.06 * GAIN[inst]
+        th = (pans[inst] + 1) * np.pi / 4; mix[:, 0] += y * np.cos(th); mix[:, 1] += y * np.sin(th)
+        stems[inst] = y
+    wet = np.stack([fftconvolve(mix[:, c], IR[:, c])[:N] for c in range(2)], 1)
+    out = mix * 0.82 + wet * 0.38
+    tot = np.sqrt((out[:int(L * SR)] ** 2).mean()) + 1e-9
+    levels = {k: round(float(20 * np.log10(np.sqrt((v[:int(L * SR)] ** 2).mean()) / tot + 1e-9)), 1) for k, v in stems.items()}
+    for b, organ, inst, part, color, pan in BOARDS:
+        if inst in stems:
+            v = stems[inst]; e = np.array([np.sqrt((v[j * SR // fps:(j + 1) * SR // fps] ** 2).mean() + 1e-12) for j in range(int((L + tail) * fps))]); env[b] = [round(float(x), 2) for x in e / (e.max() + 1e-9)]
+    names = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B']
+    chords = [names[c[2][0]] + ('m' if (c[2][1] - c[2][0]) % 12 == 3 else '') for c in ch]
+    return out, {'ms': int((time.time() - t0) * 1000), 'key': names[tonic] + ' ' + mode, 'chords': chords, 'levels': levels, 'env': env, 'fps': fps, 'count': count,
+                 'tracks': [{'board': b, 'organ': o, 'instrument': i, 'part': ROLE[i], 'color': c} for b, o, i, _, c, _ in BOARDS if i in stems]}
+
+def rehearse(windows, L, box, out, delay=3.0, tail=1.2):
+    """the live concert as the room would hear it: the box keeps playing; each 8 s window heard is played by the boards one
+    window later (plus a head start), on a fixed timeline; a window with no music repeats the last phrase, so nothing stops"""
+    import av
+    c = av.open(box); r = av.AudioResampler(format='fltp', layout='mono', rate=SR); bx = []
+    for f in c.decode(audio=0):
+        for g in r.resample(f): bx.append(g.to_ndarray()[0])
+    bx = np.concatenate(bx).astype(np.float32)
+    W = len(windows); total = (W + 1) * L + delay + tail + 1; N = int(total * SR)
+    room = np.zeros((N, 2), np.float32); boards = np.zeros((N, 2), np.float32)
+    loop = np.tile(bx, int(np.ceil(W * L * SR / len(bx))) + 1)[:int(W * L * SR)]
+    room[:len(loop)] += (loop / (np.abs(loop).max() + 1e-9) * 0.5)[:, None]
+    count, quiet, last, info = 0, 0, None, []
+    for k, w in enumerate(windows):
+        start = int(((k + 1) * L + delay) * SR)
+        if w and len(w['melody']) >= 4:
+            quiet = 0; count = min(5, count + 1)
+            y, meta = phrase(w['notes'], w['melody'], L, count, tail); last = y; info.append({'window': k, 'count': count, 'chords': meta['chords'], 'levels': meta['levels'], 'ms': meta['ms']})
+        else:
+            quiet += 1
+            if quiet >= 3: count = 0; last = None
+            y = last; info.append({'window': k, 'fill': y is not None})
+        if y is None: continue
+        fade = np.ones(len(y), np.float32); x = int(0.25 * SR); fade[:x] = np.linspace(0, 1, x)
+        seg = y * fade[:, None]; e = min(N, start + len(seg)); boards[start:e] += seg[:e - start]
+    sil, run, worst, first = int(0.25 * SR), 0, 0.0, None
+    for i in range(0, N - sil, sil):
+        lv = np.sqrt((boards[i:i + sil] ** 2).mean())
+        if lv > 1e-3 and first is None: first = i
+        if first is not None and i < int(W * L * SR):
+            run = run + 0.25 if lv < 2e-3 else 0; worst = max(worst, run)
+    mix = room + boards * 1.1; mix = mix / (np.abs(mix).max() + 1e-9) * 0.9
+    sf.write(out, mix, SR, subtype='PCM_16')
+    return {'seconds': round(total, 1), 'windows': info, 'longest_gap_s': worst, 'first_board_at': round((first or 0) / SR, 1)}
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_POST(self):
         try:
             b = json.loads(self.rfile.read(int(self.headers.get('content-length', 0))) or b'{}')
+            if self.path == '/rehearse':
+                r = rehearse(b['windows'], float(b['L']), b['box'], b['out']); o = json.dumps(r).encode(); self.send_response(200)
+                self.send_header('content-type', 'application/json'); self.end_headers(); self.wfile.write(o); return
+            if self.path == '/phrase':
+                y, meta = phrase(b['notes'], b['melody'], float(b['seconds']), int(b['count']))
+                sf.write(b['out'], y / (np.abs(y).max() + 1e-9) * 0.9, SR, subtype='PCM_16'); o = json.dumps(meta).encode(); self.send_response(200)
+                self.send_header('content-type', 'application/json'); self.end_headers(); self.wfile.write(o); return
             if self.path == '/segment':
                 r = segment(b['melody'], b['seconds'], int(b['count']), b['out']); o = json.dumps(r).encode(); self.send_response(200)
                 self.send_header('content-type', 'application/json'); self.end_headers(); self.wfile.write(o); return
