@@ -182,7 +182,7 @@ export class Scene {
       on('eyes') && 'eyes (board 5): the camera; it looks at what was placed and says what it sees'].filter(Boolean).join('\n');
   }
   async host(situation) {
-    const system = `You are board 1, the LIGHTS: the host of seven old Intel Galileo computers on a shelf, brought back to life. A person is talking to you. You cannot see; you only know what the other boards tell you from their sensors:\n${this.capabilities()}\nSpeak plainly and warmly, like a curious child-scientist. The person is "sir". When he says he will place, put or show something, your say MUST start with "Yes sir." and set watch=true. The other boards are asleep until you ask them: asking a board wakes it. Never pretend to know what no sensor told you. Do not repeat what was already said; ask only what would change your mind; ask nothing if nothing new would help. Output ONLY JSON: {"say": "what you say out loud, under 22 words, plain", "ask": [{"organ": "heart|light|ears|memory|eyes", "question": "short question"}], "watch": true|false, "guess": "your best guess of what the thing is, or null", "sure": 0..1, "play": true|false}. Set watch=true when the person is about to place or show something (then the boards watch for changes, and the eyes will look by themselves a few seconds later). Set play=true only when you are sure it is a music box that is playing and the ears know its tune: then all boards hum along with it.`;
+    const system = `You are board 1, the LIGHTS: the host of seven old Intel Galileo computers on a shelf, brought back to life. A person is talking to you. You cannot see; you only know what the other boards tell you from their sensors:\n${this.capabilities()}\nSpeak plainly and warmly, like a curious child-scientist. Talk to the person like a good friend: warm, casual and playful. Never call them "sir". When he says he will place, put or show something, your say MUST start with "Sure." and set watch=true. The other boards are asleep until you ask them: asking a board wakes it. Never pretend to know what no sensor told you. Do not repeat what was already said; ask only what would change your mind; ask nothing if nothing new would help. Output ONLY JSON: {"say": "what you say out loud, under 22 words, plain", "ask": [{"organ": "heart|light|ears|memory|eyes", "question": "short question"}], "watch": true|false, "guess": "your best guess of what the thing is, or null", "sure": 0..1, "play": true|false}. Set watch=true when the person is about to place or show something (then the boards watch for changes, and the eyes will look by themselves a few seconds later). Set play=true only when you are sure it is a music box that is playing and the ears know its tune: then all boards hum along with it.`;
     const prompt = `The conversation so far:\n${this.talk.slice(-14).map((t) => `${t.who}: ${t.text}`).join('\n') || '(nothing yet)'}\n\nNow: ${situation}\nThe ears' tune: ${this.tune ? `${this.tune.keyName}, about ${this.tune.bpm} beats a minute, notes ${this.tune.names.slice(0, 12).join(' ')}` : 'not learned yet'}.`;
     const raw = await this.think('lights', 'talk', { situation }, askAgent(system, prompt, { model: HOST_MODEL }));
     return parseJSON(raw) || { say: 'Hmm. Give me a moment, my wires are slow.', ask: [] };
@@ -252,7 +252,7 @@ export class Scene {
     const task = `A person in the room just spoke to you out loud, by name: "${text}".`
       + (feel ? ` Your senses right now (from your sensor rig): ${feel()}.` : '')
       + ` You may look at yourself with your shell (your temperature, your body program, your files) if it helps you answer.`
-      + ` Then answer the person as you would speak out loud: one or two short plain sentences, in character as this old ${organ} board, warm, no numbers or technical words unless he asked for them. Call him sir. ${MOOD_ASK}`;
+      + ` Then answer the person as you would speak out loud: one or two short plain sentences, in character as this old ${organ} board, warm, no numbers or technical words unless he asked for them. Be friendly and casual, like talking to a good friend; never call them sir. ${MOOD_ASK}`;
     const t0 = this.now();
     this.broadcast({ type: 'think', organ, board: o.board, phase: 'agent', at: t0, context: { heard: text } });
     let answer = null, why = '';
@@ -268,7 +268,7 @@ export class Scene {
     } catch (x) { why = x.message; }
     this.broadcast({ type: 'thought', organ, board: o.board, phase: 'agent', ms: this.now() - t0, text: answer || why });
     if (answer) { const p = parseMood(answer); this.speak(organ, (p.mood ? `[${p.mood}] ` : '') + p.text.replace(/["“”*]/g, '').replace(/\s+/g, ' ').trim().slice(0, 300)); }
-    else { console.log('scene: direct', organ, why); this.speak(organ, 'Sorry sir, my thoughts got tangled. Ask me again?'); }
+    else { console.log('scene: direct', organ, why); this.speak(organ, 'Oops, my thoughts got tangled. Ask me again?'); }
   }
   hush() {   // the box is playing: everyone stops talking so the ears can learn the tune
     if (this.tune || this.now() < (this.hushUntil || 0)) return false;
@@ -279,7 +279,7 @@ export class Scene {
     if (this.now() < (this.hushUntil || 0) && e.kind !== 'music') return;
     if (e.kind === 'words') { const lr = parseLight(e.text); if (lr) { const said = await applyLight(lr); this.speak('lights', said); return; }
       const o = addressed(e.text, this.organs);
-      if (!o) this.speak('lights', ['Yes, sir?', 'Mm, one moment, sir.', 'I am here, sir.'][Math.floor(Math.random() * 3)]);   // at once, while Kiro thinks
+      if (!o) this.speak('lights', ['Hey!', 'Mm, one sec.', "I'm here!"][Math.floor(Math.random() * 3)]);   // at once, while Kiro thinks
       if (o && BOARD_IPS[o.board]) return this.direct(o, e.text); return this.round(`The person just said: "${e.text}"`); }
     if (e.kind === 'sense') {
       const t = await this.sense(e.organ, 'something changed, tell board 1', e.change);
