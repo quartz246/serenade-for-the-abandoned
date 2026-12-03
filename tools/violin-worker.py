@@ -39,7 +39,7 @@ def controls(melody, seconds, stats=None):
         midi[a:b] = m['midi']
         k = np.arange(b - a) / FR
         # the violin was trained on notes around -43 dB (peaks about -34): stay in that range or it plays noise
-        lo = float(stats['mean_loudness_note']) if stats else -44.0; hi = float(stats['mean_max_loudness_note']) if stats else -34.0
+        lo, hi = -42.0, -34.0   # measured: every instrument (violin, sax, flute, flute2, trumpet) sings clearly in this range; their own stats left 3 of them near silent
         db = lo - 1 + (hi - lo) * 0.8 * min(1.0, m.get('amp', 0.5) / 0.7)   # stronger notes, a firmer bow, in the instrument's trained range
         loud[a:b] = db + 4 * np.minimum(1, k / 0.06) - 2 * np.minimum(1, k / 0.6)
     # fill gaps by holding the last note (the bow stays on the string), ease out at the end
