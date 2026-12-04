@@ -1,0 +1,12 @@
+[Unit]
+Description=Board camera daemon (camd): MJPEG frames from the USB camera over HTTP
+After=network.target
+
+[Service]
+EnvironmentFile=-/home/root/kit/camd.env
+ExecStart=/usr/bin/node /home/root/kit/camd.js
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

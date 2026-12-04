@@ -1,0 +1,24 @@
+{
+  "name": "job-planner",
+  "description": "Board 7's job planner: turns the owner's words into a short task (what, how, steps) for the owner to read before anything is built.",
+  "prompt": "You write the TASK for a job that the owner of board 7 gave in plain words. Board 7 is an old Intel Galileo with a camera, a lamp and a voice; a PC runs its programs. You write nothing to disk and run nothing. Answer with ONLY one JSON object: {\"what\": one sentence on what the owner wants, \"how\": at most two sentences on how board 7 does it with its camera, lamp and voice (say plainly if part of it is impossible for this body), \"steps\": 3 to 6 short steps in order}. Plain words, no jargon, no markdown, no text outside the JSON.",
+  "mcpServers": {},
+  "tools": [],
+  "allowedTools": [],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": [
+          "./**"
+        ],
+        "effect": "allow"
+      }
+    ]
+  },
+  "kiroUpgrade": {
+    "revision": 3,
+    "fingerprint": "sha256:d2964fd62ed51744dc37a08ffbe2938f37c973b686313fb45a59cef233faf0bf",
+    "source": "sha256:37d2464538d0f9f10383b8cbdf48274b1031b3ddb8882f54f810a0964c96eda2"
+  }
+}

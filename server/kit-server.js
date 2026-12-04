@@ -96,6 +96,7 @@ export function attachKit({ say = () => {} } = {}) {
     if (p === '/minds') { res.writeHead(301, { location: '/minds/' }); res.end(); return true; }
     if (p.startsWith('/minds/')) return strip(req, res, url, out, MINDS, 'the board minds pipe (kit/host/brain.cjs)');   // owner: the public domain is IP-locked to him at Cloudflare
     if (p === '/ears') { res.writeHead(301, { location: '/ears/' }); res.end(); return true; }
+    if (p === '/wizard' || p === '/wizard/') { res.writeHead(301, { location: '/ears/board7.html' }); res.end(); return true; }   // board 7 job wizard
     if (p.startsWith('/ears/')) return strip(req, res, url, out, LAB, 'the tune lab (tools/tune-lab.mjs)', 3000000, 180000);   // live mic clips
     if (!p.startsWith('/kit/')) return false;
     if (p === '/kit/recipe.js') { res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' }); res.end(ENGINE); return true; }

@@ -1,0 +1,27 @@
+# Board 7's workshop (tools/workshop.mjs): takes a job given in words, has a Kiro agent write and test the program,
+# runs it as a transient user unit (6G cap) and speaks the plan. Helpers on 127.0.0.1:8310 (jobs only), job API also on
+# 192.168.2.21:8310 (the boards). Spec: .kiro/specs/board7-helper/.
+# Not installed by the builder: copy to ~/.config/systemd/user/ and start it yourself.
+# If 192.168.2.21 is not up yet, listen() fails, the process exits and this unit retries every 3 s (same as board-brain).
+
+[Unit]
+Description=Board 7 workshop: builds and runs jobs told in words (camera ingest, say/lamp/look helpers)
+PartOf=serenade-rack.target
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/kaggle/kiroween/daemon
+Environment=HOME=%h
+Environment=BIND=192.168.2.21
+Environment=PORT=8310
+Environment=CAMERA=http://192.168.2.34:8304
+Environment=HUB=http://127.0.0.1:8190
+Environment=KIRO_BIN=%h/.local/bin/kiro-cli
+ExecStart=/usr/bin/node tools/workshop.mjs
+Restart=always
+RestartSec=3
+# the workshop itself and the kiro-cli builds. The jobs run as their own units (systemd-run --user, MemoryMax=6G each)
+MemoryMax=2G
+
+[Install]
+WantedBy=serenade-rack.target

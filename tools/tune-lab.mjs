@@ -189,11 +189,65 @@ function kiroFeel(text) {
 }
 
 const PAGE = fs.readFileSync(ROOT + 'web/ears/index.html', 'utf8');
+// Board 7 job wizard (web/ears/board7.html): a passthrough to the workshop (tools/workshop.mjs), these routes only, always board 7.
+// The build runs for minutes, longer than the hub's proxy waits, so /api/job/build answers at once and the page polls /api/job/status.
+const WORKSHOP = (process.env.WORKSHOP_URL || 'http://127.0.0.1:8310').replace(/\/$/, '');
+const JOB_GET = { '/api/job/status': () => '/job/status?board=7', '/api/job/frame': () => '/frame' };
+// GET /api/job/stream: board 7's camera live, as multipart/x-mixed-replace with a Content-Length per JPEG. One shared
+// poller asks the workshop for its latest frame every 30 ms while someone watches and sends each new frame once.
+// A viewer whose connection is still busy skips frames instead of queueing them.
+const CAM = { viewers: new Set(), last: null, on: false, MAX: 20 };
+async function camTick() {
+  if (!CAM.viewers.size) { CAM.on = false; CAM.last = null; return; }
+  try {
+    const r = await fetch(WORKSHOP + '/frame', { signal: AbortSignal.timeout(2000) });
+    const b = r.ok ? Buffer.from(await r.arrayBuffer()) : null;
+    if (b && b.length && !(CAM.last && CAM.last.equals(b))) {
+      CAM.last = b; const head = Buffer.from(`--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${b.length}\r\n\r\n`), tail = Buffer.from('\r\n');
+      for (const v of CAM.viewers) if (!v.busy) { v.res.write(head); v.res.write(b); v.busy = !v.res.write(tail); }
+    }
+  } catch {}
+  setTimeout(camTick, 30);
+}
+function camStream(req, res, json) {
+  if (CAM.viewers.size >= CAM.MAX) return json(503, { error: 'too many people watching the camera' });
+  res.writeHead(200, { 'content-type': 'multipart/x-mixed-replace; boundary=frame', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
+  const v = { res, busy: false }; CAM.viewers.add(v); res.on('drain', () => { v.busy = false; });
+  const bye = () => CAM.viewers.delete(v); req.on('close', bye); res.on('close', bye); res.on('error', bye);
+  if (CAM.last) { res.write(`--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${CAM.last.length}\r\n\r\n`); res.write(CAM.last); v.busy = !res.write('\r\n'); }
+  if (!CAM.on) { CAM.on = true; camTick(); }
+}
+async function jobPass(req, res, p, q, json) {
+  if (req.method === 'GET' && p === '/api/job/stream') return camStream(req, res, json);
+  const read = async () => { const ch = []; let n = 0; for await (const c of req) { n += c.length; if (n > 8000) throw new Error('too big'); ch.push(c); } try { return JSON.parse(Buffer.concat(ch).toString() || '{}'); } catch { return null; } };
+  const call = (path, o, ms) => fetch(WORKSHOP + path, { ...o, signal: AbortSignal.timeout(ms) });
+  try {
+    if (req.method === 'GET' && JOB_GET[p]) {
+      const r = await call(JOB_GET[p](), {}, 8000);
+      res.writeHead(r.status, { 'content-type': r.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' }); return res.end(Buffer.from(await r.arrayBuffer()));
+    }
+    if (req.method === 'GET' && p === '/api/job/log') {
+      const id = q.get('id') || '', r = await call('/job/log?id=' + encodeURIComponent(id), {}, 8000);
+      res.writeHead(r.status, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); return res.end(Buffer.from(await r.arrayBuffer()));
+    }
+    if (req.method !== 'POST') return json(404, { error: 'not found' });
+    const d = await read(); if (!d) return json(400, { error: 'json' });
+    if (p === '/api/job/draft') { const r = await call('/job/draft', { method: 'POST', body: JSON.stringify({ board: 7, need: d.need }) }, 120000); return json(r.status, await r.json()); }
+    if (p === '/api/job/stop') { const r = await call('/job/stop', { method: 'POST', body: JSON.stringify({ board: 7 }) }, 20000); return json(r.status, await r.json()); }
+    if (p === '/api/job/build') {
+      call('/job/build', { method: 'POST', body: JSON.stringify({ board: 7, need: d.need, task: d.task }) }, 700000).then((r) => r.text()).catch(() => {});
+      return json(202, { started: true });
+    }
+    return json(404, { error: 'not found' });
+  } catch (e) { return json(502, { error: 'the workshop is not answering: ' + String(e.message || e) }); }
+}
 http.createServer(async (req, res) => {
   const p = new URL(req.url, 'http://x').pathname.replace(/^\/ears/, '') || '/';
   const json = (code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
   try {
     if (p === '/' || p === '/index.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(process.env.LAB_DEV ? fs.readFileSync(ROOT + 'web/ears/index.html', 'utf8') : PAGE); }
+    if (p === '/board7' || p === '/board7.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(fs.readFileSync(ROOT + 'web/ears/board7.html', 'utf8')); }
+    if (p.startsWith('/api/job/')) return jobPass(req, res, p, new URL(req.url, 'http://x').searchParams, json);
     if (p === '/api/violin' && req.method === 'POST') { let b = ''; for await (const c of req) b += c;
       const key = JSON.parse(b || '{}').source, d = LAST[key] || await detect(key);
       let r; try { r = await fetch(VIOLIN_URL + '/violin', { method: 'POST', body: JSON.stringify({ melody: d.melody, seconds: d.seconds, out: WORK + key + '-violin.wav' }), signal: AbortSignal.timeout(60000) }); }
@@ -233,4 +287,4 @@ http.createServer(async (req, res) => {
     if (p === '/api/detect' && req.method === 'POST') { let b = ''; for await (const c of req) b += c; return json(200, await detect(JSON.parse(b || '{}').source)); }
     json(404, { error: 'not found' });
   } catch (e) { json(500, { error: String(e.message || e) }); }
-}).listen(8197, '127.0.0.1', () => console.log('tune lab on 127.0.0.1:8197'));
+}).listen(+process.env.LAB_PORT || 8197, '127.0.0.1', function () { console.log('tune lab on 127.0.0.1:' + this.address().port); });
