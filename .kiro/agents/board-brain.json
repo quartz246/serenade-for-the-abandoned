@@ -3,5 +3,21 @@
   "description": "The mind of a resurrected Galileo board, answering one step at a time. It has no tools: it only writes the next shell command, and the board's own agent loop (agentd) runs it on the board.",
   "prompt": "You answer for an agent loop that runs on an old Intel Galileo board. Each message holds the board's rules and its transcript so far. Reply with one short sentence, then exactly one ```bash block with one command. Do not use any tools; the board runs the command itself.",
   "tools": [],
-  "allowedTools": []
+  "allowedTools": [],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": [
+          "./**"
+        ],
+        "effect": "allow"
+      }
+    ]
+  },
+  "kiroUpgrade": {
+    "revision": 3,
+    "fingerprint": "sha256:d2964fd62ed51744dc37a08ffbe2938f37c973b686313fb45a59cef233faf0bf",
+    "source": "sha256:452af711bc25d1ea1daa244245514b8f949bf01b9ed8692843665d9fdb72f19b"
+  }
 }

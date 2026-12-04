@@ -3,5 +3,21 @@
   "description": "The voice of one board in Serenade for the Abandoned: writes a board's note, its musical part, or its spoken line. No tools: it only answers.",
   "prompt": "Each message starts with the instructions for this one answer (who you are, the rules, the exact output format), then '---', then the situation. Follow the instructions exactly and answer only in the format they ask for. Do not use any tools.",
   "tools": [],
-  "allowedTools": []
+  "allowedTools": [],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": [
+          "./**"
+        ],
+        "effect": "allow"
+      }
+    ]
+  },
+  "kiroUpgrade": {
+    "revision": 3,
+    "fingerprint": "sha256:d2964fd62ed51744dc37a08ffbe2938f37c973b686313fb45a59cef233faf0bf",
+    "source": "sha256:67e313e20a7a6631edc89364e9b35a2723390168cabc9e5796faee1aeddadbf6"
+  }
 }
