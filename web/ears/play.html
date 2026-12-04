@@ -41,8 +41,9 @@ $('go').onclick = async () => {
   let clock = null, offs = 0;
   const getClock = async () => { try { const s = performance.now(); const c = await (await fetch('api/clock?' + Date.now())).json(); const rtt = performance.now() - s;
       offs = c.now + rtt / 2 - Date.now();   // server wall clock minus ours
-      if (c.ct != null) clock = c; } catch (e) {} };
-  await getClock(); const ck = setInterval(getClock, 5000);
+      if (c.ct != null) { if (clock && c.ct < clock.ct - 3) { last = 0; dropped.clear(); }   // Live pressed again: a new engine numbers its blocks from 1
+        clock = c; } } catch (e) {} };
+  await getClock(); const ck = setInterval(getClock, 1500);
   const at = (T) => { const wall = clock.w + (T - clock.ct) * 1000 - offs; return ctx.currentTime + (wall - Date.now()) / 1000 - (ctx.outputLatency || ctx.baseLatency || 0.05) + syncMs() / 1000; };
   const poll = setInterval(async () => {
     if (!alive || busy) return; busy = true;
