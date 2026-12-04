@@ -873,14 +873,14 @@ test('R17: the first block under the title is the YouTube film, with a plain lin
   const iframe = /^<div class="video"><iframe ([^>]*)><\/iframe><\/div>/.exec(after);
   assert.ok(iframe, 'the first block after the title is the film: ' + after.slice(0, 80));
   const attrs = iframe[1];
-  assert.ok(attrs.includes('src="https://www.youtube-nocookie.com/embed/NaiLgnlj2S4"'));
+  assert.ok(attrs.includes('src="https://www.youtube-nocookie.com/embed/nQ4aYdPNnnI"'));
   assert.ok(attrs.includes('title="Serenade for the Abandoned, the film"'));
   assert.ok(attrs.includes('allow="encrypted-media; picture-in-picture; fullscreen"') && /\ballowfullscreen\b/.test(attrs) && attrs.includes('loading="lazy"'));
-  assert.ok(after.slice(iframe[0].length).trimStart().startsWith('<p class="watch"><a href="https://youtu.be/NaiLgnlj2S4">Watch on YouTube</a></p>'));
+  assert.ok(after.slice(iframe[0].length).trimStart().startsWith('<p class="watch"><a href="https://youtu.be/nQ4aYdPNnnI">Watch on YouTube</a></p>'));
   assert.match(html, /\.video \{[^}]*width: 100%;[^}]*aspect-ratio: 16 \/ 9;/, 'responsive 16:9 (fits 390 px)');
   assert.match(html, /\.video iframe \{[^}]*width: 100%; height: 100%;/);
   assert.ok(!html.includes('id="film"') && !html.includes('The film is on its way'), 'the film card is dropped');
-  assert.equal(JSON.parse(b.read('front.json')).film, 'https://youtu.be/NaiLgnlj2S4');
+  assert.equal(JSON.parse(b.read('front.json')).film, 'https://youtu.be/nQ4aYdPNnnI');
   const headers = readFileSync(join(ROOT, 'deploy/pages/_headers'), 'utf8');
   if (/content-security-policy/i.test(headers)) assert.match(headers, /frame-src[^\n;]*https:\/\/www\.youtube-nocookie\.com/);
 });
