@@ -42,3 +42,11 @@ Seen in headless Chrome on the live hub at 1280 px and 390 px (Dec 3, 23:30 to 2
 - **A film that is not there.** `front.json` is in the repo and the film folder is not. The inline script puts the plain card back when the poster's `error` event fires: the words "The film is not in this copy of the site.", no link, no broken picture.
 - **An empty gauge looked like a stray line**: it gets a 1 px edge and 10 px of height.
 - **`/favicon.ico` answered 404** on every load: the head gets `<link rel="icon" href="data:,">`.
+
+## How it is built (R17, task 16)
+
+- `<section id="built">` sits between `#service` and `#work`, in the same look. The render goes across the column; the two wiring pictures sit side by side from 560 px width and one under the other below that. Each picture is a `<figure>` with a `<figcaption>`; the two wiring pictures are links to the full PNG.
+- The pictures are real `<img>` tags in the HTML (they must show without script), all under `/build/img/`. Until now a test said the page has no `<img` at all while `front.json` has no film; what it protects is the film card, so it now says: the film card holds no picture, and every `<img` on the page loads from `/build/img/`.
+- The scaled copies are made once from the tracked PNGs (Pillow: 1200 px and 1400 px wide, JPEG quality 82) and are tracked, so a fresh clone shows them. `.jpg` is in the hub's type table (`server/mystery-server.js`); `.webp` is not.
+- The words are R17's, word for word. The camera and the microphone are named as such; the line after the list says they are not wired to their boards, as `/build/` does.
+
