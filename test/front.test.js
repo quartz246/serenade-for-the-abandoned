@@ -345,13 +345,18 @@ test('mount does nothing for missing elements', async () => {
   assert.equal(f.calls.length, 2);
 });
 
+// R10's words for the two paragraphs under "Give a board a job" (task 15)
+const SVC_P1 = "Pick one board or several and say what you need, in plain words. Kiro writes a task for each board. You read the tasks and press Start. Kiro then writes the program and tests it, and the workshop on the PC starts it as that board's job.";
+const SVC_P2 = "The program runs on the PC the boards are connected to. It can use that board's own organ (the name on its tile), its lamp, its voice and board 7's camera. Boards G1 to G6 can also be given the concert job: the board's part then plays in the live concert. The PC's GPU plays the instruments, and the board's lamp follows its part.";
+
 test('front page has the service section, the row, the legend and the front.js line', () => {
   const svc = index.slice(index.indexOf('<section'), index.indexOf('</section>'));
   assert.ok(index.indexOf('<section class="svc" id="service">') > index.indexOf('<ul class="btns">'));
   assert.match(svc, /id="service"/);
   assert.match(svc, /<h2>Give a board a job<\/h2>/);
-  assert.ok(svc.includes("Pick one board or several and say what you need, in plain words. Kiro writes a task for each board. You read the tasks and press Start. Then Kiro builds and tests the program and starts it as that board's job."));
-  assert.ok(svc.includes("The program runs on the PC the boards are connected to. It works through that board's own organ (the name on its tile), its lamp, its voice and board 7's camera. The concert is one such job."));
+  // task 15 (R10 changed): the workshop starts the job; boards G1 to G6 can be given the concert job
+  assert.ok(svc.includes(SVC_P1));
+  assert.ok(svc.includes(SVC_P2));
   assert.match(svc, /<div[^>]*id="boards"[^>]*role="group"[^>]*aria-label="The seven boards, G1 to G7"/);
   // task 14 (R11 changed): the legend says what a sim board is
   assert.ok(svc.includes('real: the board answers on the network. sim: a simulated board on this computer, running the real board program. not answering: it is quiet right now. not known: nobody could check.'));
@@ -1216,4 +1221,19 @@ test('front page: an empty #camMsg takes no room', () => {
   assert.ok(gone, 'display none, or no height and no margin');
   // the rest of the camera words keep their look
   assert.match(index, /#camMsg \{ color: var\(--dim\); font-size: 15px; min-height: 1\.55em; \}/);
+});
+
+// ---- Task 15: who starts a job, and what the concert job is (R10) ----
+test('front page: the service paragraphs say the workshop starts the job and G1 to G6 can take the concert job', () => {
+  const at = index.indexOf('<section class="svc" id="service">');
+  assert.ok(at >= 0, 'the #service section');
+  const svc = index.slice(at, index.indexOf('</section>', at));
+  assert.ok(svc.includes('<p>' + SVC_P1 + '</p>'), 'the first paragraph, word for word');
+  assert.ok(svc.includes('<p>' + SVC_P2 + '</p>'), 'the second paragraph, word for word');
+  assert.ok(svc.indexOf(SVC_P1) < svc.indexOf(SVC_P2), 'in that order');
+  assert.ok(svc.indexOf(SVC_P2) < svc.indexOf('id="boards"'), 'both before the row');
+  assert.equal(index.split(SVC_P1).length - 1, 1, 'the first paragraph once');
+  assert.equal(index.split(SVC_P2).length - 1, 1, 'the second paragraph once');
+  assert.ok(!index.includes("Then Kiro builds and tests the program and starts it as that board's job."), 'the old first sentence is gone');
+  assert.ok(!index.includes('The concert is one such job.'), 'the old concert sentence is gone');
 });
