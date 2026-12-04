@@ -62,7 +62,7 @@ h1{font:600 clamp(1.5rem,3.5vw,2.1rem)/1.1 Georgia,serif;margin:0}
   <header>
     <div>
       <h1>Board Minds</h1>
-      <p class="sub">Five old Galileos, each with its own agent on its own chip. Live: their bodies, their loops, their words.</p>
+      <p class="sub" id="sub">Old Galileos, each with its own agent on its own chip. Live: their bodies, their loops, their words.</p>
     </div>
     <div>
       <div class="bar">
@@ -124,6 +124,7 @@ function card(b) {
 }
 function render(s) {
   S = s;
+  { const n = (s.boards || []).length, el = $('sub'); if (el) el.textContent = (n ? n + ' old Galileos' : 'Old Galileos') + ', each with its own agent on its own chip. Live: their bodies, their loops, their words.'; }
   $('p-kiro').classList.toggle('on', s.provider === 'kiro'); $('p-claude').classList.toggle('on', s.provider === 'claude'); $('dream').classList.toggle('on', !!s.dream);
   $('who').textContent = s.provider === 'kiro' ? (s.kiro && s.kiro.loggedIn ? 'Thinking with Kiro (logged in)' : 'Kiro is NOT logged in on this PC: run kiro-cli login') : 'Thinking with Claude on this PC';
   const focus = document.activeElement && document.activeElement.id; const pos = focus && document.activeElement.selectionStart;

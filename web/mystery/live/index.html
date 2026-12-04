@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Heart Sensor Live</title>
+<style>
+:root{--bg:#f6f3ee;--panel:#fffdf9;--ink:#1d1b20;--muted:#6a6470;--line:#e2dcd3;--accent:#c0304f;--grid:#e9e3da;--ok:#1f7a4d;--warn:#a26200;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#141318;--panel:#1d1c22;--ink:#eeeaf2;--muted:#a29cab;--line:#2f2d36;--accent:#ff5d7d;--grid:#2a2830;--ok:#6fd59f;--warn:#f0c46a;--bad:#ff8a80}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#141318;--panel:#1d1c22;--ink:#eeeaf2;--muted:#a29cab;--line:#2f2d36;--accent:#ff5d7d;--grid:#2a2830;--ok:#6fd59f;--warn:#f0c46a;--bad:#ff8a80}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding-inline:16px;padding-block:22px 40px}
+h1{font:600 1.5rem/1.2 Georgia,serif;margin:0 0 4px}
+.sub{color:var(--muted);font-size:14px;margin:0 0 16px}
+.top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.big{font:700 clamp(3.4rem,14vw,6.5rem)/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.big small{font-size:.32em;font-weight:600;color:var(--muted);margin-left:6px}
+.what{font-size:1.15rem;font-weight:600;margin-top:6px;min-height:1.6em}
+.bar{height:14px;border-radius:7px;background:var(--grid);overflow:hidden;margin-top:12px}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .12s linear}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;font-size:14px}
+.stats b{display:block;font-size:1.25rem;font-variant-numeric:tabular-nums}
+.stats span{color:var(--muted)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle;background:var(--muted)}
+.chartbox{margin-top:14px}
+.verdict{margin-top:14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px;align-items:center}
+.state{font:800 clamp(2.4rem,10vw,3.6rem)/1 system-ui,sans-serif;letter-spacing:.02em}
+.state.w{color:var(--accent)} .state.s{color:var(--muted)}
+.scorebar{position:relative;height:16px;border-radius:8px;background:var(--grid);margin:8px 0 4px}
+.scorebar i{position:absolute;left:0;top:0;bottom:0;border-radius:8px;background:var(--accent);width:0;transition:width .15s linear}
+.scorebar b{position:absolute;top:-4px;bottom:-4px;width:3px;background:var(--ink);border-radius:2px}
+.teach{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.teach button{appearance:none;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 14px system-ui;padding:8px 12px;border-radius:8px;cursor:pointer}
+.teach button:hover{border-color:var(--accent)} .teach button:disabled{opacity:.5;cursor:default}
+.vnote{font-size:13px;color:var(--muted)}
+@media (max-width:640px){.verdict{grid-template-columns:minmax(0,1fr)}}
+canvas{width:100%;height:300px;display:block}
+.legend{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;margin-top:6px;gap:8px;flex-wrap:wrap}
+.seesbox{margin-top:14px}
+.seesbox h2{font:600 1.15rem/1.2 Georgia,serif;margin:0 0 4px}
+.seesbox .note{color:var(--muted);font-size:13px;margin:0 0 8px}
+.sees{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px;align-items:center}
+.sees svg{width:100%;height:auto;display:block}
+.facts{display:grid;gap:8px;font-size:14px}
+.facts b{font-variant-numeric:tabular-nums}
+.meter{height:10px;border-radius:5px;background:var(--grid);overflow:hidden;margin-top:3px}
+.meter i{display:block;height:100%;width:0;background:var(--ok);transition:width .15s linear}
+.read{font-weight:600;font-size:15px;margin-top:10px}
+@media (max-width:640px){.sees{grid-template-columns:minmax(0,1fr)}}
+.tips{margin-top:14px;font-size:14px;color:var(--muted)}
+.tips li{margin:3px 0}
+@media (max-width:640px){.top{grid-template-columns:minmax(0,1fr)}canvas{height:240px}}
+</style>
+<script src="/nav.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+  <h1>G2 Heart · live distance</h1>
+  <p class="sub">VL53L0X on board2, read about 25 times a second. Keep this open next to the box and watch it react.</p>
+  <div class="top">
+    <div class="panel">
+      <div class="big" id="mm">–<small>cm</small></div>
+      <div class="what" id="what">waiting for the sensor…</div>
+      <div class="bar" title="closer = fuller"><i id="near"></i></div>
+    </div>
+    <div class="panel stats">
+      <div><span>Link</span><b id="link"><i class="dot"></i>–</b></div>
+      <div><span>Readings / s</span><b id="rate">–</b></div>
+      <div><span>Last 5 s range</span><b id="range">–</b></div>
+      <div><span>Movement (5 s)</span><b id="move">–</b></div>
+    </div>
+  </div>
+  <div class="panel verdict">
+    <div>
+      <div class="vnote">The heart thinks the arm is</div>
+      <div class="state s" id="state">…</div>
+      <div class="vnote" id="since"></div>
+    </div>
+    <div>
+      <div class="vnote">Movement score (last 10 s) · line = threshold</div>
+      <div class="scorebar"><i id="scorei"></i><b id="thr"></b></div>
+      <div class="vnote" id="scoretxt">–</div>
+      <div class="teach">
+        <button id="tStill">This is still (10 s)</button>
+        <button id="tWind">This is winding (10 s)</button>
+        <button id="tReset">Forget my examples</button>
+      </div>
+      <div class="vnote" id="teachtxt"></div>
+    </div>
+  </div>
+  <div class="panel chartbox">
+    <canvas id="c"></canvas>
+    <div class="legend"><span>last 30 seconds →</span><span>thin red = raw · dark = smoothed · closer is lower · dashed = 3 cm blind spot</span></div>
+  </div>
+  <div class="panel seesbox">
+    <h2>What the sensor sees</h2>
+    <p class="note">Side view, to scale from the live numbers. The sensor has one eye with a 25° cone and reports <b>one</b> distance: an average over everything its infrared light bounces off. Clear glass lets most of that light through, so with the glass box in the beam the number is a mix of the glass (weak) and whatever is behind it. The bar marks where that average lands, not a solid wall.</p>
+    <div class="sees">
+      <svg id="side" viewBox="0 0 600 260" role="img" aria-label="Side view of the sensor beam and the surface it hits"></svg>
+      <div class="facts">
+        <div>Beam width where it lands<br><b id="spot">–</b></div>
+        <div>Return signal <b id="sig">–</b><div class="meter"><i id="sigbar"></i></div></div>
+        <div>Background light <b id="amb">–</b></div>
+        <div>Smoothed distance <b id="med">–</b></div>
+        <label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" id="glass" checked> glass box in the beam at <input type="number" id="gd" value="10" min="3" max="100" style="width:4em"> cm</label>
+      </div>
+    </div>
+    <div class="read" id="read">–</div>
+  </div>
+  <ul class="tips">
+    <li>Hand 5–10 cm in front of the eye should drop the line to 5–10 cm at once. If nothing moves, the eye is facing the other way.</li>
+    <li>Winding: each turn of the arm through the beam should show as a dip. Slow steady turns are easiest to see.</li>
+    <li>It can’t measure closer than about 3 cm, and above about 1.2 m it reads nothing.</li>
+  </ul>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const c = $('c'), ctx = c.getContext('2d');
+let data = null, failures = 0;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+async function poll() {
+  try {
+    const r = await fetch('g2.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    data = await r.json(); failures = 0;
+  } catch (e) { failures++; }
+  render(); setTimeout(poll, 200);
+}
+function render() {
+  const fresh = data && data.latest && (data.now - data.latest[0] < 1500) && failures < 5;
+  const age = data && data.latest ? Math.max(0, Math.round((Date.now() - data.latest[0]) / 1000)) : null;
+  $('link').innerHTML = `<i class="dot" style="background:${fresh ? css('--ok') : css('--bad')}"></i>${fresh ? 'live' : (data ? (data.status === 'live' ? 'stale' : data.status) : 'no data')}`;
+  $('rate').textContent = data ? data.rate : '–';
+  if (!data || !data.mm.length) { draw(); return; }
+  const OFFSET = -125;   // calibration: owner measured the box at 10 cm where the sensor reports ~22.5 cm
+  const mm = data.latest[1] + OFFSET, cm = mm / 10;
+  $('mm').innerHTML = (mm >= 8000 ? '–' : cm.toFixed(1)) + '<small>cm</small>';
+  const last5 = data.mm.slice(-150), lo = Math.min(...last5), hi = Math.max(...last5);
+  $('range').textContent = `${(lo / 10).toFixed(1)}–${(hi / 10).toFixed(1)} cm`;
+  const moving = hi - lo > 25;
+  $('move').textContent = moving ? 'yes' : 'still';
+  $('what').textContent = !fresh ? `no new reading for ${age ?? '?'} s` : mm < 30 ? 'too close (under 3 cm)' : mm < 120 ? 'something is close' : mm >= 8000 ? 'nothing in range' : moving ? 'something is moving' : 'still';
+  $('near').style.width = Math.max(0, Math.min(100, (400 - mm) / 4)) + '%';
+  draw(); sees(); verdict();
+}
+function draw() {
+  const dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  const L = 40, R = 8, T = 8, B = 20, pw = w - L - R, ph = h - T - B;
+  const span = 30000, now = data ? data.now : Date.now();
+  let vals = data ? data.mm.filter(v => v < 8000) : [];
+  const top = Math.max(300, Math.ceil(Math.max(...vals, 0) / 100) * 100);
+  const y = v => T + ph * (1 - v / top);
+  ctx.font = '12px system-ui'; ctx.fillStyle = css('--muted'); ctx.strokeStyle = css('--grid'); ctx.lineWidth = 1;
+  for (let v = 0; v <= top; v += top <= 400 ? 50 : 100) { ctx.beginPath(); ctx.moveTo(L, y(v)); ctx.lineTo(w - R, y(v)); ctx.stroke(); ctx.fillText((v / 10) + ' cm', 2, y(v) + 4); }
+  ctx.setLineDash([4, 4]); ctx.strokeStyle = css('--warn'); ctx.beginPath(); ctx.moveTo(L, y(30)); ctx.lineTo(w - R, y(30)); ctx.stroke(); ctx.setLineDash([]);
+  if (!data || !data.mm.length) return;
+  ctx.strokeStyle = css('--accent'); ctx.lineWidth = 2; ctx.beginPath();
+  let pen = false;
+  for (let i = 0; i < data.mm.length; i++) {
+    const t = data.t0 + data.at[i], age = now - t; if (age > span) continue;
+    const v = data.mm[i]; if (v >= 8000) { pen = false; continue; }
+    const x = L + pw * (1 - age / span), yy = y(Math.min(v, top));
+    pen ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); pen = true;
+  }
+  ctx.stroke();
+  // smoothed (median of 5) on top
+  ctx.strokeStyle = css('--ink'); ctx.lineWidth = 2.5; ctx.globalAlpha = .85; ctx.beginPath(); pen = false;
+  for (let i = 0; i < data.med.length; i++) {
+    const t = data.t0 + data.at[i], age = now - t; if (age > span) continue;
+    const v = data.med[i]; if (v >= 8000) { pen = false; continue; }
+    const x = L + pw * (1 - age / span), yy = y(Math.min(v, top));
+    pen ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); pen = true;
+  }
+  ctx.stroke(); ctx.globalAlpha = 1;
+}
+const HALF = 12.5 * Math.PI / 180;
+function sees() {
+  const svg = $('side');
+  if (!data || !data.latest) { svg.innerHTML = ''; return; }
+  const n = data.med.length, d = data.med[n - 1] >= 8000 ? 9999 : data.med[n - 1] - 125, none = d >= 8000;
+  const sig = data.sig.slice(-10).reduce((a, b) => a + b, 0) / Math.min(10, n), amb = data.amb[n - 1];
+  const scaleMax = none ? 400 : Math.max(300, Math.ceil(d * 1.25 / 100) * 100); // mm across the drawing
+  const X0 = 70, X1 = 580, CY = 130, k = (X1 - X0) / scaleMax, dx = none ? X1 : X0 + d * k;
+  const half = (none ? scaleMax : d) * Math.tan(HALF) * k;
+  const strong = Math.max(0.15, Math.min(1, sig / 20));
+  const ink = css('--ink'), mut = css('--muted'), acc = css('--accent'), grid = css('--grid'), warn = css('--warn');
+  let g = '';
+  for (let mm = 0; mm <= scaleMax; mm += scaleMax <= 400 ? 50 : 100) g += `<line x1="${X0 + mm * k}" y1="240" x2="${X0 + mm * k}" y2="246" stroke="${mut}"/><text x="${X0 + mm * k}" y="258" font-size="11" fill="${mut}" text-anchor="middle">${mm / 10}</text>`;
+  g += `<line x1="${X0}" y1="240" x2="${X1}" y2="240" stroke="${grid}"/><text x="${X1}" y="232" font-size="11" fill="${mut}" text-anchor="end">cm</text>`;
+  g += `<rect x="${X0}" y="${CY - 120}" width="${30 * k}" height="240" fill="${warn}" opacity=".12"/><text x="${X0 + 4}" y="${CY - 106}" font-size="10" fill="${mut}">blind</text>`;
+  g += `<polygon points="${X0},${CY} ${dx},${CY - half} ${dx},${CY + half}" fill="${acc}" opacity="${0.10 + 0.25 * strong}"/>`;
+  g += `<line x1="${X0}" y1="${CY}" x2="${dx}" y2="${CY - half}" stroke="${acc}" stroke-dasharray="3 3"/><line x1="${X0}" y1="${CY}" x2="${dx}" y2="${CY + half}" stroke="${acc}" stroke-dasharray="3 3"/>`;
+  const glassOn = $('glass').checked, gmm = (+$('gd').value || 10) * 10, gx = X0 + gmm * k;
+  if (glassOn && gmm < scaleMax) {
+    const gh = gmm * Math.tan(HALF) * k + 26;
+    g += `<rect x="${gx - 3}" y="${CY - gh}" width="6" height="${2 * gh}" fill="#9fd3ff" opacity=".55" stroke="#5aa9e6"/><text x="${gx}" y="${CY - gh - 6}" font-size="11" fill="${mut}" text-anchor="middle">glass (light passes)</text>`;
+  }
+  if (!none) {
+    g += `<rect x="${dx}" y="${CY - Math.max(half, 6) - 18}" width="10" height="${2 * Math.max(half, 6) + 36}" fill="${ink}" opacity="${0.25 + 0.7 * strong}" rx="2"/>`;
+    g += `<line x1="${dx + 18}" y1="${CY - half}" x2="${dx + 18}" y2="${CY + half}" stroke="${mut}"/><text x="${Math.min(dx + 24, X1 - 2)}" y="${CY + 4}" font-size="12" fill="${ink}" text-anchor="${dx + 90 > X1 ? 'end' : 'start'}">${(2 * d * Math.tan(HALF) / 10).toFixed(1)} cm wide beam</text>`;
+    g += `<text x="${(X0 + dx) / 2}" y="${CY - half - 10 < 14 ? CY + half + 18 : CY - half - 8}" font-size="13" fill="${ink}" text-anchor="middle" font-weight="600">${(d / 10).toFixed(1)} cm ${glassOn && gmm < d ? '(average)' : ''}</text>`;
+  } else g += `<text x="${(X0 + X1) / 2}" y="${CY - 40}" font-size="14" fill="${ink}" text-anchor="middle">nothing within range</text>`;
+  g += `<rect x="${X0 - 46}" y="${CY - 22}" width="40" height="44" rx="5" fill="#ff4d6d"/><rect x="${X0 - 10}" y="${CY - 7}" width="10" height="14" rx="2" fill="#111"/><text x="${X0 - 26}" y="${CY + 40}" font-size="11" fill="${mut}" text-anchor="middle">sensor</text>`;
+  svg.innerHTML = g;
+  $('spot').textContent = none ? '–' : `${(2 * d * Math.tan(HALF) / 10).toFixed(1)} cm wide (not a distance)`;
+  $('sig').textContent = sig.toFixed(1) + ' MCPS'; $('sigbar').style.width = Math.min(100, sig / 30 * 100) + '%';
+  $('amb').textContent = amb.toFixed(2) + ' MCPS · ' + (amb < 0.5 ? 'dim / indoor' : amb < 3 ? 'bright room' : 'very bright, may hurt range');
+  $('med').textContent = none ? 'nothing in range' : (d / 10).toFixed(1) + ' cm';
+  // plain reading (rough guide; thresholds inferred, not calibrated on this sensor)
+  $('read').textContent = none ? 'Nothing in front of it within about 1.2 m.' :
+    d < 30 ? 'Too close: under 3 cm the reading is not reliable.' :
+    $('glass').checked && (+$('gd').value || 10) * 10 < d - 20 ? `The reading (${(d / 10).toFixed(1)} cm) is past the glass at ${$('gd').value} cm: the light goes through it, and the number blends the glass with what is behind. Movement behind the glass still moves the number.` :
+    sig >= 8 ? `Strong echo: a solid surface fills most of the ${(2 * d * Math.tan(HALF) / 10).toFixed(1)} cm spot.` :
+    sig >= 2 ? 'Medium echo: the target is far, dark, small, or only partly in the beam.' :
+    'Weak echo: something thin, dark or at the edge of the beam. The distance is a blend of near and far.';
+}
+// ---- winding / still: movement score from the last 10 s ----
+// score = slow drift of the 1-s mean distance (mm) + 6 x spread of the 1-s mean echo (MCPS).
+// Default threshold 2.8 comes from Dec 2 recordings (still 2.0-2.3, winding ~3.3 mean): weak separation, so teach it.
+const DEFAULT_THR = 2.8;
+let teach = { still: [], wind: [] }, collecting = null, stateNow = 'still', stateSince = Date.now(), above = 0, below = 0;
+try { teach = JSON.parse(localStorage.getItem('g2teach') || 'null') || teach; } catch (e) {}
+const saveTeach = () => { try { localStorage.setItem('g2teach', JSON.stringify(teach)); } catch (e) {} };
+const mean = a => a.reduce((x, y) => x + y, 0) / a.length, sd = a => Math.sqrt(mean(a.map(v => (v - mean(a)) ** 2)));
+function score() {
+  if (!data || data.mm.length < 100) return null;
+  const end = data.now - data.t0, bm = [], bs = [];
+  for (let k = 0; k < 10; k++) {
+    const m = [], g = [];
+    for (let i = data.at.length - 1; i >= 0; i--) { const age = end - data.at[i]; if (age < k * 1000) continue; if (age >= (k + 1) * 1000) break; if (data.mm[i] < 8000) { m.push(data.mm[i]); g.push(data.sig[i]); } }
+    if (m.length < 5) return null; bm.push(mean(m)); bs.push(mean(g));
+  }
+  const drift = Math.max(...bm) - Math.min(...bm), echo = Math.max(...bs) - Math.min(...bs);
+  return { v: drift + 6 * echo, drift, echo };
+}
+let serverSense = null;
+setInterval(async () => { try { serverSense = await (await fetch('senses.json?t=' + Date.now(), { cache: 'no-store' })).json(); } catch (e) {} }, 500);
+function threshold() {
+  if (serverSense && serverSense.heart && serverSense.heart.thr != null) return { thr: serverSense.heart.thr, sep: null, mine: serverSense.taught && serverSense.taught.still > 0 && serverSense.taught.wind > 0, server: true };
+  if (teach.still.length >= 10 && teach.wind.length >= 10) {
+    const a = mean(teach.still), b = mean(teach.wind);
+    if (b > a) return { thr: (a + b) / 2, sep: (b - a) / (sd(teach.still) + sd(teach.wind) + 1e-6), mine: true };
+  }
+  return { thr: DEFAULT_THR, sep: null, mine: false };
+}
+function verdict() {
+  const sc = score(), T = threshold();
+  const top = Math.max(T.thr * 2, sc ? sc.v * 1.1 : 0, 6);
+  $('thr').style.left = (T.thr / top * 100) + '%';
+  if (!sc) { $('scoretxt').textContent = 'collecting 10 s of readings…'; return; }
+  $('scorei').style.width = Math.min(100, sc.v / top * 100) + '%';
+  $('scoretxt').textContent = `score ${sc.v.toFixed(2)} (drift ${sc.drift.toFixed(1)} mm, echo change ${sc.echo.toFixed(2)}) · threshold ${T.thr.toFixed(2)} ` +
+    (T.server ? (T.mine ? '· taught (the show uses this)' : '· starting value, teach it: the show uses this') : T.mine ? `from your examples · separation ${T.sep.toFixed(1)} (${T.sep > 2 ? 'strong' : T.sep > 1 ? 'ok' : 'weak'})` : '· starting value from Dec 2 recordings, weak: teach it');
+  if (sc.v > T.thr) { above++; below = 0; } else { below++; above = 0; }
+  const next = above >= 3 ? 'winding' : below >= 8 ? 'still' : stateNow; // ~0.6 s to say winding, ~1.6 s to say still
+  if (next !== stateNow) { stateNow = next; stateSince = Date.now(); }
+  const el = $('state'); el.textContent = stateNow.toUpperCase(); el.className = 'state ' + (stateNow === 'winding' ? 'w' : 's');
+  $('since').textContent = `for ${Math.round((Date.now() - stateSince) / 1000)} s`;
+  if (collecting) {
+    teach[collecting.kind].push(sc.v);
+    const left = Math.max(0, Math.ceil((collecting.until - Date.now()) / 1000));
+    $('teachtxt').textContent = `recording “${collecting.kind === 'wind' ? 'winding' : 'still'}”… ${left} s`;
+    if (Date.now() >= collecting.until) { collecting = null; saveTeach(); document.querySelectorAll('.teach button').forEach(b => b.disabled = false); teachInfo(); }
+  }
+}
+function teachInfo() { const t = serverSense && serverSense.taught; $('teachtxt').textContent = t ? `taught on the server: still ${t.still}, winding ${t.wind} samples` + (t.still && t.wind ? '' : ' · teach both') : ''; }
+setInterval(() => { if (!collecting) teachInfo(); }, 1000);
+function startTeach(kind) {   // the server records 10 s of examples and sets the threshold the show uses
+  fetch('/strip/teach', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind, seconds: 10 }) });
+  collecting = { kind, until: Date.now() + 10000 }; document.querySelectorAll('.teach button').forEach(b => b.disabled = true);
+}
+$('tStill').onclick = () => startTeach('still'); $('tWind').onclick = () => startTeach('wind');
+$('tReset').onclick = () => { teach = { still: [], wind: [] }; saveTeach(); fetch('/strip/teach', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reset: true }) }); teachInfo(); };
+teachInfo();
+addEventListener('resize', draw);
+poll();
+</script>
+</body>
+</html>

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Serenade for the Abandoned</title>
+<meta name="description" content="Dead 2013 computers are the bodies of Kiro agents: a wind-up spring decides how long they live, one board sings through its serial port, and Kiro Crew conducts them.">
+<style>
+@font-face { font-family: 'VT323'; src: url(/fonts/vt323.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 400; src: url(/fonts/plex400.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 600; src: url(/fonts/plex600.woff2) format('woff2'); font-display: swap; }
+:root { --bg:#0b0907; --fg:#efe6d8; --dim:#9c8f7c; --line:#2a231b; --gold:#e8c27a; --teal:#4fd1b8; --panel:#13110d; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); }
+body { font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 17px; line-height: 1.55; padding: 0 16px 48px; overflow-x: hidden; }
+main { max-width: 760px; margin: 0 auto; }
+.kicker { font-family: 'VT323', ui-monospace, monospace; font-size: 22px; letter-spacing: .08em; color: var(--teal); margin: 28px 0 4px; text-transform: uppercase; }
+h1 { font-family: 'VT323', ui-monospace, monospace; font-weight: 400; font-size: clamp(38px, 9vw, 64px); line-height: 1; margin: 0 0 18px; color: var(--gold); }
+.tag { font-size: clamp(19px, 4.6vw, 24px); font-weight: 600; line-height: 1.35; margin: 0 0 16px; }
+.why { color: var(--fg); margin: 0 0 24px; }
+.live { font-family: 'VT323', ui-monospace, monospace; font-size: 26px; color: var(--teal); border: 1px solid var(--line); border-left: 4px solid var(--teal); background: var(--panel); padding: 8px 14px; margin: 0 0 24px; }
+.live.asleep { color: var(--gold); border-left-color: var(--gold); }
+.film { display: block; position: relative; border: 1px solid var(--line); background: var(--panel); margin: 0 0 12px; aspect-ratio: 16 / 9; overflow: hidden; color: var(--fg); text-decoration: none; }
+.film img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.film .play { position: absolute; left: 12px; bottom: 12px; background: rgba(11,9,7,.85); color: var(--gold); font-family: 'VT323', ui-monospace, monospace; font-size: 24px; padding: 2px 12px; border: 1px solid var(--gold); }
+.film .card { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 16px; font-family: 'VT323', ui-monospace, monospace; font-size: 26px; color: var(--dim); }
+.do { margin: 0 0 24px; color: var(--dim); }
+.btns { display: grid; gap: 10px; grid-template-columns: 1fr; padding: 0; margin: 0; list-style: none; }
+@media (min-width: 560px) { .btns { grid-template-columns: 1fr 1fr; } }
+.btn { display: block; width: 100%; min-height: 52px; padding: 12px 16px; font: 600 18px/1.3 'IBM Plex Sans', system-ui, sans-serif; color: var(--fg); background: var(--panel); border: 1px solid var(--teal); text-decoration: none; }
+.btn:hover { background: #1b1812; border-color: var(--gold); color: var(--gold); }
+.btn.off { color: var(--dim); border: 1px dashed var(--dim); cursor: default; }
+.btn.off:hover { background: var(--panel); border-color: var(--dim); color: var(--dim); }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.btn small { display: block; font-weight: 400; color: var(--dim); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <p class="kicker">Resurrection</p>
+  <h1>Serenade for the Abandoned</h1>
+  <p class="tag" id="tagline">Dead 2013 computers are the bodies of Kiro agents: a wind-up spring decides how long they live, one board sings through its serial port, and Kiro Crew conducts them.</p>
+  <p class="why" id="why">In 2013 Intel pledged 50,000 Galileos to 1,000 universities; it ended the board in 2017. Intel's firmware link now answers 403; the kit fetches the Internet Archive copy and checks its md5. In 2022 the world produced 62 million tonnes of e-waste; 22.3% was documented as recycled. Galileo first: the kit revived board 7 from factory firmware in 12 minutes (measured; SD card ready, one step by hand). The kit is for anyone with an old board in a drawer (labs, schools, makers) and the person they look after.</p>
+
+  <p class="live" id="live" role="status" aria-live="polite">Checking the rack…</p>
+
+  <div class="film" id="film">
+    <span class="card">The film arrives Dec 4</span>
+  </div>
+  <p class="do">Wind the music box and watch seven old boards wake, write to each other and sing. Or tell the kit what you need and get a recipe for one board.</p>
+
+  <ul class="btns">
+    <li><a class="btn" href="/serenade/">Wind the box</a></li>
+    <li><a class="btn" href="/kit/">Old boards, new jobs</a></li>
+    <li><a class="btn" href="/build/">Build one</a></li>
+    <li><a class="btn" href="/play/">Hear them</a></li>
+    <li><a class="btn" href="/kiro/">How Kiro runs it</a></li>
+    <li><span class="btn off" id="src">Source code (published Dec 4)</span></li>
+  </ul>
+</main>
+<script>
+(function () {
+  var live = document.getElementById('live');
+  function showLive(n) {
+    if (n === null) { live.className = 'live'; live.textContent = 'Rack status unavailable right now.'; return; }
+    if (n === 0) { live.className = 'live asleep'; live.textContent = 'The rack is asleep right now (boards off). Winding still works in the simulator.'; return; }
+    live.className = 'live'; live.textContent = n + ' of 7 boards awake on the rack';
+  }
+  function poll() {
+    fetch('/heart/api/state', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (s) {
+      if (!s || !s.boards || typeof s.boards !== 'object') return showLive(null);
+      var n = 0; for (var i = 1; i <= 7; i++) { var b = s.boards[String(i)]; if (b && b.real === true) n++; }
+      showLive(n);
+    }).catch(function () { showLive(null); });
+  }
+  poll(); setInterval(poll, 10000);
+
+  fetch('/front.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (c) {
+    // The film card turns into a link with a poster only when both fields are filled.
+    if (c && typeof c.film === 'string' && c.film && typeof c.poster === 'string' && c.poster) {
+      var old = document.getElementById('film');
+      var a = document.createElement('a');
+      a.className = 'film'; a.id = 'film'; a.href = c.film;
+      a.setAttribute('aria-label', 'Watch the film');
+      var img = document.createElement('img');
+      img.alt = ''; img.src = c.poster;
+      var play = document.createElement('span');
+      play.className = 'play'; play.innerHTML = '&#9654; Watch the film';
+      a.appendChild(img); a.appendChild(play);
+      old.parentNode.replaceChild(a, old);
+    }
+    if (c && typeof c.repo === 'string' && /^https?:\/\//.test(c.repo)) {
+      var s = document.getElementById('src'), l = document.createElement('a');
+      l.className = 'btn'; l.id = 'src'; l.href = c.repo; l.textContent = 'Source code';
+      s.parentNode.replaceChild(l, s);
+    }
+  }).catch(function () {});
+})();
+</script>
+</body>
+</html>
