@@ -28,6 +28,138 @@ SECTIONS = {'drone': (['strings'], 0.3, 'legato'), 'soft': (['strings', 'bass'],
             'breath': (['strings', 'violin', 'flute'], 0.48, 'legato'), 'grand': (['strings', 'bass', 'violin', 'flute', 'inner', 'trumpet'], 0.92, 'waltz')}
 FORM, AFTER = ['soft', 'melody', 'counter', 'tutti', 'breath', 'grand'], ['tutti', 'breath', 'grand']
 PREROLL = 0.03          # a bowed/blown note speaks a little after it starts: start the boards' notes this much early
+def pre(role): return 0.0 if role == 'perc' else PREROLL      # a drum hit speaks at once
+
+# ---------------------------------------------------------------- concert styles (task 17, R13) ---------------------------
+# genre -> the feel's defaults (form, wet level, motion), the hall (seconds of impulse response, reverb time, smoothing taps), the block's
+# tail, the chord vocabulary and the percussion. classical is today's concert, bit for bit.
+GENRES = {
+    'classical': {'form': list(FORM), 'reverb': 0.42, 'motion': 'still', 'hall': (2.2, 1.8, 6), 'tail': 1.8, 'perc': False},
+    'jazz': {'form': ['soft', 'melody', 'counter', 'tutti', 'breath', 'counter'], 'reverb': 0.28, 'motion': 'lively', 'hall': (0.9, 0.6, 3), 'tail': 1.8, 'perc': True},
+    'pop': {'form': ['soft', 'counter', 'tutti', 'grand', 'breath', 'tutti'], 'reverb': 0.25, 'motion': 'lively', 'hall': (0.7, 0.8, 2), 'tail': 1.8, 'perc': True},
+    'ambient': {'form': ['soft', 'breath', 'melody', 'breath', 'soft', 'melody'], 'reverb': 0.7, 'motion': 'still', 'hall': (6.5, 5.5, 9), 'tail': 5.0, 'perc': False},
+    'cinematic': {'form': ['soft', 'melody', 'tutti', 'grand', 'breath', 'grand'], 'reverb': 0.55, 'motion': 'still', 'hall': (3.5, 3.0, 6), 'tail': 3.0, 'perc': True},
+}
+ROLES['perc'] = ('perc', 1, '#ffd27a', 0.0, 0.7)       # synthesized in code (no instrument model); its lamp is board 1
+LEAD_INST = {'jazz': 'sax'}                              # the tune's instrument by genre (the sax leads in jazz)
+
+def role_instrument(role, genre='classical'):
+    return LEAD_INST.get(genre, ROLES[role][0]) if role == 'violin' else ROLES[role][0]
+
+def make_ir(sec, rt, smooth, rng, sr=SR):
+    """a hall's impulse response (stereo noise with an exponential decay, softened by `smooth` taps)"""
+    n = int(sec * sr); t = np.arange(n) / sr; d = np.exp(-6.9 * t / rt)
+    ir = rng.standard_normal((n, 2)).astype(np.float32) * d[:, None]
+    for c in range(2): ir[:, c] = np.convolve(ir[:, c], np.ones(smooth) / smooth, mode='same')
+    ir[:int(0.012 * sr)] = 0; return ir / np.sqrt((ir ** 2).sum(0, keepdims=True))
+
+def rt_of(ir, sr=SR):
+    """the time (s) the decay curve of an impulse response (Schroeder integral) takes to fall 30 dB, x2: a reverb tail length (T60 from T30)"""
+    e = np.cumsum((ir ** 2).sum(1)[::-1])[::-1]; db = 10 * np.log10(e / e[0] + 1e-12)
+    return float(2 * np.argmax(db <= -30) / sr)
+
+# percussion: synthesized in code, no samples and no models. A hit is {'t', 'end', 'kind', 'amp'[, 'midi']}; kinds below.
+_NOISE = np.random.default_rng(11).standard_normal(SR * 2).astype(np.float32)
+def _hp(x, k=1):
+    for _ in range(k): x = np.concatenate([[0], np.diff(x)]).astype(np.float32)
+    return x
+
+def synth_hit(kind, midi=None, sr=SR):
+    """one drum hit as a mono float array (peak about 1): kick, snare, hat, ride, brush, timp"""
+    def env(n, tau): return np.exp(-np.arange(n) / sr / tau).astype(np.float32)
+    if kind == 'kick':
+        n = int(0.35 * sr); t = np.arange(n) / sr; f = 45 + 80 * np.exp(-t / 0.035); ph = 2 * np.pi * np.cumsum(f) / sr
+        return (np.sin(ph) * env(n, 0.09)).astype(np.float32)
+    if kind == 'snare':
+        n = int(0.25 * sr); t = np.arange(n) / sr; nz = _hp(_NOISE[:n]); nz = nz / (np.abs(nz).max() + 1e-9)
+        return ((0.8 * nz + 0.5 * np.sin(2 * np.pi * 190 * t)) * env(n, 0.06)).astype(np.float32)
+    if kind == 'hat':
+        n = int(0.09 * sr); nz = _hp(_NOISE[5000:5000 + n], 2); return (nz / (np.abs(nz).max() + 1e-9) * env(n, 0.022)).astype(np.float32)
+    if kind == 'ride':
+        n = int(0.6 * sr); t = np.arange(n) / sr; nz = _hp(_NOISE[9000:9000 + n], 2); nz = nz / (np.abs(nz).max() + 1e-9)
+        ring = sum(np.sin(2 * np.pi * f * t) for f in (2300, 3150, 4100, 5200)) / 4
+        return ((0.35 * nz + 0.65 * ring) * env(n, 0.16)).astype(np.float32)
+    if kind == 'brush':
+        n = int(0.22 * sr); t = np.arange(n) / sr; nz = _hp(_NOISE[20000:20000 + n], 1); nz = nz / (np.abs(nz).max() + 1e-9)
+        return (nz * np.minimum(1, t / 0.03) * env(n, 0.09)).astype(np.float32)
+    if kind == 'timp':
+        n = int(1.4 * sr); t = np.arange(n) / sr; f0 = 440 * 2 ** (((midi if midi is not None else 38) - 69) / 12)
+        f = f0 * (1 + 0.25 * np.exp(-t / 0.05)); ph = 2 * np.pi * np.cumsum(f) / sr
+        return ((np.sin(ph) + 0.35 * np.sin(1.5 * ph) + 0.12 * np.sin(2.2 * ph)) * env(n, 0.55) * np.minimum(1, t / 0.004)).astype(np.float32) / 1.3
+    raise ValueError(kind)
+
+HIT_LEVEL = {'kick': 0.30, 'snare': 0.20, 'hat': 0.10, 'ride': 0.30, 'brush': 0.30, 'timp': 0.40}
+def perc_track(hits, n, sr=SR):
+    """all of a block's hits placed into one mono track of n samples"""
+    y = np.zeros(n, np.float32)
+    for h in hits:
+        s = int(round(h['t'] * sr))
+        if s >= n or s < -sr: continue
+        w = synth_hit(h['kind'], h.get('midi'), sr) * HIT_LEVEL[h['kind']] * float(np.clip(h.get('amp', 0.7), 0, 1.2))
+        a = max(0, -s); e = min(len(w), n - s)
+        if e > a: y[s + a:s + e] += w[a:e]
+    return y
+
+def drum_hits(genre, section, bars, roots, p, I, th0, th1):
+    """the drum pattern for template times [th0, th1) on the bar and beat grid (bars: (a, b) pairs; p: the beat; roots: the bar's chord root, a pitch
+    class, for the timpani). pop: kick on 1+3 (4/4; 1 and the 'and' of 2 in 3/4), snare on 2+4 (the 3rd beat in 3/4), hats on eighths.
+    jazz: ride (quarters and the swung skip) and brushes. cinematic: low timpani on the downbeats, a build into the loop's end in tutti/grand.
+    classical and ambient: none."""
+    hits = []
+    def add(t, kind, amp, midi=None):
+        if th0 - 1e-6 <= t < th1: hits.append({'t': t, 'end': t + 0.1, 'kind': kind, 'amp': float(amp), **({'midi': midi} if midi is not None else {})})
+    g = 0.55 + 0.45 * I
+    for j, (a, b) in enumerate(bars):
+        nb = max(1, int(round((b - a) / p)))
+        if genre == 'pop':
+            kicks, snares = ((0, 2), (1, 3)) if nb >= 4 else ((0, 1.5), (2,))
+            for k in kicks: add(a + k * p, 'kick', g)
+            for k in snares: add(a + k * p, 'snare', 0.8 * g)
+            st = p / 2 if p / 2 >= 0.2 else p
+            for i in range(int((b - a) / st + 0.01)): add(a + i * st, 'hat', (0.9 if abs((i * st) / p - round(i * st / p)) < 1e-6 else 0.5) * g)
+        elif genre == 'jazz':
+            for k in range(nb):
+                add(a + k * p, 'ride', 0.9 * g if k % 2 == 0 else 0.7 * g)
+                if k % 2 == 1: add(a + (k + 2 / 3) * p, 'ride', 0.55 * g)      # the swung skip beat
+            for k in range(1, nb, 2): add(a + k * p, 'brush', 0.8 * g)
+        elif genre == 'cinematic':
+            mid = int(near_tone([roots[j]], 36, 50, 41))
+            peak = section in ('tutti', 'grand')
+            if peak or section == 'counter' or (section == 'melody' and j % 2 == 0) or j == 0:
+                add(a, 'timp', 1.0 if section == 'grand' else 0.8 * g, mid)
+            if peak and j == len(bars) - 1:                 # the build: a hit on every beat of the loop's last bar, louder each time
+                for k in range(nb): add(a + k * p, 'timp', (0.55 + 0.4 * (k + 1) / nb) * g, mid)
+            if section == 'grand' and nb >= 3: add(a + (nb - 1) * p, 'snare', 0.5 * g)
+    return hits
+
+def seventh_chord(scale, i, mode):
+    """the seventh chord on scale degree i as pitch classes [root, third, fifth, seventh] and its name suffix (maj7, m7, 7), or None (half-diminished)"""
+    T = [scale[i], scale[(i + 2) % 7], scale[(i + 4) % 7], scale[(i + 6) % 7]]
+    if mode == 'minor' and i == 4: T = [scale[4], (scale[6] + 1) % 12, scale[1], scale[3]]      # the dominant seventh in a minor key
+    r = lambda x: (T[x] - T[0]) % 12
+    q = {(4, 11): 'maj7', (3, 10): 'm7', (4, 10): '7'}.get((r(1), r(3))) if r(2) == 7 else None
+    return (T, q) if q else None
+
+def walking_bass(bars, cp, p, lo, hi, prev, I, th0, th1, rng=None, variety=0.0):
+    """quarter notes, one per beat: the chord's root on the first beat, chord tones between, and on the last beat a chromatic approach (a half step
+    above or below) to the next bar's root"""
+    line = []
+    for j, (a, b) in enumerate(bars):
+        nb = max(1, int(round((b - a) / p))); pcs = cp[j]; nxt = cp[(j + 1) % len(bars)]
+        cur = near_tone([pcs[0]], lo, hi, prev); notes = [cur]
+        tones = [pcs[x] for x in (1, 2, 3) if x < len(pcs)] + [pcs[0]]
+        for k in range(1, nb - 1):
+            ts = tones[(k - 1) % len(tones):] + tones[:(k - 1) % len(tones)]
+            if rng is not None and rng.random() < variety: ts = list(rng.permutation(ts))
+            cur = near_tone(list(ts), lo, hi, cur); notes.append(cur)
+        if nb >= 2:
+            tgt = near_tone([nxt[0]], lo, hi, notes[-1]); ap = tgt + 1 if notes[-1] > tgt else tgt - 1
+            notes.append(ap if lo - 1 <= ap <= hi + 1 else tgt)
+        prev = notes[-1]
+        for k, m in enumerate(notes):
+            s0, s1 = max(a + k * p, th0), min(a + k * p + 0.92 * p, th1)
+            if s1 - s0 > 0.06: line.append({'t': s0, 'end': s1, 'midi': int(m), 'amp': 0.5 + 0.45 * I + (0.05 if k == 0 else 0), 'legato': False})
+    return line
 
 def sect_for(j): return FORM[j] if j < len(FORM) else AFTER[(j - len(FORM)) % len(AFTER)]
 
@@ -42,16 +174,18 @@ def norm_feel(feel):
     def pick(k, ok, d): return f[k] if f.get(k) in ok else d
     form = [x for x in f.get('form', []) if x in SECTIONS] if isinstance(f.get('form'), list) else []
     mute = [x for x in f.get('mute', []) if x in ROLES] if isinstance(f.get('mute'), list) else []
+    genre = pick('genre', tuple(GENRES), 'classical'); G = GENRES[genre]
     try: seed = int(f.get('seed', 0)) % (2 ** 31)
     except (TypeError, ValueError): seed = 0
-    return {'form': form or list(FORM), 'mute': mute, 'intensity': num('intensity', 0.4, 1.3, 1.0), 'style': pick('style', ('auto', 'waltz', 'legato'), 'auto'),
-            'harmony': pick('harmony', ('auto', 'bright', 'dark'), 'auto'), 'reverb': num('reverb', 0.15, 0.8, 0.42), 'drone': bool(f.get('drone', True)),
-            'variety': num('variety', 0.0, 1.0, 0.0), 'motion': pick('motion', ('still', 'flowing', 'lively'), 'still'), 'seed': seed}
+    return {'form': form or list(G['form']), 'mute': mute, 'intensity': num('intensity', 0.4, 1.3, 1.0), 'style': pick('style', ('auto', 'waltz', 'legato'), 'auto'),
+            'harmony': pick('harmony', ('auto', 'bright', 'dark'), 'auto'), 'reverb': num('reverb', 0.15, 0.8, G['reverb']), 'drone': bool(f.get('drone', True)),
+            'variety': num('variety', 0.0, 1.0, 0.0), 'motion': pick('motion', ('still', 'flowing', 'lively'), G['motion']), 'seed': seed, 'genre': genre}
 
 def feel_lean(f):
     """-1 dark (low register), 0 neutral, +1 bright (high register): from the harmony when it says, else from intensity and motion"""
     if f['harmony'] == 'dark': return -1
     if f['harmony'] == 'bright': return 1
+    if f.get('genre') == 'cinematic': return -1                    # low strings
     if f['intensity'] <= 0.7: return -1
     if f['intensity'] >= 1.1 or f['motion'] == 'lively': return 1
     return 0
@@ -132,7 +266,7 @@ def find_loop(notes, t_from, t_to, lo=3.0, hi=60.0):
     L = float(cands[int(np.argmax(ms))]); m, mass = match(L)
     return {'L': L, 'score': float(top), 'match': float(m), 'evidence': float(t_to - t_from - L)}
 
-def analyse(tmpl, L, beat, harmony='auto'):
+def analyse(tmpl, L, beat, harmony='auto', genre='classical'):
     """the template loop -> beats, meter, bars, key, chords per bar, the melody line"""
     p = beat['period']; oc = onset_clusters(tmpl)
     t = np.array([o[0] for o in oc]); w = np.array([o[1] for o in oc])
@@ -159,20 +293,32 @@ def analyse(tmpl, L, beat, harmony='auto'):
     tri = {i: [scale[i], scale[(i + 2) % 7], scale[(i + 4) % 7]] for i in range(7)}
     if mode == 'minor': tri[4] = [scale[4], (scale[6] + 1) % 12, scale[1]]          # the dominant is major in a minor key
     ok = [i for i in tri if (tri[i][2] - tri[i][0]) % 12 == 7]
-    chords, prev = [], 0
+    cand = {i: tri[i] for i in ok}; qual = {}
+    if genre == 'jazz':                                                     # seventh chords: maj7, m7, 7
+        cand = {}
+        for i in range(7):
+            sv = seventh_chord(scale, i, mode)
+            if sv: cand[i] = sv[0]; qual[i] = sv[1]
+    if genre == 'cinematic' and harmony == 'auto': harmony = 'dark'         # leans minor
+    POP = {0: 4, 4: 5, 5: 3, 3: 0}; II_V = {1: 4, 4: 0, 5: 1, 2: 5}         # I-V-vi-IV, and ii-V-I (vi-ii, iii-vi)
+    chords, prev, wvs = [], 0, []
     for a, b in bars:
         wv = np.zeros(12)
         for n in tmpl:
             ov = min(b, n['end'] + 0.5, n['t'] + 1.2) - max(a, n['t'])
             if ov > 0: wv[n['midi'] % 12] += ov * n['amp']
         W = wv.sum()
+        wvs.append(wv)
         if W <= 0: chords.append(prev); continue
         def sc(i):
-            T = tri[i]; held = sum(wv[q] for q in T); clash = sum(wv[q] for q in range(12) if q not in T and any((q - x) % 12 in (1, 11) for x in T))
+            T = cand[i]; held = sum(wv[q] for q in T); clash = sum(wv[q] for q in range(12) if q not in T and any((q - x) % 12 in (1, 11) for x in T))
             minor = (T[1] - T[0]) % 12 == 3
             bias = 0.12 * W * ((1 if minor else -1) if harmony == 'dark' else (-1 if minor else 1) if harmony == 'bright' else 0)   # the feel's lean toward minor or major chords
-            return held - 1.2 * clash + W * (0.1 * (i == prev) + 0.06 * (i in (0, 3, 4)) + 0.1 * (wv[T[0]] > 0)) + bias
-        prev = max(ok, key=sc); chords.append(prev)
+            gb = 0.0
+            if genre == 'pop': gb = W * (0.22 * (POP.get(prev) == i) + 0.08 * (i in POP))
+            elif genre == 'jazz': gb = W * 0.14 * (II_V.get(prev) == i)
+            return held - 1.2 * clash + W * (0.1 * (i == prev) + 0.06 * (i in (0, 3, 4)) + 0.1 * (wv[T[0]] > 0)) + bias + gb
+        prev = max(cand, key=sc); chords.append(prev)
     # the melody: the top note of each onset, then its long notes and the notes on beats (the box keeps the fast ones)
     tops = []
     for o, _ in oc:
@@ -182,8 +328,17 @@ def analyse(tmpl, L, beat, harmony='auto'):
     for i, n in enumerate(tops):
         nxt = tops[i + 1]['t'] if i + 1 < len(tops) else L
         if min((abs(n['t'] - b) for b in beats), default=9) < 0.09 or nxt - n['t'] >= 0.75 * p: mel.append(n)
+    cps, cvs, cns = [], [], []                        # per bar: the chord's tones (root first), the three tones the strings voice, the name
+    for j, i in enumerate(chords):
+        T = tri[i]; minor = (T[1] - T[0]) % 12 == 3; nm = NAMES[T[0]]
+        if genre == 'jazz' and i in cand: T4 = cand[i]; cps.append(T4); cvs.append(T4[1:4]); cns.append(nm + qual[i])
+        elif genre == 'ambient':
+            wv = wvs[j] if j < len(wvs) else np.zeros(12); sec2 = scale[(i + 1) % 7]
+            if wv[sec2] > wv[T[1]]: cps.append([T[0], sec2, T[2]]); cvs.append([T[0], sec2, T[2]]); cns.append(nm + 'sus2')
+            else: cps.append([T[0], T[1], T[2], sec2]); cvs.append([T[1], T[2], sec2]); cns.append(nm + ('m' if minor else '') + 'add9')
+        else: cps.append(T); cvs.append(T); cns.append(nm + ('m' if minor else ''))
     return {'beat': p, 'pulse': pulse, 'phase': float(ph), 'beats': [float(b) for b in beats], 'meter': meter, 'bars': bars, 'tonic': tonic, 'mode': mode, 'scale': scale,
-            'tri': tri, 'chords': chords, 'melody': mel, 'L': L}
+            'tri': tri, 'chords': chords, 'melody': mel, 'L': L, 'cpcs': cps, 'cvoi': cvs, 'cnames': cns, 'genre': genre}
 
 def voicing_ranked(pcs, prev, lo, hi, n=3):
     """every voicing of the chord, the one that moves the least first"""
@@ -207,7 +362,7 @@ def near_tone(pcs, lo, hi, prev):
         if c: return min(c, key=lambda x: abs(x - prev))
     return prev
 
-def arrange(A, section, style, intensity, mute, th0, th1, rng=None, variety=0.0, lean=0, motion='still'):
+def arrange(A, section, style, intensity, mute, th0, th1, rng=None, variety=0.0, lean=0, motion='still', genre='classical'):
     """lines of notes for template times [th0, th1) (within one loop) -> {role: [lines: [notes {t, end, midi, amp, legato}]]}.
     rng (numpy Generator) + variety make the choices vary, repeatably; without rng the arrangement is always the same.
     lean -1/0/1: dark voicings sit lower, bright higher. motion still (today's), flowing (strings break the chord on the beats, the flute moves
@@ -215,15 +370,39 @@ def arrange(A, section, style, intensity, mute, th0, th1, rng=None, variety=0.0,
     roles, I, sstyle = SECTIONS[section]
     style = style or sstyle; I = max(0.15, min(1.0, intensity if intensity is not None else I))
     if A['meter'] != 3 and style == 'waltz': style = 'legato'
+    if genre == 'ambient': roles = [r for r in roles if r not in ('violin', 'trumpet')]      # swells only: the box keeps the tune
     roles = [r for r in roles if r not in (mute or [])]
     p, L = A.get('pulse', A['beat']), A['L']; bars = A['bars']; chords = A['chords']; tri = A['tri']; scale = A['scale']
+    cv = None
+    if genre != 'classical' and A.get('cpcs') and len(A['cpcs']) == len(bars):
+        cp = A['cpcs']; cv = A.get('cvoi') or cp; roots0 = [x[0] for x in cp]
+        if genre == 'ambient':                      # one chord per two bars: long swells
+            bars0 = bars; bars = [(bars0[i][0], bars0[min(i + 1, len(bars0) - 1)][1]) for i in range(0, len(bars0), 2)]; cp = cp[::2]; cv = cv[::2]
+        tri = {j: cp[j] for j in range(len(cp))}; chords = list(range(len(cp)))
+        if genre == 'ambient': style = 'legato'; motion = 'still'
+    vtri = {j: cv[j] for j in range(len(cv))} if cv is not None else None
     ramp = lambda t: (0.08 * (t / L) if section in ('tutti', 'grand') else 0.0)
     clipn = lambda a, b: (max(a, th0), min(b, th1))
     out = {r: [] for r in roles}
-    if 'strings' in roles:
+    if 'strings' in roles and cv is not None and genre in ('jazz', 'pop', 'cinematic'):
+        slo, shi = {-1: (55, 69), 0: (55, 76), 1: (62, 84)}[lean]; prev = [x + {-1: -3, 0: 0, 1: 7}[lean] for x in (60, 64, 67)]; lines = [[], [], []]
+        for j, (a, b) in enumerate(bars):
+            vs = voicing_ranked(cv[j], prev, slo, shi); v = vs[int(rng.integers(min(3, len(vs))))] if rng is not None and rng.random() < variety else vs[0]; prev = v
+            nb = max(1, int(round((b - a) / p))); hits = []        # (time, length in beats, accent)
+            if genre == 'jazz':                                    # comping: short stabs on beat 2 and the swung skip after it (the 'and' of 3 in 4/4)
+                for tb in ((1.0, 2 + 2 / 3) if nb >= 4 else (1.0, 1 + 2 / 3)): hits.append((tb, 0.45, 0.0))
+            else:                                                  # pop and cinematic: a steady pulse of eighths (beats when eighths would be under 0.2 s)
+                st = 0.5 if p / 2 >= 0.2 else 1.0
+                for i in range(int(nb / st + 0.01)): hits.append((i * st, 0.55 * st if genre == 'cinematic' else 0.45 * st, 0.08 if abs(i * st - round(i * st)) < 1e-6 else 0.0))
+            for tb, ln_, acc in hits:
+                s0, s1 = clipn(a + tb * p, min(b, a + (tb + ln_) * p))
+                if s1 - s0 > 0.06:
+                    for i in range(3): lines[i].append({'t': s0, 'end': s1, 'midi': v[i], 'amp': 0.26 + 0.42 * I + acc + ramp(s0), 'legato': False})
+        out['strings'] = lines
+    elif 'strings' in roles:
         slo, shi = {-1: (55, 69), 0: (55, 76), 1: (62, 84)}[lean]; prev = [x + {-1: -3, 0: 0, 1: 7}[lean] for x in (60, 64, 67)]; lines = [[], [], []]; bt = A['beat']
         for (a, b), c in zip(bars, chords):
-            vs = voicing_ranked(tri[c], prev, slo, shi)
+            vs = voicing_ranked(vtri[c] if vtri else tri[c], prev, slo, shi)
             v = vs[int(rng.integers(min(3, len(vs))))] if rng is not None and rng.random() < variety else vs[0]; prev = v
             if motion != 'still':
                 step = bt if motion == 'flowing' or bt < 0.4 else bt / 2; n_ = int((b - a) / step + 0.01)      # eighths, never faster than 0.2 s
@@ -243,7 +422,18 @@ def arrange(A, section, style, intensity, mute, th0, th1, rng=None, variety=0.0,
                 if s1 - s0 > 0.06:
                     for i in range(3): lines[i].append({'t': s0, 'end': s1, 'midi': v[i], 'amp': 0.28 + 0.45 * I + ramp(a), 'legato': True, 'swell': True})
         out['strings'] = lines
-    if 'bass' in roles:
+    if 'bass' in roles and cv is not None and genre in ('jazz', 'pop'):
+        blo = (40, 55) if genre == 'jazz' else {-1: (43, 53), 0: (43, 56), 1: (46, 59)}[lean]
+        if genre == 'jazz': out['bass'] = [walking_bass(bars, cp, p, blo[0], blo[1], 48, I, th0, th1, rng, variety)]
+        else:                                                      # pop: the chord's root on every beat
+            prev = 48; line = []
+            for j, (a, b) in enumerate(bars):
+                m = near_tone([cp[j][0]], blo[0], blo[1], prev); prev = m
+                for k in range(max(1, int(round((b - a) / p)))):
+                    s0, s1 = clipn(a + k * p, a + k * p + 0.8 * p)
+                    if s1 - s0 > 0.06: line.append({'t': s0, 'end': s1, 'midi': m, 'amp': 0.4 + 0.45 * I + (0.06 if k == 0 else 0), 'legato': False})
+            out['bass'] = [line]
+    elif 'bass' in roles:
         blo = {-1: (43, 53), 0: (43, 56), 1: (46, 59)}[lean]; prev = 48 + 4 * lean; line = []
         for j, ((a, b), c) in enumerate(zip(bars, chords)):
             root = tri[c][0]; m = near_tone(tri[c], blo[0], blo[1], prev); prev = m
@@ -251,7 +441,7 @@ def arrange(A, section, style, intensity, mute, th0, th1, rng=None, variety=0.0,
             else: s0, s1 = clipn(a, b); leg = True
             if s1 - s0 > 0.06: line.append({'t': s0, 'end': s1, 'midi': m, 'amp': 0.35 + 0.5 * I + ramp(a), 'legato': leg})
             # a passing note on the bar's last beat, toward the next root (legato style only)
-            if style != 'waltz' and j + 1 < len(bars) and b - a > 2 * p and (rng is None or rng.random() < 0.5 + variety / 2):
+            if style != 'waltz' and genre != 'ambient' and j + 1 < len(bars) and b - a > 2 * p and (rng is None or rng.random() < 0.5 + variety / 2):
                 nr = tri[chords[j + 1]][0]; nm = near_tone([nr], blo[0], blo[1], m)
                 if abs(nm - m) >= 3:
                     step = [x for x in range(min(m, nm) + 1, max(m, nm)) if x % 12 in scale]
@@ -261,7 +451,7 @@ def arrange(A, section, style, intensity, mute, th0, th1, rng=None, variety=0.0,
         out['bass'] = [line]
     mel = A['melody']
     if mel:
-        med = float(np.median([n['midi'] for n in mel])); vshift = 12 * round((76 - med) / 12) - (12 if lean < 0 else 0)      # dark: the melody an octave lower (the violin's warm low strings)
+        med = float(np.median([n['midi'] for n in mel])); vshift = 12 * round(((67 if genre == 'jazz' else 76) - med) / 12) - (12 if lean < 0 and genre != 'jazz' else 0)      # dark: the melody an octave lower (the violin's warm low strings)
     if 'violin' in roles and mel:
         line = []; mids = [n['midi'] for n in mel]; mm = float(np.mean(mids))
         for i, n in enumerate(mel):
@@ -287,7 +477,7 @@ def arrange(A, section, style, intensity, mute, th0, th1, rng=None, variety=0.0,
                 continue
             step = bt if motion == 'flowing' or bt < 0.24 else bt / 2; n_ = max(1, int((b - a) / step + 0.01)); cur = m; nb = 0      # passing notes no faster than 0.12 s
             for k in range(n_):
-                s = a + k * step; on = motion == 'flowing' or k % 2 == 0
+                s = a + k * step + (step / 6 if genre == 'jazz' and k % 2 == 1 else 0.0); on = motion == 'flowing' or k % 2 == 0      # jazz: swung eighths
                 if on:                                      # on the beat: a chord tone, the nearest one that is not the last note (every third time the next nearest)
                     if nb > 0:
                         alt = [x for x in sorted(cands, key=lambda x: abs(x - cur)) if x != cur]
@@ -305,7 +495,15 @@ def arrange(A, section, style, intensity, mute, th0, th1, rng=None, variety=0.0,
             pc = tri[c][1]; m = near_tone([pc] + list(tri[c]), 64 + 5 * lean, 80 + 5 * lean, prev); prev = m; s0, s1 = clipn(a, b)
             if s1 - s0 > 0.06: line.append({'t': s0, 'end': s1, 'midi': m, 'amp': 0.28 + 0.4 * I + ramp(a), 'legato': True})
         out['inner'] = [line]
-    if 'trumpet' in roles:
+    if 'trumpet' in roles and cv is not None and genre == 'cinematic':      # a fanfare on each bar of the peak sections: root, fifth, then the octave held
+        prev = 62; line = []
+        for j, (a, b) in enumerate(bars):
+            base = near_tone([cp[j][0]], 58, 71, prev); prev = base; nb = max(2, int(round((b - a) / p)))
+            for k, (m, ln_) in enumerate(((base, 0.8), (base + 7, 0.8), (base + 12, nb - 2 - 0.1))):
+                s0, s1 = clipn(a + k * p, a + (k + ln_) * p)
+                if s1 - s0 > 0.06: line.append({'t': s0, 'end': s1, 'midi': m, 'amp': 0.34 + 0.4 * I + ramp(a), 'legato': k == 2})
+        out['trumpet'] = [line]
+    elif 'trumpet' in roles:
         prev = 67 + 4 * lean; line = []
         for (a, b), c in zip(bars, chords):
             bm = bar_mel(a, b); top = bm[1] - 3 if bm else 72
@@ -314,6 +512,9 @@ def arrange(A, section, style, intensity, mute, th0, th1, rng=None, variety=0.0,
             m = min(cands, key=lambda x: abs(x - prev)) if cands else prev; prev = m; s0, s1 = clipn(a, b)
             if s1 - s0 > 0.06: line.append({'t': s0, 'end': s1, 'midi': m, 'amp': 0.25 + 0.4 * I + ramp(a), 'legato': True})
         out['trumpet'] = [line]
+    if GENRES[genre]['perc'] and cv is not None and 'perc' not in (mute or []):
+        h = drum_hits(genre, section, bars, roots0, p, I, th0, th1)
+        if h: out['perc'] = [h]
     return out
 
 # ---------------------------------------------------------------- the engine ----------------------------------------------
@@ -424,7 +625,7 @@ class Engine:
         tmpl = [{'t': n['t'] - c0, 'end': n['end'] - c0, 'midi': n['midi'], 'amp': n['amp']} for n in hist if c0 <= n['t'] < c0 + L]
         beat = self.beat or find_beat(tmpl) or {'period': 0.5, 'phase': 0.0}
         self.loop = {'L': L, 'c0': c0, 'score': lp['score'], 'match': lp['match'], 'at': t_end}
-        self.A = analyse(tmpl, L, beat, self.feel['harmony']); self.tmpl = tmpl; self.lbeat = beat
+        self.A = analyse(tmpl, L, beat, self.feel['harmony'], self.feel['genre']); self.tmpl = tmpl; self.lbeat = beat
         self.clock = {'th': 0.0, 't': c0, 's': 1.0, 'ds': 0.0}
         self.state = 'locked'; self.matches = []
         self.follow([n for n in hist if n['t'] >= c0 + L], t_end)
@@ -511,6 +712,8 @@ class Engine:
         self.emit_ending(t_stop)
 
     def next_id(self): self.block_id += 1; return self.block_id
+    def tail(self): return GENRES[self.feel['genre']]['tail']
+    def gkw(self): return {} if self.feel['genre'] == 'classical' else {'genre': self.feel['genre']}      # classical calls render exactly as before
 
     # ---- planning: blocks a little ahead of the box ----
     def plan(self, t_now):
@@ -555,7 +758,7 @@ class Engine:
         start = ph + round((start - ph) / p) * p
         w0 = ph + math.ceil((e - 14 - ph) / p) * p; n1 = int((e - w0) / p) * p
         tm = lambda a, b: [{**n, 't': n['t'] - a, 'end': n['end'] - a} for n in self.notes if a <= n['t'] < b]
-        A1 = analyse(tm(w0, w0 + n1), n1, {'period': p, 'phase': 0.0}, self.feel['harmony']) if n1 > 4 * p else None
+        A1 = analyse(tm(w0, w0 + n1), n1, {'period': p, 'phase': 0.0}, self.feel['harmony'], self.feel['genre']) if n1 > 4 * p else None
         m = A1['meter'] if A1 else 3; pulse = A1['pulse'] if A1 else p; bar = m * pulse; D = w0
         if A1:
             full = [a for a, b in A1['bars'] if a > 0.15 and b - a > 0.8 * bar]
@@ -564,17 +767,20 @@ class Engine:
         for nb in (4, 8):
             ws = w_end - nb * bar; tmpl = tm(ws, w_end)
             if len(tmpl) >= 6 or nb == 8:
-                A2 = analyse(tmpl, nb * bar, {'period': p, 'phase': 0.0}, self.feel['harmony']) if tmpl else None; break
-        ch = (A2['chords'][-4:] if A2 and A2['chords'] else [0])
-        if A2 is None: A2 = A1 or analyse([], 4 * bar, {'period': p, 'phase': 0.0}, self.feel['harmony'])
+                A2 = analyse(tmpl, nb * bar, {'period': p, 'phase': 0.0}, self.feel['harmony'], self.feel['genre']) if tmpl else None; break
+        ch = (A2['chords'][-4:] if A2 and A2['chords'] else [0]); ncp = len(A2['chords']) if A2 and A2['chords'] else 0
+        pick4 = lambda key, dflt: ([A2[key][len(A2[key]) - len(ch):][i % len(ch)] for i in range(4)] if ncp and A2.get(key) else dflt)
+        if A2 is None: A2 = A1 or analyse([], 4 * bar, {'period': p, 'phase': 0.0}, self.feel['harmony'], self.feel['genre'])
         chords = [ch[i % len(ch)] for i in range(4)]
+        tri0 = A2['tri']; cps = pick4('cpcs', [tri0[c] for c in chords]); cvs = pick4('cvoi', cps); cns = pick4('cnames', [NAMES[tri0[c][0]] + ('m' if (tri0[c][1] - tri0[c][0]) % 12 == 3 else '') for c in chords])
         g0 = D + math.ceil((start - 0.25 * p - D) / bar) * bar                 # the first bar line (nearly) at or after the start
         lead = g0 - start if g0 - start > 0.25 * p else 0.0                    # a short first bar up to the bar line, if the start is not on one
         edges = [0.0] + ([lead] if lead else []) + [lead + (i + 1) * bar for i in range(4)]
         bars = [(edges[i], edges[i + 1]) for i in range(len(edges) - 1)]; chs = ([chords[0]] if lead else []) + chords
         tri = A2['tri']; mel = [{'t': a, 'end': b, 'midi': near_tone([tri[c][2]], 70, 84, 76), 'amp': 0.6} for (a, b), c in zip(bars, chs)]
         A = {'beat': p, 'pulse': pulse, 'phase': 0.0, 'beats': [], 'meter': m, 'bars': bars, 'tonic': A2['tonic'], 'mode': A2['mode'], 'scale': A2['scale'], 'tri': tri,
-             'chords': chs, 'melody': mel, 'L': edges[-1]}
+             'chords': chs, 'melody': mel, 'L': edges[-1], 'genre': self.feel['genre'], 'cpcs': ([cps[0]] if lead else []) + cps, 'cvoi': ([cvs[0]] if lead else []) + cvs,
+             'cnames': ([cns[0]] if lead else []) + cns}
         return start, A
 
     def free_parts(self, A):
@@ -583,7 +789,7 @@ class Engine:
         if style is None and v > 0 and np.random.default_rng([f['seed'] * 7919 + self.j, 7]).random() < 0.3 * v: style = 'legato' if SECTIONS[sec][2] == 'waltz' else 'waltz'
         inten = o['intensity'] if 'intensity' in o else (SECTIONS[sec][1] + o.get('intensity_offset', 0)) * f['intensity']
         rng = np.random.default_rng(f['seed'] * 7919 + self.block_id + 1) if v > 0 else None
-        return arrange(A, sec, style, inten, list(f['mute']) + list(o.get('mute') or []), 0.0, A['L'], rng, v, feel_lean(f), f['motion'])
+        return arrange(A, sec, style, inten, list(f['mute']) + list(o.get('mute') or []), 0.0, A['L'], rng, v, feel_lean(f), f['motion'], f['genre'])
 
     def plan_free(self, t_now):
         p = self.beat['period']; n = max(6, int(math.ceil(3.2 / p)))
@@ -596,7 +802,7 @@ class Engine:
             if self.fb == 0 and self.plan_end is not None and self.feel['drone'] and start - t_now < est + 2.5 and self.plan_end - t_now < est + 2.5:
                 self.make_drone(self.plan_end, n * p); self.plan_end += n * p; continue      # the first free block would be late: the drone carries on
             if start - t_now >= max(3.5, 0.5 * A['L'], est + 2.5 + self.tick): break
-            lines = {r: [[{**x, 't': x['t'] - PREROLL, 'end': x['end'] - PREROLL} for x in ln] for ln in ls] for r, ls in parts.items()}
+            lines = {r: [[{**x, 't': x['t'] - pre(r), 'end': x['end'] - pre(r)} for x in ln] for ln in ls] for r, ls in parts.items()}
             self.emit(lines, start, A['L'], self.section()); self.plan_end = start + A['L']; self.fb += 1
             self.blocks[-1]['free'] = True
 
@@ -625,7 +831,7 @@ class Engine:
         """change the feel; the chords are re-fitted at once when the loop is already found"""
         with self.lock:
             self.feel = norm_feel(feel); f = self.feel; self.order = form_order(f['form'], f['variety'], f['seed'])
-            if self.A is not None: self.A = analyse(self.tmpl, self.loop['L'], self.lbeat, f['harmony'])
+            if self.A is not None: self.A = analyse(self.tmpl, self.loop['L'], self.lbeat, f['harmony'], f['genre'])
             self.ending = None                                          # re-rendered with the new reverb
             return self.status()
 
@@ -662,7 +868,7 @@ class Engine:
         if style is None and v > 0 and np.random.default_rng([f['seed'] * 7919 + self.j, 7]).random() < 0.3 * v: style = 'legato' if SECTIONS[sec][2] == 'waltz' else 'waltz'   # one flip per section's loop
         inten = o['intensity'] if 'intensity' in o else (SECTIONS[sec][1] + o.get('intensity_offset', 0)) * f['intensity']
         rng = np.random.default_rng(f['seed'] * 7919 + self.block_id + 1) if v > 0 else None          # this block's number
-        return arrange(self.A, sec, style, inten, list(f['mute']) + list(o.get('mute') or []), a, b, rng, v, feel_lean(f), f['motion'])
+        return arrange(self.A, sec, style, inten, list(f['mute']) + list(o.get('mute') or []), a, b, rng, v, feel_lean(f), f['motion'], f['genre'])
 
     def make_block(self, th0, th1, parts=None):
         L = self.loop['L']; k = math.floor(th0 / L + 1e-6); sec = self.section()
@@ -670,7 +876,7 @@ class Engine:
         t0 = self.t_of(th0); dur = self.t_of(th1) - t0
         lines = {}
         for role, ls in parts.items():   # template time -> stream time (follows the clock, incl. its slowing), relative to the block
-            lines[role] = [[{**n, 't': self.t_of(k * L + n['t']) - t0 - PREROLL, 'end': self.t_of(k * L + n['end']) - t0 - PREROLL} for n in ln] for ln in ls]
+            lines[role] = [[{**n, 't': self.t_of(k * L + n['t']) - t0 - pre(role), 'end': self.t_of(k * L + n['end']) - t0 - pre(role)} for n in ln] for ln in ls]
         self.emit(lines, t0, dur, sec, th=(th0, th1))
         ft = [k * L + n['t'] for ls in parts.values() for ln in ls for n in ln]
         if ft:                              # its first and last note: template time, and stream time relative to the block as planned
@@ -700,7 +906,7 @@ class Engine:
         lines = {'strings': [[{'t': 0, 'end': d, 'midi': m, 'amp': 0.6, 'legato': True, 'swell': True}] for m in v],
                  'bass': [[{'t': 0, 'end': d, 'midi': root, 'amp': 0.65, 'legato': True}]], 'flute': [[{'t': 0, 'end': d - 0.5, 'midi': top, 'amp': 0.55, 'legato': True}]],
                  'inner': [[{'t': 0, 'end': d, 'midi': min((x for x in range(64, 80) if x % 12 == T[1]), key=lambda x: abs(x - 70)), 'amp': 0.5, 'legato': True}]]}
-        audio, meta = self.render(lines, d, 2.5, fade_out=True, reverb=self.feel['reverb'])
+        audio, meta = self.render(lines, d, max(2.5, self.tail()), fade_out=True, reverb=self.feel['reverb'], **self.gkw())
         self.ending = {'key': (A['tonic'], A['mode']), 'audio': audio, 'meta': meta, 'dur': d}
 
     def emit_ending(self, t):
@@ -710,7 +916,7 @@ class Engine:
 
     def emit(self, lines, start, dur, section, th=None):
         bid = self.next_id(); blk = {'id': bid, 'kind': 'music', 'start': float(start), 'dur': float(dur), 'section': section, 'th': th, 'j': self.j, 'roles': list(lines.keys()), 'n_lines': self.n_lines(lines), 'planned_at': self.t_now,
-                                     'notes': {r: [[(round(start + n['t'], 3), n['midi']) for n in ln] for ln in ls] for r, ls in lines.items()}}
+                                     'notes': {r: [[(round(start + n['t'], 3), n['midi']) for n in ln] for ln in ls] for r, ls in lines.items() if r != 'perc'}}
         self.blocks.append(blk)
         job = (blk, lines, dur, bid)
         if self.live:
@@ -719,7 +925,7 @@ class Engine:
 
     def work(self, job):
         blk, lines, dur, bid = job; t0 = time.time()
-        audio, meta = self.render(lines, dur, 1.8, reverb=self.feel['reverb'])
+        audio, meta = self.render(lines, dur, self.tail(), reverb=self.feel['reverb'], **self.gkw())
         path = self.block_path(bid); self.write(path, audio)
         blk.update(meta); blk['path'] = path; blk['render_ms'] = int((time.time() - t0) * 1000); blk['ready'] = time.time()
         with self.lock: self.note_render(blk['n_lines'], blk['render_ms'])
@@ -747,7 +953,7 @@ class Engine:
                 'beat': self.beat and {'bpm': round(60 / self.beat['period'], 1), 'fit': round(self.beat['fit'], 2)},
                 'key': self.key and f"{NAMES[self.key[0]]} {self.key[1]}",
                 'loop': self.loop and {'seconds': round(self.loop['L'], 3), 'match': round(self.loop['match'], 2), 'found_at': round(self.loop['at'], 1)},
-                'meter': A and A['meter'], 'chords': A and [NAMES[A['tri'][c][0]] + ('m' if (A['tri'][c][1] - A['tri'][c][0]) % 12 == 3 else '') for c in A['chords']],
+                'meter': A and A['meter'], 'chords': A and (A.get('cnames') or [NAMES[A['tri'][c][0]] + ('m' if (A['tri'][c][1] - A['tri'][c][0]) % 12 == 3 else '') for c in A['chords']]),
                 'tempo': self.clock and round(1 / self.clock['s'], 3), 'follow_fit': self.fit and round(self.fit, 2), 'section': self.section() if self.state in ('locked', 'free') else self.state,
                 'loop_count': self.j, 'overrides': self.overrides, 'feel': self.feel, 'blocks': len([b for b in self.blocks if b.get('kind') == 'music']),
                 'log': [f'{t:.1f}s {m}' for t, m in self.log[-8:]]}

@@ -68,7 +68,7 @@ Status note: tasks 1–8 were written by hand (another AI coding assistant) on D
   search reaches 60 s loops. Test: a rehearsal where the box's notes are thinned to 0.5 notes/s (a rehearse option
   `thin: 0.15`, keeping 15% of the heard notes) brings every board in by 45 s with no gap; the normal rehearsal still
   locks the loop at about 15 s with late 0 and gaps 0; all tests pass. _R2, R4, R5_
-- [ ] 17. **Concert styles (R13).** A feel key `genre`: classical (today) | jazz | pop | ambient | cinematic.
+- [x] 17. **Concert styles (R13).** A feel key `genre`: classical (today) | jazz | pop | ambient | cinematic.
   - Chords: classical triads; jazz seventh chords (maj7, m7, 7) and ii–V motion where it fits the box's notes; pop
     favours I–V–vi–IV-like choices among the fitting chords; ambient sus2/add9 colours; cinematic leans minor.
   - Texture: jazz walking bass (quarter notes, chord tones and approach notes) and swung eighths, sax lead on the tune;

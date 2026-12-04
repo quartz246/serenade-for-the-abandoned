@@ -36,6 +36,9 @@ canvas{display:block}
   <label style="color:var(--dim);font-size:13px"><input type="checkbox" id="rundown" checked> the spring runs down at the end</label>
   <div style="flex-basis:100%;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
     <input id="feelText" type="text" placeholder="how should it feel? e.g. tender and sad, grand and joyful, a quiet lullaby with no trumpet" aria-label="Feel" style="flex:1;min-width:220px;font:inherit;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:8px 12px">
+    <select id="genre" aria-label="Style" title="Style: chords, rhythm, percussion and hall" style="font:inherit;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:8px 10px">
+      <option value="classical">Classical</option><option value="jazz">Jazz</option><option value="pop">Pop</option><option value="ambient">Ambient</option><option value="cinematic">Cinematic</option>
+    </select>
     <button id="setFeel">Set the feel</button>
     <span id="feelChips" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--dim)"></span>
   </div>
@@ -182,13 +185,15 @@ function chips(feel, by, why) {
   $('feelChips').innerHTML = items.map((x) => `<span style="border:1px solid var(--line);border-radius:999px;padding:2px 9px;background:var(--card);color:var(--fg)">${esc(x)}</span>`).join('')
     + (by ? `<span>${by === 'kiro' ? 'by Kiro' : 'default' + (why ? ' (' + esc(why) + ')' : '')}</span>` : '');
 }
+const feelNow = () => ({ ...FEEL, genre: $('genre').value });      // the words' settings, with the style the picker shows (the words set the picker; the owner can change it)
+$('genre').onchange = () => chips(feelNow(), '');
 let FEELTEXT = '';       // the Feel box's text that FEEL was made from
 async function applyFeel() {     // the Feel box's words -> settings (Kiro), unless FEEL already comes from exactly these words
   const text = $('feelText').value.trim(); if (text === FEELTEXT) return;
-  if (!text) { FEEL = {}; FEELTEXT = ''; chips(FEEL, 'default'); return; }
+  if (!text) { FEEL = {}; FEELTEXT = ''; chips(feelNow(), 'default'); return; }
   $('setFeel').disabled = true; $('feelChips').textContent = 'Kiro is reading your words…';
   try { const r = await (await fetch('api/feel', { method: 'POST', body: JSON.stringify({ text }) })).json(); if (r.error) throw new Error(r.error);
-    FEEL = r.feel || {}; FEELTEXT = text; chips(FEEL, r.by, r.why); }
+    FEEL = r.feel || {}; FEELTEXT = text; if (FEEL.genre) $('genre').value = FEEL.genre; chips(feelNow(), r.by, r.why); }
   catch (e) { FEEL = {}; FEELTEXT = text; $('feelChips').textContent = 'could not set the feel: ' + e.message; }
   $('setFeel').disabled = false;
 }
@@ -212,7 +217,7 @@ function showReport(r, t) {
 async function rehearse(seed) {
   stop(); stopReh(); const run = RUN; $('reh').disabled = $('again').disabled = true; if (seed === undefined) await applyFeel(); $('rrep').innerHTML = ''; $('rehA').hidden = true; $('pReh').disabled = true;
   $('rstatus').textContent = 'rehearsing: the engine listens 2.5 s at a time and plays along; the sound starts in a few seconds…'; const t = performance.now();
-  try { const body = { source: $('src').value, rundown: $('rundown').checked, stream: true, feel: seed === undefined ? FEEL : LASTRUN.feel }; if (seed !== undefined) body.seed = seed;
+  try { const body = { source: $('src').value, rundown: $('rundown').checked, stream: true, feel: seed === undefined ? feelNow() : LASTRUN.feel }; if (seed !== undefined) body.seed = seed;
     const r = await (await fetch('api/rehearse', { method: 'POST', body: JSON.stringify(body) })).json(); if (r.error) throw new Error(r.error);
     LASTRUN = { seed: r.seed, feel: Object.fromEntries(Object.entries(r.feel || {}).filter(([k]) => k !== 'seed')) };
     const ctx = RAC = new AudioContext(); RPLAY = []; rehAnim(); let t0 = null, got = 0, last = null;   // piece n plays at t0 + 4 n on one clock
@@ -257,7 +262,7 @@ $('live').onclick = async () => {
     out.connect(ctx.destination); const mute = ctx.createGain(); mute.gain.value = 0; proc.connect(mute); mute.connect(ctx.destination);
     srcN.connect(an); srcN.connect(proc);
     let buf = [], n = 0, last = 0, alive = true, playing = [], busy = false; const dropped = new Set();
-    await fetch('api/engine/start', { method: 'POST', body: JSON.stringify({ feel: { variety: 0.5, ...FEEL, seed: Math.floor(Math.random() * 1e9) } }) });
+    await fetch('api/engine/start', { method: 'POST', body: JSON.stringify({ feel: { variety: 0.5, ...feelNow(), seed: Math.floor(Math.random() * 1e9) } }) });
     const lat = () => (ctx.outputLatency || ctx.baseLatency || 0.08) + 0.04 - (+$('sync').value) / 1000;   // speaker + mic delay, plus your sync
     proc.onaudioprocess = (e) => { const d = e.inputBuffer.getChannelData(0); buf.push(new Float32Array(d)); n += d.length;
       if (n >= ctx.sampleRate * 2.5) { const all = new Float32Array(n); let o = 0; for (const x of buf) { all.set(x, o); o += x.length; } buf = []; const t0 = ctx.currentTime - n / ctx.sampleRate; n = 0;

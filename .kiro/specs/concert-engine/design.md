@@ -77,3 +77,16 @@ A feel is a JSON object; every key optional, missing keys = the engine's default
 - Page: Rehearse starts the stream, polls every 0.5 s, fetches each piece and schedules it back to back on one
   AudioContext (piece n at `t0 + 4 n`, t0 = first piece's arrival + 1.5 s), lamps follow nothing new; when done it shows the
   report and fills the normal player with the full file (for replay / scrubbing). Same again and Feel work as before.
+
+## Concert styles (R13, task 17)
+- Feel key `genre`: classical (default, today's concert unchanged) | jazz | pop | ambient | cinematic. `GENRES` in `concert_engine.py` holds each style's
+  default form, wet level, motion, hall (impulse response length, reverb time, smoothing), block tail and whether it has percussion; an explicit feel key wins.
+- Chords (`analyse(..., genre)`; per bar `cpcs` tones, `cvoi` the strings' three, `cnames`): jazz seventh chords (maj7, m7, 7; ii–V–I bonus), pop favours
+  I–V–vi–IV, ambient sus2/add9 (one chord per two bars), cinematic leans minor and sits low.
+- Texture (`arrange(..., genre)`): jazz walking bass (`walking_bass`), swung flute eighths, comping stabs, sax leads the tune (`role_instrument`);
+  pop eighth-note chord pulse, root-on-every-beat bass; ambient long swells and no violin/trumpet; cinematic low driving eighths and a trumpet fanfare in tutti/grand.
+- Percussion: a line `perc` of hits (`drum_hits`: pop kick/snare/hats, jazz ride+brush, cinematic timpani with a build), synthesized in code
+  (`synth_hit`, `perc_track`) inside `render_block`; no pre-roll; its lamp is board 1. Classical and ambient have none.
+- Hall: `render_block(..., genre)` convolves with that genre's impulse response (`make_ir`); classical keeps its old one. The engine passes `genre` to the
+  renderer only when it is not classical.
+- Page: a style picker by the Feel box; the concert-feel agent sets `genre` from words and the picker follows. Measured by `tools/measure_genres.py`.

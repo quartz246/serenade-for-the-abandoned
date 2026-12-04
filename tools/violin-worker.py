@@ -341,17 +341,24 @@ def calibrate():
             y = play2([{'t': 0.1, 'end': 2.4, 'midi': m, 'amp': 0.6, 'legato': False}], 2.6, inst)
             CAL[inst] = 0.05 / (np.sqrt((y[int(0.3 * SR):int(2.3 * SR)] ** 2).mean()) + 1e-9)
 
-def render_block(lines, seconds, tail=1.8, fade_out=False, reverb=0.42):
+HALLS = {'classical': IR}          # classical keeps today's hall; the other styles' halls are built on first use (concert_engine.GENRES: club, bright room, huge, big)
+def hall(genre):
+    if genre not in HALLS: sec, rt, sm = CE.GENRES[genre]['hall']; HALLS[genre] = CE.make_ir(sec, rt, sm, np.random.default_rng(7))
+    return HALLS[genre]
+
+def render_block(lines, seconds, tail=1.8, fade_out=False, reverb=0.42, genre='classical'):
     N = int((seconds + tail) * SR); mix = np.zeros((N, 2), np.float32); stems = {}
     for role, ls in lines.items():
-        inst, board, color, pan, gain = CE.ROLES[role]
+        inst, board, color, pan, gain = CE.ROLES[role]; inst = CE.role_instrument(role, genre)
+        if role == 'perc':                                  # percussion: synthesized in code, centre, straight into the mix (and the hall)
+            y = CE.perc_track([h for ln in ls for h in ln], N) * gain; mix[:, 0] += y * 0.707; mix[:, 1] += y * 0.707; stems[role] = y; continue
         for j, ln in enumerate(ls):
             if not ln: continue
             y = play2(ln, seconds + tail, inst)[:N]; y = np.pad(y, (0, N - len(y))) * CAL.get(inst, 1.0) * gain
             pj = max(-1, min(1, pan + (j - (len(ls) - 1) / 2) * 0.5))          # a section spreads across the stage
             th = (pj + 1) * np.pi / 4; mix[:, 0] += y * np.cos(th); mix[:, 1] += y * np.sin(th)
             stems[role] = stems.get(role, 0) + y
-    wet = np.stack([fftconvolve(mix[:, c], IR[:, c])[:N] for c in range(2)], 1)
+    wet = np.stack([fftconvolve(mix[:, c], hall(genre)[:, c])[:N] for c in range(2)], 1)
     out = mix * 0.85 + wet * reverb
     if fade_out: f = np.ones(N, np.float32); k = int(2.5 * SR); f[-k:] = np.linspace(1, 0, k) ** 2; out *= f[:, None]
     out = np.tanh(out * 1.6) / 1.6                                              # a gentle limiter, never clips
@@ -359,7 +366,7 @@ def render_block(lines, seconds, tail=1.8, fade_out=False, reverb=0.42):
     tot = np.sqrt((out[:int(seconds * SR)] ** 2).mean()) + 1e-9; levels = {}
     for role, y in stems.items():
         b = CE.ROLES[role][1]; e = np.array([np.sqrt((y[j * SR // fps:(j + 1) * SR // fps] ** 2).mean() + 1e-12) for j in range(nfr)])
-        env[b] = [round(float(v), 2) for v in np.clip(e / 0.06, 0, 1)]; levels[role] = round(float(20 * np.log10(np.sqrt((y[:int(seconds * SR)] ** 2).mean()) / tot + 1e-9)), 1)
+        e = np.clip(e / 0.06, 0, 1); env[b] = [round(float(v), 2) for v in (np.maximum(e, env[b]) if b in env else e)]; levels[role] = round(float(20 * np.log10(np.sqrt((y[:int(seconds * SR)] ** 2).mean()) / tot + 1e-9)), 1)
     tracks = [{'board': CE.ROLES[r][1], 'role': r, 'instrument': CE.ROLES[r][0], 'color': CE.ROLES[r][2]} for r in lines]
     return out.astype(np.float32), {'env': env, 'fps': fps, 'tracks': tracks, 'levels': levels, 'seconds': round(seconds + tail, 2)}
 

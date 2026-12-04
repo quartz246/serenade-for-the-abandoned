@@ -161,6 +161,7 @@ function cleanFeel(f) {     // keep only the known keys, inside their ranges
   if (typeof f.drone === 'boolean') o.drone = f.drone;
   const v = num(f.variety, 0, 1); if (v !== undefined) o.variety = v;
   if (['still', 'flowing', 'lively'].includes(f.motion)) o.motion = f.motion;
+  if (['classical', 'jazz', 'pop', 'ambient', 'cinematic'].includes(f.genre)) o.genre = f.genre;
   return o;
 }
 function firstJson(s) {     // the first balanced {...} that parses
