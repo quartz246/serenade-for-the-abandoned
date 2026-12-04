@@ -109,3 +109,12 @@ Status note: tasks 1–8 were written by hand (another AI coding assistant) on D
   time (lead as today), so the boards join ~8 s sooner. Test: rehearsal with no_loop: every role within −12 dB in free
   tutti blocks, first free block ≤ 32 s; a stub engine fed then starved goes idle within 5 s with no new blocks;
   /engine/heard writes a WAV of the right length; normal rehearsal unchanged (late 0, gap 0, in step ≥ 80%). _R4, R5, R14_
+- [ ] 20. **Phrase lock: play along from ~12 s (owner's request).** Live, after the first ~10 s of music (beat known,
+  enough notes), take that window, rounded to whole bars on the beat grid, as a provisional loop ("phrase lock"): the
+  template = the notes heard in it; play along exactly as when a loop is locked (the clock follows the beat and speed,
+  the form builds up, blocks as today) but with the violin on the chord's top tone instead of doubling the box's melody
+  (a longer real tune would clash). Keep searching for the real loop in the background; when found, switch to the real
+  locked play-along at the next block (violin back on the melody). This replaces the drone→free path when it triggers
+  (free mode stays as a fallback if the phrase cannot be built). Test: rehearsal with no_loop: the full concert (all
+  roles) starts by 15–16 s, gap 0, late 0; the normal rehearsal locks the real loop and plays the melody as before
+  (in step ≥ 80%); unit test with a stub engine: a long non-repeating tune triggers phrase lock at ~10 s. _R2, R5_
