@@ -380,7 +380,33 @@ def voice(notes, seconds, vowel):
         if m > 0: y[a:a + m] += sig[:m]
     return y
 
+HAUNT_VOW = [(700, 1, 110), (1220, 0.6, 130), (2600, 0.2, 220), (300, 0.7, 90), (870, 0.25, 120)]   # the waltz video's choir: 'ah' with a hum underneath
+def haunt(notes, seconds):
+    """the waltz presentation video's haunting voice (tools/choir-synth.mjs choir): additive harmonics shaped by vowel resonances,
+    gliding from note to note, slow swells, vibrato, a detuned twin and a little breath"""
+    from scipy.signal import lfilter
+    N = int((seconds + 1.0) * SR); tgt = np.full(N, np.nan); gate = np.zeros(N)
+    for n in sorted(notes, key=lambda n: n['t']):
+        a = max(0, int(n['t'] * SR)); e = min(N, int(min(n.get('end', n['t'] + 0.5), seconds) * SR))
+        if e > a: tgt[a:e] = n['midi']; gate[a:e] = n.get('amp', 0.6)
+    ok = ~np.isnan(tgt)
+    if not ok.any(): return np.zeros(N, np.float32)
+    idx = np.where(ok, np.arange(N), 0); np.maximum.accumulate(idx, out=idx); tgt = tgt[idx]; tgt[:np.argmax(ok)] = tgt[np.argmax(ok)]
+    k = 1 - np.exp(-1 / (0.07 * SR)); m = lfilter([k], [1, -(1 - k)], tgt, zi=[tgt[0] * (1 - k)])[0]          # glide
+    ka = 1 - np.exp(-1 / (0.22 * SR)); env = lfilter([ka], [1, -(1 - ka)], gate)                              # slow swell / fade
+    t = np.arange(N) / SR; y = np.zeros(N)
+    for det, w in ((1.0, 1.0), (2 ** (7 / 1200), 0.55)):
+        f = 440 * 2 ** ((m - 69) / 12) * det * (1 + 0.006 * np.sin(2 * np.pi * (4.8 + det) * t)); ph = 2 * np.pi * np.cumsum(f) / SR
+        amps = []; 
+        for h in range(1, 17):
+            g = 0.04 + sum(wv / (1 + ((h * f - Fq) / bw) ** 2) for Fq, wv, bw in HAUNT_VOW); amps.append(np.where(h * f < 7000, g / h, 0))
+        A = np.array(amps); A /= np.sqrt((A ** 2).sum(0)) + 1e-9
+        y += w * sum(A[h - 1] * np.sin(h * ph) for h in range(1, 17))
+    br = lfilter([0.05], [1, -0.95], np.random.default_rng(3).standard_normal(N)) * 0.6
+    return ((y + br) * env).astype(np.float32)
+
 def play2(notes, seconds, instrument):
+    if instrument == 'haunt': return haunt(notes, seconds)
     if instrument == 'synth': return synth_lead(notes, seconds)
     if instrument == 'musicbox': return musicbox(notes, seconds)
     if instrument in VOWELS: return voice(notes, seconds, instrument)
@@ -389,8 +415,8 @@ def play2(notes, seconds, instrument):
 
 CAL = {}
 def calibrate():
-    for inst, m in (('violin', 72), ('flute', 79), ('flute2', 74), ('trumpet', 67), ('sax', 50), ('synth', 72), ('musicbox', 79), ('hum', 60), ('oo', 64)):
-        if inst in MODELS or inst in ('synth', 'musicbox', 'hum', 'oo'):
+    for inst, m in (('violin', 72), ('flute', 79), ('flute2', 74), ('trumpet', 67), ('sax', 50), ('synth', 72), ('musicbox', 79), ('hum', 60), ('oo', 64), ('haunt', 67)):
+        if inst in MODELS or inst in ('synth', 'musicbox', 'hum', 'oo', 'haunt'):
             y = play2([{'t': 0.1, 'end': 2.4, 'midi': m, 'amp': 0.6, 'legato': False}], 2.6, inst)
             CAL[inst] = 0.05 / (np.sqrt((y[int(0.3 * SR):int(2.3 * SR)] ** 2).mean()) + 1e-9)
 

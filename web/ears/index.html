@@ -268,7 +268,7 @@ function wav16(f32, rate) { const sr = 16000, k = rate / sr, n = Math.floor(f32.
   for (let i = 0; i < n; i++) { let s = 0, a = Math.floor(i * k), z = Math.floor((i + 1) * k); for (let j = a; j < z; j++) s += f32[j]; s /= (z - a); v.setInt16(44 + i * 2, Math.max(-32768, Math.min(32767, s * 32767)), true); } return b; }
 function lamp(b, color, v) { const el = document.querySelector('#ll' + b + ' .o'); if (!el) return; const [r, g, bl] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)); el.style.background = `rgba(${r},${g},${bl},${0.1 + 0.9 * v})`; el.style.boxShadow = `0 0 ${6 + 30 * v}px ${2 + 10 * v}px rgba(${r},${g},${bl},${0.7 * v})`; }
 const BINST = [[1, 'trumpet', 'trumpet'], [2, 'bass', 'sax'], [3, 'strings', 'violin'], [4, 'violin', 'violin'], [5, 'flute', 'flute'], [6, 'inner', 'flute2']];
-$('binst').innerHTML = BINST.map(([b, role, def]) => `<label>Board ${b} (${role === 'violin' ? 'tune' : role}) <select data-role="${role}" style="font-size:13px"><option value="">${def}</option>${['violin', 'flute', 'flute2', 'trumpet', 'sax', 'synth', 'musicbox', 'hum', 'oo'].map((i) => `<option>${i}</option>`).join('')}</select></label>`).join('');
+$('binst').innerHTML = BINST.map(([b, role, def]) => `<label>Board ${b} (${role === 'violin' ? 'tune' : role}) <select data-role="${role}" style="font-size:13px"><option value="">${def}</option>${['violin', 'flute', 'flute2', 'trumpet', 'sax', 'synth', 'musicbox', 'hum', 'oo', 'haunt'].map((i) => `<option>${i}</option>`).join('')}</select></label>`).join('');
 const instPicks = () => Object.fromEntries([...document.querySelectorAll('#binst select')].map((s) => [s.dataset.role, s.value || null]));
 fetch('api/picks').then((r) => r.json()).then((pk) => { document.querySelectorAll('#binst select').forEach((s) => { s.value = pk[s.dataset.role] || ''; }); relabel(pk); }).catch(() => {});
 document.querySelectorAll('#binst select').forEach((s) => s.onchange = () => (relabel(instPicks()), fetch('api/engine/set', { method: 'POST', body: JSON.stringify({ instruments: instPicks() }) }).catch(() => {})));
@@ -284,7 +284,6 @@ $('live').onclick = async () => {
     srcN.connect(an); srcN.connect(proc);
     let buf = [], n = 0, last = 0, alive = true, playing = [], busy = false; const dropped = new Set();
     await fetch('api/engine/start', { method: 'POST', body: JSON.stringify({ feel: { variety: 0.5, ...feelNow(), seed: Math.floor(Math.random() * 1e9) } }) });
-    await fetch('api/engine/set', { method: 'POST', body: JSON.stringify({ instruments: instPicks() }) }).catch(() => {});
     dbgStart(null);
     const lat = () => (ctx.outputLatency || ctx.baseLatency || 0.08) + 0.04 - (+$('sync').value) / 1000;   // speaker + mic delay, plus your sync
     proc.onaudioprocess = (e) => { const d = e.inputBuffer.getChannelData(0); buf.push(new Float32Array(d)); n += d.length;

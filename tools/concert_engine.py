@@ -49,7 +49,7 @@ ROLES['perc'] = ('perc', 1, '#ffd27a', 0.0, 0.7)       # synthesized in code (no
 LEAD_INST = {'jazz': 'sax'}                              # the tune's instrument by genre (the sax leads in jazz)
 
 LEAD_PICK = {}                                           # the owner's pick of instrument per role (= per board), Engine.set instruments; wins over the genre's
-INSTRUMENTS = ('violin', 'flute', 'flute2', 'trumpet', 'sax', 'synth', 'musicbox', 'hum', 'oo')
+INSTRUMENTS = ('violin', 'flute', 'flute2', 'trumpet', 'sax', 'synth', 'musicbox', 'hum', 'oo', 'haunt')
 def role_instrument(role, genre='classical'):
     if LEAD_PICK.get(role) in INSTRUMENTS: return LEAD_PICK[role]
     return LEAD_INST.get(genre, ROLES[role][0]) if role == 'violin' else ROLES[role][0]

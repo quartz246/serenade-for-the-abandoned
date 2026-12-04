@@ -25,7 +25,7 @@ const syncMs = () => +$('sync').value; $('sv').textContent = syncMs() + ' ms';
 $('sync').oninput = () => { $('sv').textContent = syncMs() + ' ms'; try { localStorage.setItem('playSync', syncMs()); } catch (e) {} };
 let P = null;
 const BOARDS = [[1, 'trumpet', 'trumpet'], [2, 'bass', 'sax'], [3, 'strings', 'violin'], [4, 'violin', 'violin (the tune)'], [5, 'flute', 'flute'], [6, 'inner', 'flute2']];
-const INST = ['violin', 'flute', 'flute2', 'trumpet', 'sax', 'synth', 'musicbox', 'hum', 'oo'];
+const INST = ['violin', 'flute', 'flute2', 'trumpet', 'sax', 'synth', 'musicbox', 'hum', 'oo', 'haunt'];
 $('boards').innerHTML = BOARDS.map(([b, role, def]) => `<label>Board ${b} · ${role === 'violin' ? 'tune' : role}<select data-role="${role}"><option value="">${def} (default)</option>${INST.map((i) => `<option>${i}</option>`).join('')}</select></label>`).join('');
 const send = async (o) => { try { const r = await fetch('api/engine/set', { method: 'POST', body: JSON.stringify(o) }); const s = await r.json(); $('setmsg').textContent = r.ok ? 'set: ' + JSON.stringify(o) : 'error: ' + JSON.stringify(s); } catch (e) { $('setmsg').textContent = 'error: ' + e.message; } };
 $('genre').onchange = () => $('genre').value && send({ genre: $('genre').value });
