@@ -33,6 +33,43 @@ h1 { font-family: 'VT323', ui-monospace, monospace; font-weight: 400; font-size:
 .btn.off:hover { background: var(--panel); border-color: var(--dim); color: var(--dim); }
 a:focus-visible, button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .btn small { display: block; font-weight: 400; color: var(--dim); font-size: 14px; }
+.jump { margin: -12px 0 24px; font-size: 16px; color: var(--dim); }
+.jump a, .svc a:not(.btn) { color: var(--teal); }
+.svc { margin: 40px 0 0; }
+.svc h2 { font-family: 'VT323', ui-monospace, monospace; font-weight: 400; font-size: 34px; line-height: 1.1; color: var(--gold); margin: 0 0 10px; }
+.svc p { margin: 0 0 12px; }
+.row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 16px 0 10px; }
+@media (min-width: 700px) { .row { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+.tile { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--line); padding: 6px 6px 8px; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
+.tile span { display: block; }
+.tile .lab { font-family: 'VT323', ui-monospace, monospace; font-size: 24px; line-height: 1; color: var(--fg); }
+.tile .org { color: var(--fg); }
+.tile .truth, .tile .job, .tile .nolamp { color: var(--dim); }
+.tile .truth.real { color: var(--teal); }
+.svc .legend { color: var(--dim); font-size: 14px; }
+.wizline { margin: 12px 0 0; }
+.wizmsg { display: block; min-height: 52px; padding: 12px 16px; color: var(--gold); background: var(--panel); border: 1px dashed var(--dim); }
+.svc h3 { font-family: 'VT323', ui-monospace, monospace; font-weight: 400; font-size: 26px; line-height: 1.1; color: var(--teal); margin: 22px 0 8px; }
+.hubmsg { color: var(--gold); background: var(--panel); border: 1px dashed var(--dim); padding: 8px 14px; }
+.gauge { height: 12px; background: var(--panel); border: 1px solid var(--line); margin: 0 0 12px; overflow: hidden; }
+.gauge i { display: block; height: 100%; width: 0; background: var(--gold); }
+.svc .played { color: var(--dim); font-size: 15px; }
+.jobs, .journal { list-style: none; padding: 0; margin: 0 0 12px; }
+.jobs li, .journal li { background: var(--panel); border: 1px solid var(--line); padding: 8px 12px; margin: 0 0 6px; overflow-wrap: anywhere; min-width: 0; }
+.jobs .plan, .journal .text { display: block; }
+.jobs .plan { color: var(--dim); }
+.journal .head { display: block; font-size: 15px; }
+.journal .who, .journal .to { font-family: 'VT323', ui-monospace, monospace; font-size: 22px; line-height: 1.1; color: var(--fg); }
+.journal .age { color: var(--dim); }
+.journal li.dim .text, .journal li.empty { color: var(--dim); }
+.svc .close { color: var(--dim); font-size: 15px; }
+.svc [hidden] { display: none; }
+button.btn { text-align: left; cursor: pointer; }
+.cambtns { margin: 0 0 12px; }
+#cam { width: 100%; max-width: 100%; aspect-ratio: 4 / 3; background: var(--panel); border: 1px solid var(--line); margin: 0 0 8px; overflow: hidden; }
+#cam:empty { display: none; }
+#cam img { display: block; width: 100%; height: 100%; object-fit: contain; }
+#camMsg { color: var(--dim); font-size: 15px; min-height: 1.55em; }
 </style>
 </head>
 <body>
@@ -43,6 +80,7 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--gold); outline-
   <p class="why" id="why">In 2013 Intel pledged 50,000 Galileos to 1,000 universities; it ended the board in 2017. Intel's firmware link now answers 403; the kit fetches the Internet Archive copy and checks its md5. In 2022 the world produced 62 million tonnes of e-waste; 22.3% was documented as recycled. Galileo first: the kit revived board 7 from factory firmware in 12 minutes (measured; SD card ready, one step by hand). The kit is for anyone with an old board in a drawer (labs, schools, makers) and the person they look after.</p>
 
   <p class="live" id="live" role="status" aria-live="polite">Checking the rack…</p>
+  <p class="jump"><a href="#work">What the boards are doing right now</a> · <a href="#service">Give a board a job</a></p>
 
   <div class="film" id="film">
     <span class="card">The film arrives Dec 4</span>
@@ -57,14 +95,44 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--gold); outline-
     <li><a class="btn" href="/kiro/">How Kiro runs it</a></li>
     <li><span class="btn off" id="src">Source code (published Dec 4)</span></li>
   </ul>
+
+  <section class="svc" id="service">
+    <h2>Give a board a job</h2>
+    <p>Pick one board or several and say what you need, in plain words. Kiro writes a task for each board. You read the tasks and press Start. Then Kiro builds and tests the program and starts it as that board's job.</p>
+    <p>The program runs on the PC the boards are connected to. It works through that board's own organ (the name on its tile), its lamp, its voice and board 7's camera. The concert is one such job.</p>
+    <div class="row" id="boards" role="group" aria-label="The seven boards, G1 to G7"></div>
+    <p class="legend">real: the board answers on the network. sim: only drawn on the screen. not answering: it is quiet right now. not known: nobody could check.</p>
+    <p class="wizline" aria-live="polite"><a class="btn" id="wiz" href="/wizard">Open the wizard</a></p>
+  </section>
+
+  <section class="svc" id="work">
+    <h2>What the boards are doing right now</h2>
+    <p class="hubmsg" id="hubmsg" role="status" hidden></p>
+    <p id="spring"></p>
+    <div class="gauge" aria-hidden="true"><i id="springbar"></i></div>
+    <p class="played" id="played"></p>
+    <p id="awake"></p>
+    <h3>Jobs</h3>
+    <ul class="jobs" id="jobs"></ul>
+    <h3>What the boards are writing</h3>
+    <ol class="journal" id="journal"></ol>
+    <p class="close">The boards write these notes when someone winds the music box. Each note is written by Kiro for that board.</p>
+    <div id="camBox" hidden>
+      <h3>Board 7's camera</h3>
+      <p>Board 7 has a camera, and every board's job can use it. The page asks for no picture until you press the button.</p>
+      <p class="cambtns"><button class="btn" id="camBtn" type="button">Show board 7's camera</button><button class="btn" id="camHide" type="button" hidden>Hide</button></p>
+      <div id="cam"></div>
+      <p id="camMsg" role="status" aria-live="polite"></p>
+    </div>
+  </section>
 </main>
 <script>
 (function () {
   var live = document.getElementById('live');
   function showLive(n) {
     if (n === null) { live.className = 'live'; live.textContent = 'Rack status unavailable right now.'; return; }
-    if (n === 0) { live.className = 'live asleep'; live.textContent = 'The rack is asleep right now (boards off). Winding still works in the simulator.'; return; }
-    live.className = 'live'; live.textContent = n + ' of 7 boards awake on the rack';
+    if (n === 0) { live.className = 'live asleep'; live.textContent = 'The rack is off right now (boards off). Winding still works in the simulator.'; return; }
+    live.className = 'live'; live.textContent = n + ' of 7 boards answering on the rack';
   }
   function poll() {
     fetch('/heart/api/state', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (s) {
@@ -97,5 +165,6 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--gold); outline-
   }).catch(function () {});
 })();
 </script>
+<script src="/front.js" defer></script>
 </body>
 </html>

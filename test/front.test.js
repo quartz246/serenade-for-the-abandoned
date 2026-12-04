@@ -90,3 +90,923 @@ test('server/try.js sets KIT_SIM=1 and the three dead upstreams', () => {
   for (const k of ['STRIP_MAPPER', 'BRAIN_CTL', 'TUNE_LAB']) assert.match(t, new RegExp(`${k} = DEAD`));
   assert.match(t, /import\('\.\/mystery-server\.js'\)/);
 });
+
+// ---- Task 10: the row of boards and the service (R10, R11, R14, R15) ----
+import vm from 'node:vm';
+
+const frontSrc = read('web/mystery/front.js');
+function loadFront() {
+  const ctx = vm.createContext({});
+  vm.runInContext(frontSrc, ctx, { filename: 'front.js' });
+  return ctx.FrontLive;
+}
+const ORGANS = ['lights', 'heart', 'light', 'voice', 'eyes', 'ears', 'memory'];
+const jobBoard = (n, extra = {}) => ({ board: n, label: 'G' + n, organ: ORGANS[n - 1], color: '#ffd27a', truth: 'real', lamp: true, building: false, job: null, concert: null, ...extra });
+const jobRow = (over = {}) => [1, 2, 3, 4, 5, 6, 7].map((n) => jobBoard(n, over[n] || {}));
+const hubState = (over = {}) => ({
+  spring: 0, plays: 1, chain: ['heart', 'light', 'voice', 'lights', 'memory', 'eyes', 'ears'], log: [], serverNow: 1,
+  organs: [1, 2, 3, 4, 5, 6, 7].map((n) => ({ board: n, organ: ORGANS[n - 1], color: '#c45bff', alive: false, real: false, sim: false, ...(over[n] || {}) })),
+});
+
+test('front.js runs in an empty context and sets FrontLive', () => {
+  const F = loadFront();
+  assert.equal(typeof F, 'object');
+  for (const k of ['goodState', 'goodRow', 'truthOf', 'jobWords', 'tiles', 'mount']) assert.equal(typeof F[k], 'function', k);
+});
+
+test('tiles: the truth comes from the job row, then a fresh hub state, else "not known"', () => {
+  const F = loadFront();
+  const t = F.tiles(jobRow({ 2: { truth: 'real' }, 3: { truth: 'sim' }, 4: { truth: 'weird' } }), null);
+  assert.equal(t.length, 7);
+  // Array.from: the vm context has its own Array prototype
+  assert.deepEqual(Array.from(t, (x) => x.board), [1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(Array.from(t, (x) => x.label), ['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7']);
+  assert.equal(t[1].truth, 'real');
+  assert.equal(t[2].truth, 'sim');
+  assert.equal(t[3].truth, 'not known');
+
+  const h = F.tiles(null, hubState({ 2: { real: true }, 3: { sim: true } }));
+  assert.equal(h.length, 7);
+  assert.equal(h[1].truth, 'real');
+  assert.equal(h[2].truth, 'sim');
+  for (const i of [0, 3, 4, 5, 6]) assert.equal(h[i].truth, 'not answering', 'board ' + (i + 1));
+  for (const x of h) assert.equal(x.job, 'job not known');
+
+  const none = F.tiles(null, null);
+  assert.equal(none.length, 7);
+  for (const x of none) { assert.equal(x.truth, 'not known'); assert.equal(x.job, 'job not known'); }
+  assert.ok(!none.some((x) => x.truth === 'real'));
+
+  const six = jobRow().slice(0, 6);
+  assert.equal(F.goodRow(six), false);
+  assert.equal(F.goodRow({ boards: six }), false);
+  assert.equal(F.goodRow({ boards: jobRow() }), true);
+  assert.ok(!F.tiles(six, null).some((x) => x.truth === 'real'), 'a row of 6 must not make a tile real');
+  assert.equal(F.goodState(hubState()), true);
+  assert.equal(F.goodState({ ...hubState(), organs: hubState().organs.slice(0, 6) }), false);
+  assert.equal(F.goodState({ ...hubState(), spring: '0' }), false);
+});
+
+test('tiles: colours are kept only as #rrggbb, and lamp false is kept', () => {
+  const F = loadFront();
+  const t = F.tiles(jobRow({ 1: { color: 'red' }, 2: { color: '#12345' }, 3: { color: 'url(x)' }, 4: { lamp: false } }), null);
+  assert.equal(t[0].color, null);
+  assert.equal(t[1].color, null);
+  assert.equal(t[2].color, null);
+  assert.equal(t[4].color, '#ffd27a');
+  assert.equal(t[3].lamp, false);
+  assert.equal(t[4].lamp, true);
+});
+
+test('jobWords follows R11', () => {
+  const F = loadFront();
+  assert.equal(F.jobWords(jobBoard(1, { building: true })), 'Kiro is building its job');
+  assert.equal(F.jobWords(jobBoard(1, { concert: 'bass' })), 'in the concert: bass');
+  assert.equal(F.jobWords(jobBoard(1, { job: { state: 'running' } })), 'job running');
+  assert.equal(F.jobWords(jobBoard(1, { job: { state: 'stopped' } })), 'last job stopped');
+  assert.equal(F.jobWords(jobBoard(1, { job: { state: 'ended' } })), 'last job ended');
+  assert.equal(F.jobWords(jobBoard(1, { job: { state: 'failed' } })), 'last job failed');
+  assert.equal(F.jobWords(jobBoard(1, { job: null })), 'no job');
+  assert.equal(F.jobWords(jobBoard(1, { job: { state: 'dancing' } })), 'job not known');
+  assert.equal(F.jobWords(jobBoard(1, { job: { state: 'toString' } })), 'job not known');
+  assert.equal(F.jobWords(null), 'job not known');
+  assert.equal(F.truthOf(null, null), 'not known');
+});
+
+// A small fake page: elements record their children and text; nothing is parsed as HTML.
+function fakeEl(tag) {
+  const el = {
+    tag, children: [], attrs: {}, className: '', style: {}, parentNode: null, _text: '',
+    get textContent() { return this._text + this.children.map((c) => c.textContent).join(' '); },
+    set textContent(v) { this._text = String(v); this.children = []; },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
+    replaceChildren(...kids) { this._text = ''; for (const k of kids) k.parentNode = this; this.children = kids; },
+  };
+  return el;
+}
+function fakePage({ hidden = false } = {}) {
+  const boards = fakeEl('div');
+  const box = fakeEl('p');
+  const wiz = fakeEl('a');
+  wiz.setAttribute('href', '/wizard'); wiz.setAttribute('id', 'wiz'); wiz._text = 'Open the wizard';
+  box.replaceChildren(wiz);
+  const listeners = {};
+  const document = {
+    hidden,
+    getElementById: (id) => ({ boards, wiz })[id] || null,
+    createElement: (t) => fakeEl(t),
+    addEventListener: (k, f) => { (listeners[k] = listeners[k] || []).push(f); },
+  };
+  return { document, boards, box, wiz, fire: (k) => (listeners[k] || []).forEach((f) => f()) };
+}
+function fakeEnv(page, table) {
+  const calls = [];
+  const intervals = [];
+  let clock = 1000;
+  const env = {
+    document: page.document,
+    now: () => clock,
+    setTimeout: () => 0, clearTimeout: () => {},
+    setInterval: (f, ms) => { intervals.push({ f, ms }); return intervals.length; },
+    fetch: (url, opts) => {
+      calls.push({ url, opts });
+      const a = table[url];
+      if (!a || a.fail) return Promise.reject(new Error('down'));
+      return Promise.resolve({ ok: a.status >= 200 && a.status < 300, status: a.status, json: () => Promise.resolve(a.body) });
+    },
+  };
+  const tick = (ms) => { clock += ms; for (const i of intervals) if (i.ms <= ms || ms % i.ms === 0) i.f(); };
+  return { env, calls, intervals, tick, advance: (ms) => { clock += ms; } };
+}
+const settle = () => new Promise((r) => setImmediate(r));
+const STATE = '/heart/api/state', JOBS = '/ears/api/job/boards';
+const wizText = (p) => p.box.children.map((c) => c.textContent).join('');
+
+test('mount: seven tiles after the first answers, with no-store reads of both routes', async () => {
+  const F = loadFront();
+  const page = fakePage();
+  const f = fakeEnv(page, { [STATE]: { status: 200, body: hubState() }, [JOBS]: { status: 200, body: { boards: jobRow({ 7: { job: { state: 'running' } }, 4: { lamp: false } }) } } });
+  F.mount(f.env);
+  await settle();
+  assert.deepEqual(f.calls.map((c) => c.url).sort(), [JOBS, STATE].sort());
+  for (const c of f.calls) assert.equal(c.opts.cache, 'no-store');
+  assert.deepEqual(f.intervals.map((i) => i.ms).sort(), [3000, 5000]);
+  assert.equal(page.boards.children.length, 7);
+  assert.match(page.boards.children[0].textContent, /^G1 lights real no job$/);
+  assert.match(page.boards.children[3].textContent, /no lamp/);
+  assert.match(page.boards.children[6].textContent, /job running/);
+  assert.equal(page.boards.children[0].style.borderTopColor, '#ffd27a');
+  assert.equal(page.box.children[0], page.wiz);
+});
+
+test('mount: when both routes fail every tile says "not known" and "job not known"', async () => {
+  const F = loadFront();
+  const page = fakePage();
+  const f = fakeEnv(page, { [STATE]: { fail: true }, [JOBS]: { status: 502, body: { error: 'down' } } });
+  F.mount(f.env);
+  await settle();
+  assert.equal(page.boards.children.length, 7);
+  for (const t of page.boards.children) {
+    assert.match(t.textContent, /not known/);
+    assert.match(t.textContent, /job not known/);
+    assert.doesNotMatch(t.textContent, /\breal\b/);
+  }
+});
+
+test('mount: a state answer older than 30 s no longer counts for the truth', async () => {
+  const F = loadFront();
+  const page = fakePage();
+  const table = { [STATE]: { status: 200, body: hubState({ 2: { real: true } }) }, [JOBS]: { status: 502, body: {} } };
+  const f = fakeEnv(page, table);
+  F.mount(f.env);
+  await settle();
+  assert.match(page.boards.children[1].textContent, /\breal\b/);
+  // the hub now hangs (no answer), the job route keeps failing: after 31 s board 2 must not say real
+  table[STATE] = undefined;
+  f.env.fetch = ((orig) => (url, o) => (url === STATE ? new Promise(() => {}) : orig(url, o)))(f.env.fetch);
+  f.advance(31000);
+  for (const i of f.intervals) if (i.ms === 5000) i.f();
+  await settle();
+  assert.match(page.boards.children[1].textContent, /not known/);
+  assert.doesNotMatch(page.boards.children[1].textContent, /\breal\b/);
+});
+
+test('mount: 403 closes the wizard link, asks again once a minute, and a good answer brings it back', async () => {
+  const F = loadFront();
+  const page = fakePage();
+  const table = { [STATE]: { status: 200, body: hubState() }, [JOBS]: { status: 403, body: {} } };
+  const f = fakeEnv(page, table);
+  F.mount(f.env);
+  await settle();
+  assert.equal(wizText(page), 'The wizard is closed to visitors right now.');
+  assert.ok(!page.box.children.includes(page.wiz));
+  const jobCalls = () => f.calls.filter((c) => c.url === JOBS).length;
+  assert.equal(jobCalls(), 1);
+  for (let s = 0; s < 11; s++) { f.advance(5000); for (const i of f.intervals) if (i.ms === 5000) i.f(); await settle(); }
+  assert.equal(jobCalls(), 1, 'asked the closed route again within a minute');
+  table[JOBS] = { status: 200, body: { boards: jobRow() } };
+  f.advance(5000); for (const i of f.intervals) if (i.ms === 5000) i.f();
+  await settle();
+  assert.equal(jobCalls(), 2);
+  assert.equal(page.box.children.length, 1);
+  assert.equal(page.box.children[0], page.wiz);
+  assert.equal(page.wiz.getAttribute('href'), '/wizard');
+  assert.equal(wizText(page), 'Open the wizard');
+});
+
+test('mount: 401 also closes; 502 says the wizard is not answering, and the link comes back', async () => {
+  const F = loadFront();
+  for (const [status, words] of [[401, 'The wizard is closed to visitors right now.'], [502, 'The wizard is not answering right now.']]) {
+    const page = fakePage();
+    const table = { [STATE]: { status: 200, body: hubState() }, [JOBS]: { status, body: { error: 'x' } } };
+    const f = fakeEnv(page, table);
+    F.mount(f.env);
+    await settle();
+    assert.equal(wizText(page), words, String(status));
+    if (status === 502) {
+      table[JOBS] = { status: 200, body: { boards: jobRow() } };
+      for (const i of f.intervals) if (i.ms === 5000) i.f();
+      await settle();
+      assert.equal(page.box.children[0], page.wiz);
+      assert.equal(page.wiz.getAttribute('href'), '/wizard');
+    }
+  }
+  // a reply that is not seven boards counts as not answering
+  const page = fakePage();
+  const f = fakeEnv(page, { [STATE]: { status: 200, body: hubState() }, [JOBS]: { status: 200, body: { boards: jobRow().slice(0, 6) } } });
+  F.mount(f.env);
+  await settle();
+  assert.equal(wizText(page), 'The wizard is not answering right now.');
+});
+
+test('mount: no request while the page is hidden, and both at once when it shows again', async () => {
+  const F = loadFront();
+  const page = fakePage({ hidden: true });
+  const f = fakeEnv(page, { [STATE]: { status: 200, body: hubState() }, [JOBS]: { status: 200, body: { boards: jobRow() } } });
+  F.mount(f.env);
+  await settle();
+  for (let s = 0; s < 5; s++) { f.advance(5000); for (const i of f.intervals) i.f(); await settle(); }
+  assert.equal(f.calls.length, 0);
+  assert.equal(page.box.children[0], page.wiz, 'the link stays before the first answer');
+  page.document.hidden = false;
+  page.fire('visibilitychange');
+  await settle();
+  assert.deepEqual(f.calls.map((c) => c.url).sort(), [JOBS, STATE].sort());
+  assert.equal(page.boards.children.length, 7);
+});
+
+test('mount does nothing for missing elements', async () => {
+  const F = loadFront();
+  const document = { hidden: false, getElementById: () => null, createElement: (t) => fakeEl(t), addEventListener() {} };
+  const f = fakeEnv({ document }, { [STATE]: { status: 200, body: hubState() }, [JOBS]: { status: 403, body: {} } });
+  F.mount(f.env);
+  await settle();
+  assert.equal(f.calls.length, 2);
+});
+
+test('front page has the service section, the row, the legend and the front.js line', () => {
+  const svc = index.slice(index.indexOf('<section'), index.indexOf('</section>'));
+  assert.ok(index.indexOf('<section class="svc" id="service">') > index.indexOf('<ul class="btns">'));
+  assert.match(svc, /id="service"/);
+  assert.match(svc, /<h2>Give a board a job<\/h2>/);
+  assert.ok(svc.includes("Pick one board or several and say what you need, in plain words. Kiro writes a task for each board. You read the tasks and press Start. Then Kiro builds and tests the program and starts it as that board's job."));
+  assert.ok(svc.includes("The program runs on the PC the boards are connected to. It works through that board's own organ (the name on its tile), its lamp, its voice and board 7's camera. The concert is one such job."));
+  assert.match(svc, /<div[^>]*id="boards"[^>]*role="group"[^>]*aria-label="The seven boards, G1 to G7"/);
+  assert.ok(svc.includes('real: the board answers on the network. sim: only drawn on the screen. not answering: it is quiet right now. not known: nobody could check.'));
+  assert.ok(svc.includes('<a class="btn" id="wiz" href="/wizard">Open the wizard</a>'));
+  assert.equal(index.split('href="/wizard"').length - 1, 1);
+  assert.equal(index.split('<script src="/front.js" defer></script>').length - 1, 1);
+  assert.match(index, /<a href="#work">What the boards are doing right now<\/a>/);
+  assert.match(index, /<a href="#service">Give a board a job<\/a>/);
+  assert.match(index, /answering on the rack/);
+  assert.ok(!index.includes('awake on the rack'));
+  assert.match(index, /The rack is off right now \(boards off\)\. Winding still works in the simulator\./);
+  assert.match(index, /grid-template-columns: repeat\(7, minmax\(0, 1fr\)\)/);
+});
+
+test('front.js names its two routes and writes no HTML and no external address', () => {
+  assert.ok(frontSrc.includes('/ears/api/job/boards'));
+  assert.ok(frontSrc.includes('/heart/api/state'));
+  for (const bad of ['innerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'http://', 'https://']) assert.ok(!frontSrc.includes(bad), bad);
+  assert.ok(!/^\s*(import|export)\b/m.test(frontSrc) && !/\brequire\(/.test(frontSrc));
+});
+
+// ---- Task 11: the boards' work (R12, R14, R15) ----
+const CHAIN = ['heart', 'light', 'voice', 'lights', 'memory', 'eyes', 'ears'];
+
+test('front.js sets the work functions on FrontLive', () => {
+  const F = loadFront();
+  for (const k of ['ageWords', 'journal', 'spring', 'played', 'awake', 'jobLines']) assert.equal(typeof F[k], 'function', k);
+});
+
+test('ageWords: just now, then s, min and h, rounded down; nothing for a bad number', () => {
+  const F = loadFront();
+  const cases = [[0, 'just now'], [9999, 'just now'], [10000, '10 s ago'], [59999, '59 s ago'], [60000, '1 min ago'],
+    [3599999, '59 min ago'], [3600000, '1 h ago'], [7200000, '2 h ago'], [-1, ''], [NaN, ''], [Infinity, ''], ['5', ''], [null, '']];
+  for (const [ms, words] of cases) assert.equal(F.ageWords(ms), words, String(ms));
+});
+
+const realOrgans = () => [
+  { board: 1, organ: 'lights', color: '#ffd27a' }, { board: 2, organ: 'heart', color: '#ff4d6d' }, { board: 3, organ: 'light', color: '#ff9f1c' },
+  { board: 4, organ: 'voice', color: '#3dff8a' }, { board: 5, organ: 'eyes', color: '#2ec4ff' }, { board: 6, organ: 'ears', color: 'pink' },
+  { board: 7, organ: 'memory', color: '#c45bff' },
+].map((o) => ({ alive: false, real: true, sim: false, ...o }));
+const workState = (over = {}) => ({ spring: 0, plays: 10, chain: CHAIN.slice(), serverNow: 100000, organs: realOrgans(), log: [], ...over });
+
+test('journal: newest first and capped, who and to, the box, other names, no text left out, ages from serverNow', () => {
+  const F = loadFront();
+  const log = [
+    { at: 10000, kind: 'note', from: 'heart', text: 'Light, the key turns.' },
+    { at: 20000, kind: 'note', from: 'ears', text: 'Everyone, the waltz reaches me thin.' },
+    { at: 30000, kind: 'full', from: null, text: 'All seven of us are awake. We are singing for you.' },
+    { at: 40000, kind: 'sleep', from: 'heart', text: 'Asleep now.' },
+    { at: 50000, kind: 'say', from: 'kiro', text: 'Hello from Kiro.' },
+    { at: 60000, kind: 'note', from: 'light', voice: 'no text here' },
+    { at: 95000, kind: 'low', text: 'Please. Wind me.' },
+  ];
+  const s = workState({ log, serverNow: 100000 });
+  const all = Array.from(F.journal(s, 10), (e) => ({ ...e }));
+  assert.equal(all.length, 6, 'the entry with no text is left out');
+  assert.deepEqual(all.map((e) => e.text), ['Please. Wind me.', 'Hello from Kiro.', 'Asleep now.',
+    'All seven of us are awake. We are singing for you.', 'Everyone, the waltz reaches me thin.', 'Light, the key turns.']);
+  assert.deepEqual(all[5], { who: 'G2 heart', to: 'G3 light', text: 'Light, the key turns.', age: '1 min ago', kind: 'note', color: '#ff4d6d' });
+  assert.equal(all[4].who, 'G6 ears');
+  assert.equal(all[4].to, '', 'the last organ in the chain has no next');
+  assert.equal(all[4].color, null, 'a colour that is not #rrggbb is dropped');
+  assert.equal(all[4].age, '1 min ago');
+  assert.equal(all[3].who, 'the box');
+  assert.equal(all[3].to, '');
+  assert.equal(all[3].age, '1 min ago');
+  assert.equal(all[2].who, 'G2 heart');
+  assert.equal(all[2].to, '', 'only a note gets a to');
+  assert.equal(all[1].who, 'kiro');
+  assert.equal(all[1].color, null);
+  assert.equal(all[1].age, '50 s ago');
+  assert.equal(all[0].who, 'the box', 'a missing from is the box');
+  assert.equal(all[0].age, 'just now');
+
+  assert.deepEqual(Array.from(F.journal(s, 2), (e) => e.text), ['Please. Wind me.', 'Hello from Kiro.']);
+  // the hub's order does not matter, only at
+  const shuffled = workState({ log: [log[3], log[0], log[6], log[1]] });
+  assert.deepEqual(Array.from(F.journal(shuffled, 8), (e) => e.text), ['Please. Wind me.', 'Asleep now.', 'Everyone, the waltz reaches me thin.', 'Light, the key turns.']);
+  // no serverNow: no age
+  const noNow = workState({ log: [log[0]], serverNow: undefined });
+  assert.equal(F.journal(noNow, 8)[0].age, '');
+  assert.equal(F.journal(workState({ log: [{ kind: 'note', from: 'heart', text: 'x' }] }), 8)[0].age, '');
+  // not a good state: []
+  assert.equal(F.journal(null, 8).length, 0);
+  assert.equal(F.journal({ ...s, organs: s.organs.slice(0, 6) }, 8).length, 0);
+  assert.equal(F.journal(workState(), 8).length, 0);
+});
+
+test('spring, played and awake follow R12', () => {
+  const F = loadFront();
+  assert.deepEqual({ ...F.spring(workState({ spring: 0 })) }, { pct: 0, words: 'The spring is still.' });
+  assert.deepEqual({ ...F.spring(workState({ spring: 0.62 })) }, { pct: 62, words: 'Spring 62%' });
+  assert.deepEqual({ ...F.spring(workState({ spring: 1.3 })) }, { pct: 100, words: 'Spring 100%' });
+  assert.deepEqual({ ...F.spring(workState({ spring: -0.2 })) }, { pct: 0, words: 'The spring is still.' });
+  assert.equal(F.spring(null), null);
+  assert.equal(F.spring(workState({ spring: '0.5' })), null);
+
+  assert.equal(F.played(workState({ plays: 10 })), 'Played 10 times since the hub last started.');
+  assert.equal(F.played(workState({ plays: 1 })), 'Played 1 time since the hub last started.');
+  assert.equal(F.played(workState({ plays: 0 })), 'Played 0 times since the hub last started.');
+  for (const bad of [-1, 1.5, '3', null, undefined, NaN]) assert.equal(F.played(workState({ plays: bad })), '', String(bad));
+  assert.equal(F.played(null), '');
+
+  const organs = realOrgans();
+  for (const n of [4, 3, 2]) organs[n - 1].alive = true;   // voice, light, heart, listed out of chain order
+  organs[0].alive = 'yes';                                  // only true counts
+  const a = F.awake(workState({ organs }));
+  assert.equal(a.words, 'Awake now: heart, light, voice (3 of 7)');
+  assert.equal(a.none, false);
+  const z = F.awake(workState());
+  assert.equal(z.words, 'All seven are asleep.');
+  assert.equal(z.none, true);
+  assert.equal(F.awake(null), null);
+});
+
+test('jobLines: building, concert and running jobs, with the plan; null for a row that is not good', () => {
+  const F = loadFront();
+  const row = jobRow({
+    2: { building: true, job: { id: 'b', state: 'building', plan: null } },
+    5: { concert: 'shimmer' },
+    7: { job: { id: 'a', state: 'running', plan: 'I will tell you when the box is closed.' } },
+    3: { job: { id: 'c', state: 'ended', plan: 'Old plan.' } },
+    4: { job: { id: 'd', state: 'running', plan: 42 } },
+  });
+  const lines = Array.from(F.jobLines(row), (l) => ({ ...l }));
+  assert.deepEqual(lines, [
+    { who: 'G2 heart', doing: 'Kiro is building its job', plan: '' },
+    { who: 'G4 voice', doing: 'job running', plan: '' },
+    { who: 'G5 eyes', doing: 'in the concert: shimmer', plan: '' },
+    { who: 'G7 memory', doing: 'job running', plan: 'I will tell you when the box is closed.' },
+  ]);
+  assert.equal(F.jobLines({ boards: jobRow() }).length, 0);
+  assert.equal(F.jobLines(null), null);
+  assert.equal(F.jobLines(jobRow().slice(0, 6)), null);
+});
+
+test('R11 corrections: a board missing from a good row is not known, and a missing job field is job not known', () => {
+  const F = loadFront();
+  const row = jobRow();
+  row[2] = { board: 9, organ: 'x', truth: 'real' };   // no entry for board 3
+  const t = F.tiles(row, null);
+  assert.equal(t[2].truth, 'not known');
+  assert.equal(t[2].job, 'job not known');
+  assert.equal(t[1].job, 'no job');
+  const { job, ...noJobField } = jobBoard(1);
+  assert.equal(F.jobWords(noJobField), 'job not known');
+  assert.equal(F.jobWords(jobBoard(1, { job: null })), 'no job');
+});
+
+function fakeWorkPage() {
+  const els = {};
+  for (const id of ['boards', 'hubmsg', 'spring', 'springbar', 'played', 'awake', 'journal', 'jobs']) els[id] = fakeEl(id === 'springbar' ? 'i' : 'p');
+  els.hubmsg.hidden = true;
+  const document = { hidden: false, getElementById: (id) => els[id] || null, createElement: (t) => fakeEl(t), addEventListener() {} };
+  return { document, els };
+}
+const pollStateNow = (f) => { for (const i of f.intervals) if (i.ms === 3000) i.f(); };
+const pollJobsNow = (f) => { for (const i of f.intervals) if (i.ms === 5000) i.f(); };
+
+test('mount: the work section fills from a good state, empties when the hub stops answering, and fills again', async () => {
+  const F = loadFront();
+  const page = fakeWorkPage();
+  const organs = realOrgans();
+  organs[1].alive = true; organs[2].alive = true;
+  const good = workState({ spring: 0.62, organs, serverNow: 100000, log: [
+    { at: 90000, kind: 'note', from: 'heart', text: 'Light, the key is warm.' },
+    { at: 95000, kind: 'sleep', from: 'ears', text: 'The music is too far away now.' },
+  ] });
+  const table = { [STATE]: { status: 200, body: good }, [JOBS]: { status: 200, body: { boards: jobRow({ 7: { job: { id: 'a', state: 'running', plan: 'I will watch the box.' } } }) } } };
+  const f = fakeEnv({ document: page.document }, table);
+  F.mount(f.env);
+  await settle();
+  const e = page.els;
+  assert.equal(e.hubmsg.hidden, true);
+  assert.equal(e.hubmsg.textContent, '');
+  assert.equal(e.spring.textContent, 'Spring 62%');
+  assert.equal(e.springbar.style.width, '62%');
+  assert.equal(e.played.textContent, 'Played 10 times since the hub last started.');
+  assert.equal(e.awake.textContent, 'Awake now: heart, light (2 of 7)');
+  assert.equal(e.journal.children.length, 2);
+  const [newest, older] = e.journal.children;
+  assert.equal(newest.className, 'dim');
+  assert.match(newest.textContent, /G6 ears/);
+  assert.match(newest.textContent, /just now/);
+  assert.match(newest.textContent, /The music is too far away now\./);
+  assert.match(older.textContent, /G2 heart\s+→ G3 light/);
+  assert.match(older.textContent, /10 s ago/);
+  assert.equal(older.className, '');
+  assert.equal(older.children[0].children[0].style.color, '#ff4d6d');
+  assert.equal(newest.children[0].children[0].style.color, undefined, 'a colour that is not #rrggbb is not used');
+  assert.equal(e.jobs.children.length, 1);
+  assert.match(e.jobs.textContent, /^G7 memory: job running\.\s+I will watch the box\.$/);
+
+  // the next state read fails
+  table[STATE] = { fail: true };
+  f.advance(3000); pollStateNow(f);
+  await settle();
+  assert.equal(e.hubmsg.textContent, 'The hub is not answering right now.');
+  assert.equal(e.hubmsg.hidden, false);
+  for (const id of ['spring', 'played', 'awake', 'journal']) assert.equal(e[id].textContent, '', id);
+  assert.equal(e.journal.children.length, 0);
+  assert.equal(e.springbar.style.width, '0%');
+
+  // a reply that is not a good state counts the same
+  table[STATE] = { status: 200, body: { ...good, log: 'x' } };
+  f.advance(3000); pollStateNow(f);
+  await settle();
+  assert.equal(e.hubmsg.textContent, 'The hub is not answering right now.');
+  assert.equal(e.spring.textContent, '');
+
+  // a good read fills it again
+  table[STATE] = { status: 200, body: { ...good, spring: 0, organs: realOrgans(), log: [] } };
+  f.advance(3000); pollStateNow(f);
+  await settle();
+  assert.equal(e.hubmsg.hidden, true);
+  assert.equal(e.hubmsg.textContent, '');
+  assert.equal(e.spring.textContent, 'The spring is still.');
+  assert.equal(e.springbar.style.width, '0%');
+  assert.match(e.awake.textContent, /^All seven are asleep\.\s+Wind the box\s+to wake them\.$/);
+  const link = e.awake.children.find((c) => c.tag === 'a');
+  assert.equal(link.getAttribute('href'), '/serenade/');
+  assert.equal(link.textContent, 'Wind the box');
+  assert.equal(e.journal.children.length, 1);
+  assert.equal(e.journal.textContent, 'Nothing written since the hub last started.');
+});
+
+test('mount: the jobs list says none, and says when the job route is not answering', async () => {
+  const F = loadFront();
+  const page = fakeWorkPage();
+  const table = { [STATE]: { status: 200, body: workState() }, [JOBS]: { status: 200, body: { boards: jobRow() } } };
+  const f = fakeEnv({ document: page.document }, table);
+  F.mount(f.env);
+  await settle();
+  assert.equal(page.els.jobs.textContent, 'No board has a job right now.');
+  table[JOBS] = { status: 502, body: {} };
+  pollJobsNow(f);
+  await settle();
+  assert.equal(page.els.jobs.textContent, 'Jobs are not known right now.');
+  table[JOBS] = undefined;   // the fake fetch rejects: the route does not answer at all
+  pollJobsNow(f);
+  await settle();
+  assert.equal(page.els.jobs.textContent, 'Jobs are not known right now.');
+});
+
+test('front page has the work section after the service section', () => {
+  const at = index.indexOf('<section class="svc" id="work">');
+  assert.ok(at > index.indexOf('<section class="svc" id="service">'), 'work comes after service');
+  assert.ok(at > index.indexOf('</section>'), 'work starts after service ends');
+  const work = index.slice(at, index.indexOf('</section>', at));
+  assert.match(work, /<h2>What the boards are doing right now<\/h2>/);
+  assert.match(work, /<p[^>]*id="hubmsg"[^>]*hidden/);
+  assert.match(work, /<p id="spring">/);
+  assert.match(work, /<div class="gauge"[^>]*><i id="springbar"><\/i><\/div>/);
+  for (const id of ['played', 'awake', 'jobs', 'journal']) assert.match(work, new RegExp(`id="${id}"`), id);
+  assert.match(work, /<ul[^>]*id="jobs"/);
+  assert.match(work, /<ol[^>]*id="journal"/);
+  assert.match(work, /<h3>Jobs<\/h3>/);
+  assert.match(work, /<h3>What the boards are writing<\/h3>/);
+  assert.ok(work.indexOf('id="jobs"') > work.indexOf('<h3>Jobs</h3>'));
+  assert.ok(work.indexOf('id="journal"') > work.indexOf('<h3>What the boards are writing</h3>'));
+  assert.ok(work.includes('The boards write these notes when someone winds the music box. Each note is written by Kiro for that board.'));
+  assert.ok(!work.includes('href='), 'the work section has no link in the HTML');
+});
+
+// ---- Task 12: the camera (R13, R14, R15) ----
+const FRAME = '/ears/api/job/frame', FRONT = '/front.json';
+
+test('sameBytes: same length and same bytes; false for anything else', () => {
+  const F = loadFront();
+  const a = new Uint8Array([1, 2, 3]);
+  assert.equal(F.sameBytes(a, new Uint8Array([1, 2, 3])), true);
+  assert.equal(F.sameBytes(new Uint8Array(0), new Uint8Array(0)), true);
+  assert.equal(F.sameBytes(a, new Uint8Array([1, 2, 4])), false);
+  assert.equal(F.sameBytes(a, new Uint8Array([1, 2])), false);
+  for (const bad of [null, undefined, [1, 2, 3], '123', { length: 3, 0: 1, 1: 2, 2: 3 }, new Uint16Array([1, 2, 3]), a.buffer]) {
+    assert.equal(F.sameBytes(a, bad), false, String(bad));
+    assert.equal(F.sameBytes(bad, a), false, String(bad));
+  }
+});
+
+test('camWords follows R13', () => {
+  const F = loadFront();
+  assert.equal(F.camWords({ state: 'first' }), "The camera's latest picture.");
+  assert.equal(F.camWords({ state: 'live' }), 'Live.');
+  assert.equal(F.camWords({ state: 'still', stillMs: 5000 }), 'No new picture for 5 s.');
+  assert.equal(F.camWords({ state: 'still', stillMs: 12999 }), 'No new picture for 12 s.');
+  assert.equal(F.camWords({ state: 'closed' }), 'The camera is not open to visitors.');
+  assert.equal(F.camWords({ state: 'none' }), 'No camera frame right now.');
+  assert.equal(F.camWords({ state: 'stopped' }), 'The camera stopped after 2 minutes.');
+  for (const bad of [{ state: 'dancing' }, { state: '' }, {}, null, undefined, 'live']) assert.equal(F.camWords(bad), '', JSON.stringify(bad));
+});
+
+// A camera page: buttons that can be pressed, one queue of timers on a fake clock, a fake URL and Blob.
+function camPage({ hidden = false } = {}) {
+  const els = {};
+  for (const id of ['camBox', 'camBtn', 'camHide', 'cam', 'camMsg']) {
+    const el = fakeEl(id === 'camBtn' || id === 'camHide' ? 'button' : 'div');
+    el.on = {};
+    el.addEventListener = (k, f) => { (el.on[k] = el.on[k] || []).push(f); };
+    el.click = () => (el.on.click || []).forEach((f) => f());
+    els[id] = el;
+  }
+  els.camBox.hidden = true;
+  els.camHide.hidden = true;
+  els.camBtn._text = "Show board 7's camera";
+  const listeners = {};
+  const document = {
+    hidden,
+    getElementById: (id) => els[id] || null,
+    createElement: (t) => fakeEl(t),
+    addEventListener: (k, f) => { (listeners[k] = listeners[k] || []).push(f); },
+  };
+  return { document, els, fire: (k) => (listeners[k] || []).forEach((f) => f()) };
+}
+function camEnv(page, table) {
+  const calls = [];
+  const timers = [];
+  let clock = 1000, seq = 0, blobs = 0;
+  const made = [], revoked = [];
+  class FakeBlob { constructor(parts, opts) { this.parts = parts; this.type = opts && opts.type; } }
+  const add = (f, ms, every) => { const id = ++seq; timers.push({ id, f, at: clock + ms, every }); return id; };
+  const env = {
+    document: page.document,
+    now: () => clock,
+    setTimeout: (f, ms) => add(f, ms, 0),
+    clearTimeout: (id) => { const i = timers.findIndex((t) => t.id === id); if (i >= 0) timers.splice(i, 1); },
+    setInterval: (f, ms) => add(f, ms, ms),
+    URL: {
+      createObjectURL: (b) => { assert.ok(b instanceof FakeBlob); assert.equal(b.type, 'image/jpeg'); const u = 'blob:cam/' + (++blobs); made.push(u); return u; },
+      revokeObjectURL: (u) => { revoked.push(u); },
+    },
+    Blob: FakeBlob,
+    fetch: (url, opts) => {
+      calls.push({ url, opts });
+      const a = typeof table[url] === 'function' ? table[url]() : table[url];
+      if (!a || a.fail) return Promise.reject(new Error('down'));
+      return Promise.resolve({
+        ok: a.status >= 200 && a.status < 300, status: a.status,
+        json: () => Promise.resolve(a.body),
+        arrayBuffer: () => Promise.resolve(Uint8Array.from(a.bytes || []).buffer),
+      });
+    },
+  };
+  // Move the clock by ms, firing each timer when it is due, earliest first, and letting its promises settle.
+  const run = async (ms) => {
+    const end = clock + ms;
+    for (;;) {
+      timers.sort((x, y) => x.at - y.at || x.id - y.id);
+      const t = timers[0];
+      if (!t || t.at > end) break;
+      clock = t.at;
+      if (t.every) t.at += t.every; else timers.shift();
+      t.f();
+      await settle(); await settle();
+    }
+    clock = end;
+    await settle();
+  };
+  const frames = () => calls.filter((c) => c.url === FRAME).length;
+  return { env, calls, timers, run, made, revoked, frames, settle: async () => { await settle(); await settle(); } };
+}
+const camTable = (frame) => ({
+  [STATE]: { status: 200, body: hubState() }, [JOBS]: { status: 200, body: { boards: jobRow() } },
+  [FRONT]: { status: 200, body: { film: '', poster: '', repo: '' } }, [FRAME]: frame,
+});
+const picture = (p) => p.els.cam.children.find((c) => c.tag === 'img') || null;
+
+test('camera: no camera request after mount and many timer steps, before any press', async () => {
+  const F = loadFront();
+  const page = camPage();
+  const f = camEnv(page, camTable({ status: 200, bytes: [1, 2, 3] }));
+  F.mount(f.env);
+  await f.settle();
+  for (let s = 0; s < 20; s++) await f.run(7000);
+  assert.ok(f.calls.length > 0);
+  for (const c of f.calls) assert.ok(!/frame|stream|cam/i.test(c.url), c.url);
+  assert.equal(f.calls.filter((c) => c.url === FRONT).length, 1, '/front.json is read once');
+  assert.equal(f.made.length, 0);
+  assert.equal(page.els.cam.children.length, 0);
+});
+
+test('camera: a press gives one GET of the frame route; first, live, then still after 5 s of the same bytes', async () => {
+  const F = loadFront();
+  const page = camPage();
+  let bytes = [1, 2, 3];
+  const f = camEnv(page, camTable(() => ({ status: 200, bytes })));
+  F.mount(f.env);
+  await f.settle();
+  assert.equal(page.els.camBox.hidden, false);
+  page.els.camBtn.click();
+  await f.settle();
+  const camCalls = f.calls.filter((c) => /frame|stream|cam/i.test(c.url));
+  assert.equal(camCalls.length, 1);
+  assert.equal(camCalls[0].url, FRAME);
+  assert.equal(camCalls[0].opts.cache, 'no-store');
+  assert.ok(!camCalls[0].opts.method || camCalls[0].opts.method === 'GET');
+  assert.equal(page.els.camMsg.textContent, "The camera's latest picture.");
+  assert.equal(page.els.camBtn.hidden, true);
+  assert.equal(page.els.camHide.hidden, false);
+  const img = picture(page);
+  assert.ok(img);
+  assert.equal(page.els.cam.children.length, 1);
+  assert.equal(img.alt, "Board 7's camera");
+  assert.equal(img.src, f.made[0]);
+
+  bytes = [9, 9, 9];
+  await f.run(1000);
+  assert.equal(f.frames(), 2, 'the next request goes 1 s after the answer');
+  assert.equal(page.els.camMsg.textContent, 'Live.');
+  assert.equal(f.made.length, 2);
+  assert.deepEqual(f.revoked, [f.made[0]], 'the first object URL is revoked');
+  assert.equal(picture(page), img, 'one img element, reused');
+  assert.equal(img.src, f.made[1]);
+  assert.equal(page.els.cam.children.length, 1);
+
+  // the same bytes again: no new picture; after 5 s of them since the last new one, "still"
+  for (let s = 1; s <= 4; s++) {
+    await f.run(1000);
+    assert.equal(page.els.camMsg.textContent, 'Live.', 'still live after ' + s + ' s');
+  }
+  await f.run(1000);
+  assert.equal(page.els.camMsg.textContent, 'No new picture for 5 s.');
+  assert.equal(f.made.length, 2, 'the same bytes make no new object URL');
+  assert.equal(f.frames(), 7);
+});
+
+test('camera: never two requests at once', async () => {
+  const F = loadFront();
+  const page = camPage();
+  let release;
+  const table = camTable({ status: 200, bytes: [1] });
+  const f = camEnv(page, table);
+  const orig = f.env.fetch;
+  f.env.fetch = (url, o) => (url === FRAME ? (f.calls.push({ url, opts: o }), new Promise((r) => { release = r; })) : orig(url, o));
+  F.mount(f.env);
+  await f.settle();
+  page.els.camBtn.click();
+  await f.run(10000);
+  assert.equal(f.frames(), 1, 'no second request while the first has no answer');
+  page.els.camHide.click();
+  page.els.camBtn.click();
+  await f.run(5000);
+  assert.equal(f.frames(), 1, 'a new press waits for the request still open');
+  release({ ok: true, status: 200, arrayBuffer: () => Promise.resolve(Uint8Array.from([5]).buffer) });
+  await f.settle();
+  assert.equal(f.frames(), 2, 'it asks once the open request has answered');
+});
+
+test('camera: 403 and 401 give "not open to visitors", remove the picture, and no request follows', async () => {
+  for (const status of [403, 401]) {
+    const F = loadFront();
+    const page = camPage();
+    const table = camTable({ status: 200, bytes: [1, 2] });
+    const f = camEnv(page, table);
+    F.mount(f.env);
+    await f.settle();
+    page.els.camBtn.click();
+    await f.settle();
+    assert.ok(picture(page));
+    table[FRAME] = { status, body: { error: 'closed' } };
+    await f.run(1000);
+    assert.equal(f.frames(), 2);
+    assert.equal(page.els.camMsg.textContent, 'The camera is not open to visitors.', String(status));
+    assert.equal(picture(page), null);
+    assert.equal(page.els.cam.children.length, 0);
+    assert.deepEqual(f.revoked, [f.made[0]]);
+    assert.equal(page.els.camHide.hidden, true);
+    assert.equal(page.els.camBtn.hidden, false);
+    for (let s = 0; s < 30; s++) await f.run(5000);
+    assert.equal(f.frames(), 2, 'no camera request after a ' + status);
+    assert.equal(page.els.camMsg.textContent, 'The camera is not open to visitors.');
+  }
+  // a 403 on the very first request: the words, and nothing more
+  const F = loadFront();
+  const page = camPage();
+  const f = camEnv(page, camTable({ status: 403, body: {} }));
+  F.mount(f.env);
+  await f.settle();
+  page.els.camBtn.click();
+  await f.settle();
+  assert.equal(page.els.camMsg.textContent, 'The camera is not open to visitors.');
+  for (let s = 0; s < 30; s++) await f.run(5000);
+  assert.equal(f.frames(), 1);
+  assert.equal(f.made.length, 0);
+});
+
+test('camera: 502, an empty body or a network error give "No camera frame right now." and one new request after 2 s', async () => {
+  for (const bad of [{ status: 502, body: { error: 'down' } }, { status: 503, body: {} }, { status: 200, bytes: [] }, { fail: true }]) {
+    const F = loadFront();
+    const page = camPage();
+    const table = camTable(bad);
+    const f = camEnv(page, table);
+    F.mount(f.env);
+    await f.settle();
+    page.els.camBtn.click();
+    await f.settle();
+    assert.equal(page.els.camMsg.textContent, 'No camera frame right now.', JSON.stringify(bad));
+    assert.equal(f.frames(), 1);
+    assert.equal(picture(page), null);
+    await f.run(1999);
+    assert.equal(f.frames(), 1, 'not before 2 s');
+    await f.run(1);
+    assert.equal(f.frames(), 2, 'one new request after 2 s');
+    table[FRAME] = { status: 200, bytes: [4, 5] };
+    await f.run(2000);
+    assert.equal(f.frames(), 3);
+    assert.equal(page.els.camMsg.textContent, "The camera's latest picture.");
+    assert.ok(picture(page));
+  }
+});
+
+test('camera: no camera request while the page is hidden; it goes on when the page shows again', async () => {
+  const F = loadFront();
+  const page = camPage();
+  const f = camEnv(page, camTable({ status: 200, bytes: [1] }));
+  F.mount(f.env);
+  await f.settle();
+  page.els.camBtn.click();
+  await f.settle();
+  assert.equal(f.frames(), 1);
+  page.document.hidden = true;
+  for (let s = 0; s < 10; s++) await f.run(3000);
+  assert.equal(f.frames(), 1, 'asked while hidden');
+  page.document.hidden = false;
+  page.fire('visibilitychange');
+  await f.settle();
+  assert.equal(f.frames(), 2);
+
+  // hidden from the start: not even /front.json is read, so the block stays hidden and a press does nothing
+  const F2 = loadFront();
+  const p2 = camPage({ hidden: true });
+  const f2 = camEnv(p2, camTable({ status: 200, bytes: [1] }));
+  F2.mount(f2.env);
+  await f2.settle();
+  p2.els.camBtn.click();
+  for (let s = 0; s < 10; s++) await f2.run(3000);
+  assert.equal(f2.calls.length, 0);
+  assert.equal(p2.els.camBox.hidden, true);
+});
+
+test('camera: it stops after 120 s, the picture is gone and the button reads "Show it again"', async () => {
+  const F = loadFront();
+  const page = camPage();
+  let n = 0;
+  const f = camEnv(page, camTable(() => ({ status: 200, bytes: [n++ % 256, 7] })));
+  F.mount(f.env);
+  await f.settle();
+  page.els.camBtn.click();
+  await f.settle();
+  await f.run(119000);
+  assert.ok(picture(page), 'still running before 120 s');
+  assert.equal(page.els.camMsg.textContent, 'Live.');
+  await f.run(1000);
+  assert.equal(page.els.camMsg.textContent, 'The camera stopped after 2 minutes.');
+  assert.equal(page.els.camBtn.textContent, 'Show it again');
+  assert.equal(page.els.camBtn.hidden, false);
+  assert.equal(page.els.camHide.hidden, true);
+  assert.equal(picture(page), null);
+  assert.equal(page.els.cam.children.length, 0);
+  assert.equal(f.made.length, f.revoked.length, 'every object URL is revoked');
+  assert.ok(f.revoked.includes(f.made[f.made.length - 1]));
+  const asked = f.frames();
+  assert.ok(asked <= 121, 'about one request a second: ' + asked);
+  for (let s = 0; s < 20; s++) await f.run(5000);
+  assert.equal(f.frames(), asked, 'no request after it stopped');
+  // a new press starts it again
+  page.els.camBtn.click();
+  await f.settle();
+  assert.equal(f.frames(), asked + 1);
+  assert.ok(picture(page));
+});
+
+test('camera: Hide stops it at once, removes the picture, revokes its URL and empties the words', async () => {
+  const F = loadFront();
+  const page = camPage();
+  const f = camEnv(page, camTable({ status: 200, bytes: [1, 2, 3] }));
+  F.mount(f.env);
+  await f.settle();
+  page.els.camBtn.click();
+  await f.settle();
+  assert.ok(picture(page));
+  page.els.camHide.click();
+  assert.equal(picture(page), null);
+  assert.deepEqual(f.revoked, [f.made[0]]);
+  assert.equal(page.els.camMsg.textContent, '');
+  assert.equal(page.els.camHide.hidden, true);
+  assert.equal(page.els.camBtn.hidden, false);
+  for (let s = 0; s < 10; s++) await f.run(3000);
+  assert.equal(f.frames(), 1, 'no request after Hide');
+});
+
+test('camera: #camBox shows only after /front.json answers without "camera": false', async () => {
+  const cases = [
+    [{ status: 200, body: { film: '', poster: '', repo: '' } }, false],
+    [{ status: 200, body: { camera: false } }, true],
+    [{ fail: true }, true],
+    [{ status: 404, body: {} }, true],
+    [{ status: 200, body: 'camera' }, true],
+  ];
+  for (const [answer, staysHidden] of cases) {
+    const F = loadFront();
+    const page = camPage();
+    const table = camTable({ status: 200, bytes: [1] });
+    table[FRONT] = answer;
+    let release;
+    const f = camEnv(page, table);
+    const orig = f.env.fetch;
+    // /front.json answers only when the test releases it (the fake logs the call then)
+    f.env.fetch = (url, o) => (url === FRONT ? new Promise((r) => { release = r; }).then(() => orig(url, o)) : orig(url, o));
+    F.mount(f.env);
+    await f.settle();
+    assert.equal(typeof release, 'function', '/front.json is asked at mount');
+    assert.equal(page.els.camBox.hidden, true, 'hidden before /front.json answers');
+    page.els.camBtn.click();
+    await f.settle();
+    assert.equal(f.frames(), 0, 'no press counts before /front.json answers');
+    release();
+    await f.settle(); await f.settle();
+    const front = f.calls.filter((c) => c.url === FRONT);
+    assert.equal(front.length, 1);
+    assert.equal(front[0].opts.cache, 'no-store');
+    assert.equal(page.els.camBox.hidden, staysHidden, JSON.stringify(answer));
+    page.els.camBtn.click();
+    await f.settle();
+    assert.equal(f.frames(), staysHidden ? 0 : 1, 'a press counts only when the block is shown: ' + JSON.stringify(answer));
+  }
+});
+
+test('front.js: the only camera address is /ears/api/job/frame, and nothing is stored', () => {
+  for (const bad of ['api/job/stream', '/frames', '8310', '8304', '192.168', 'localStorage', 'sessionStorage', 'indexedDB', 'caches.', 'download']) {
+    assert.ok(!frontSrc.includes(bad), bad);
+  }
+  const paths = new Set((frontSrc.match(/'\/[^']*'/g) || []).map((s) => s.slice(1, -1)));
+  assert.deepEqual([...paths].sort(), ['/ears/api/job/boards', '/ears/api/job/frame', '/front.json', '/heart/api/state', '/serenade/']);
+  assert.equal(frontSrc.split("'/ears/api/job/frame'").length - 1, 1);
+  assert.ok(!/["`]\//.test(frontSrc.replace(/\/\/[^\n]*/g, '')), 'no address in other quotes');
+  assert.match(frontSrc, /cache: 'no-store'/);
+  assert.match(frontSrc, /revokeObjectURL/);
+});
+
+test('front page has the camera block, hidden, inside #work, with its words and no img tag', () => {
+  const at = index.indexOf('<section class="svc" id="work">');
+  const work = index.slice(at, index.indexOf('</section>', at));
+  const boxAt = work.indexOf('<div id="camBox" hidden>');
+  assert.ok(boxAt > 0, '#camBox with hidden inside #work');
+  assert.ok(boxAt > work.indexOf('<p class="close">'), 'after the journal closing line');
+  const box = work.slice(boxAt);
+  assert.match(box, /<h3>Board 7's camera<\/h3>/);
+  assert.ok(box.includes("Board 7 has a camera, and every board's job can use it. The page asks for no picture until you press the button."));
+  assert.ok(box.includes('<button class="btn" id="camBtn" type="button">Show board 7\'s camera</button>'));
+  assert.ok(box.includes('<button class="btn" id="camHide" type="button" hidden>Hide</button>'));
+  assert.ok(box.includes('<div id="cam"></div>'));
+  assert.ok(box.includes('<p id="camMsg" role="status" aria-live="polite"></p>'));
+  assert.ok(box.indexOf('</div>', box.indexOf('id="camMsg"')) > 0, '#camMsg inside #camBox');
+  assert.ok(!/<img\b/i.test(index));
+  assert.match(index, /aspect-ratio: 4 \/ 3/);
+  assert.match(index, /button:focus-visible/);
+});
