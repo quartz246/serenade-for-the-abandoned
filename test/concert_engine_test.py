@@ -128,4 +128,34 @@ assert abs(firstf['start'] - (lastd['start'] + lastd['dur'])) < 0.3, (firstf['st
 assert all(abs(b['start'] + b['dur'] - c['start']) < 0.3 for b, c in zip(fb, fb[1:]))              # no gap between free blocks
 assert firstf['start'] >= eng2.drone_at + 20 - 8, (firstf['start'], eng2.drone_at)
 print(f"free mode: drone at {eng2.drone_at:.1f} s, {len(fb)} free blocks from {firstf['start']:.1f} s, roles {sorted(roles)}, sections {[b['section'] for b in fb]}")
+
+# the debug view (task 18, R14): an engine with a stub ear and a stub renderer, fed a few 2.5 s chunks, logs events with rising sequence numbers
+# (feed and state changes among them), keeps a ring of 500, writes JSON lines, and debug() shows six boards
+import json, tempfile
+PITCHES = [60, 64, 67, 72, 67, 64]
+def stub_detect(seg): return [{'t': 0.1 + 0.5 * k, 'end': 0.45 + 0.5 * k, 'midi': PITCHES[k % 6], 'amp': 0.8} for k in range(int(len(seg) / CE.SR / 0.5) - 1)]
+def stub_render(lines, dur, tail, fade_out=False, reverb=0.42, **kw):
+    tracks = [{'board': CE.ROLES[r][1], 'role': r, 'instrument': CE.ROLES[r][0], 'color': CE.ROLES[r][2]} for r in lines]
+    return np.zeros(10, np.float32), {'env': {t['board']: [0.5] * 100 for t in tracks}, 'fps': 10, 'tracks': tracks, 'levels': {r: -6.0 for r in lines}, 'seconds': round(dur + tail, 2)}
+with tempfile.TemporaryDirectory() as tmp:
+    sess = os.path.join(tmp, 'sessions', 'engine-test.jsonl')
+    ed = CE.Engine(stub_detect, stub_render, lambda p, a: None, lambda i: f'b{i}.wav', live=False, session_path=sess)
+    rd = np.random.default_rng(3)
+    for k in range(8): ed.feed((rd.standard_normal(int(2.5 * CE.SR)) * 0.05).astype(np.float32), 2.5 * k)
+    seqs = [e['seq'] for e in ed.events]; kinds = {e['kind'] for e in ed.events}
+    assert len(seqs) > 8 and seqs == sorted(set(seqs)) and all(b > a for a, b in zip(seqs, seqs[1:])), seqs
+    assert 'feed' in kinds and 'state' in kinds and 'plan' in kinds and 'render' in kinds, kinds
+    fe = [e for e in ed.events if e['kind'] == 'feed'][-1]; assert fe['chunk_s'] == 2.5 and fe['rms'] > 0 and fe['new_notes'] >= 0 and fe['detect_ms'] >= 0, fe
+    assert any(e['kind'] == 'state' and e['new'] == 'drone' for e in ed.events), [e for e in ed.events if e['kind'] == 'state']
+    d = ed.debug(0)
+    assert sorted(d['boards']) == ['1', '2', '3', '4', '5', '6'] and d['seq'] == seqs[-1] and d['engine']['state'] == ed.state, d['boards'].keys()
+    assert all(b['state'] in ('silent', 'waiting', 'playing') for b in d['boards'].values()) and d['boards']['3']['instrument'] == 'violin'
+    mid = seqs[len(seqs) // 2]; assert [e['seq'] for e in ed.debug(mid)['events']] == [x for x in seqs if x > mid]
+    ed.set({'mute': ['flute']}); assert ed.debug(0)['boards']['5']['muted'] and ed.events[-1]['kind'] == 'steer'
+    ed.session_f.close(); lines_ = [json.loads(x) for x in open(sess)]; assert [x['seq'] for x in lines_][:len(seqs)] == seqs
+    assert len(lines_) == ed.seq
+    for _ in range(600): ed.ev('x')
+    assert len(ed.events) == 500 and ed.events[-1]['seq'] == ed.seq
+    assert CE.Engine(stub_detect, stub_render, lambda p, a: None, lambda i: 'x', live=False).debug(0)['engine']['state'] == 'listening'
+print('debug view: %d events, kinds %s' % (len(seqs), sorted(kinds)))
 print('ok')

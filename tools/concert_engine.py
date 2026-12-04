@@ -13,7 +13,7 @@
 Before the loop is known (the first time through), the boards hold a soft drone on the beat, so the concert starts early.
 Kiro agents (or anything) read status() and steer with set(): section, intensity, style, mute, end.
 rehearse() runs this exact engine in simulated real time on a recording (optionally with the spring running down)."""
-import math, threading, time
+import collections, json, math, os, threading, time
 import numpy as np
 
 SR = 16000
@@ -518,9 +518,17 @@ def arrange(A, section, style, intensity, mute, th0, th1, rng=None, variety=0.0,
     return out
 
 # ---------------------------------------------------------------- the engine ----------------------------------------------
+class _Log(list):
+    """the engine's human log; every line is also an event of the debug view"""
+    def __init__(self, eng): super().__init__(); self.eng = eng
+    def append(self, item): super().append(item); self.eng.ev('log', at=round(float(item[0]), 2), msg=str(item[1]))
+
 class Engine:
-    def __init__(self, detect, render, write, block_path, live=True, feel=None):
+    def __init__(self, detect, render, write, block_path, live=True, feel=None, session_path=None):
         self.detect, self.render, self.write, self.block_path, self.live = detect, render, write, block_path, live
+        # the debug view (R14): a ring of the last 500 events with a sequence number; also appended as JSON lines to session_path (when given)
+        self.events = collections.deque(maxlen=500); self.seq = 0; self.elock = threading.Lock(); self.session_path = session_path; self.session_f = None
+        self.mic_rms = None; self.detect_ms = None; self._state = None; self._seen_beat = None; self._seen_key = None
         self.feel = norm_feel(feel); self.order = form_order(self.feel['form'], self.feel['variety'], self.feel['seed'])
         self.lock = threading.RLock(); self.overrides = {}; self.block_id = 0; self.queue = []; self.qcv = threading.Condition()
         self.tick = 0.5 if live else 2.5     # how often the planner runs (live: timer; rehearsal: one feed)
@@ -531,6 +539,25 @@ class Engine:
             threading.Thread(target=self.renderer, daemon=True).start()
             threading.Thread(target=self.ticker, daemon=True).start()
 
+    # ---- the event log (R14): never raises, never changes what the engine does ----
+    def ev(self, kind, **data):
+        try:
+            with self.elock:
+                self.seq += 1; e = {'seq': self.seq, 'time': round(time.time(), 3), 'st': round(float(self.t_now), 2) if hasattr(self, 't_now') else 0.0, 'kind': kind, **data}
+                self.events.append(e)
+                if self.session_path:
+                    if self.session_f is None:
+                        os.makedirs(os.path.dirname(self.session_path), exist_ok=True); self.session_f = open(self.session_path, 'a')
+                    self.session_f.write(json.dumps(e, default=lambda o: o.item() if hasattr(o, 'item') else str(o)) + '\n'); self.session_f.flush()
+        except Exception: pass
+
+    @property
+    def state(self): return self._state
+    @state.setter
+    def state(self, v):
+        old = self._state; self._state = v
+        if old is not None and old != v: self.ev('state', old=old, new=v)
+
     def reset(self):
         with self.lock:
             if hasattr(self, 'tpat'): del self.tpat
@@ -538,7 +565,7 @@ class Engine:
             self.audio = np.zeros(0, np.float32); self.a0 = None; self.notes = []; self.acc_until = None
             self.beat = None; self.key = None; self.loop = None; self.A = None; self.clock = None; self.matches = []
             self.blocks = []; self.plan_end = None; self.next_th = None; self.j = 0; self.state = 'listening'
-            self.ending = None; self.stopped_at = None; self.last_note_t = None; self.log = []; self.t_now = 0.0; self.rendering = False
+            self.ending = None; self.stopped_at = None; self.last_note_t = None; self.log = _Log(self); self.t_now = 0.0; self.rendering = False
             self.s_hist = []; self.feed_wall = None; self.dropped_n = 0; self.drone_at = None; self.fb = 0
 
     # ---- render time estimate: per number of lines (a line = one list of notes; strings count 3) ----
@@ -575,6 +602,7 @@ class Engine:
 
     def feed(self, pcm, t_start):
         """a new piece of the box's sound (16 kHz mono float) that started at stream time t_start"""
+        rms = float(np.sqrt(np.mean(np.square(pcm.astype(np.float64))))) if len(pcm) else 0.0
         with self.lock:
             if self.a0 is None: self.a0 = t_start
             gap = int(round((t_start - (self.a0 + len(self.audio) / SR)) * SR))
@@ -583,7 +611,7 @@ class Engine:
             if len(self.audio) > 90 * SR: cut = len(self.audio) - 90 * SR; self.audio = self.audio[cut:]; self.a0 += cut / SR
             t_end = self.a0 + len(self.audio) / SR; self.t_now = t_end; self.feed_wall = time.time()
             w0 = max(self.a0, t_end - 5.0); seg = self.audio[int((w0 - self.a0) * SR):]
-        heard = self.detect(seg)                                   # the slow part, outside the lock
+        d0 = time.time(); heard = self.detect(seg); det_ms = int((time.time() - d0) * 1000)      # the slow part, outside the lock
         with self.lock:
             if self.acc_until is None: self.acc_until = w0
             new = []
@@ -595,6 +623,9 @@ class Engine:
             self.acc_until = max(self.acc_until, t_end - 0.35)
             self.notes = [n for n in self.notes if n['t'] > t_end - 80] + new
             if new: self.last_note_t = max(n['t'] for n in new)
+            self.mic_rms = rms; self.detect_ms = det_ms
+            self.ev('feed', chunk_t=round(float(t_start), 2), chunk_s=round(len(pcm) / SR, 2), rms=round(rms, 4), heard=len(heard), new_notes=len(new),
+                    notes_10s=sum(1 for n in self.notes if n['t'] > t_end - 10), detect_ms=det_ms)
             self.update(new, t_end)
             return self.status()
 
@@ -607,11 +638,17 @@ class Engine:
             b = find_beat(recent)
             if b and b['fit'] > 0.3: self.beat = b
             if len(recent) >= 10: self.key = key_of(recent)
+            if self.beat and (self._seen_beat is None or abs(self.beat['period'] / self._seen_beat - 1) > 0.03):
+                self._seen_beat = self.beat['period']; self.ev('beat', bpm=round(60 / self.beat['period'], 1), fit=round(float(self.beat['fit']), 2), period=round(float(self.beat['period']), 4))
+            if self.key and self.key != self._seen_key: self._seen_key = self.key; self.ev('key', key=f"{NAMES[self.key[0]]} {self.key[1]}", notes=len(recent))
             if self.beat and self.key and self.state == 'listening' and len(recent) >= 10: self.state = 'drone'; self.drone_at = t_end; self.log.append((t_end, 'beat and key found: the drone starts'))
             hist = [n for n in self.notes if n['t'] >= t_end - 75]
             if hist and t_end - hist[0]['t'] >= 7 and not self.no_loop:
-                lp = find_loop(hist, hist[0]['t'] - 0.05, self.acc_until)
-                if lp and lp['score'] > 0.5 and lp['match'] > 0.55 and lp['evidence'] >= max(3.0, 0.3 * lp['L']): self.lock_loop(lp, hist, t_end)
+                s0 = time.time(); lp = find_loop(hist, hist[0]['t'] - 0.05, self.acc_until)
+                good = bool(lp and lp['score'] > 0.5 and lp['match'] > 0.55 and lp['evidence'] >= max(3.0, 0.3 * lp['L']))
+                self.ev('loop_search', heard_s=round(float(t_end - hist[0]['t']), 1), notes=len(hist), best_s=lp and round(lp['L'], 3), score=lp and round(lp['score'], 2),
+                        match=lp and round(lp['match'], 2), evidence=lp and round(lp['evidence'], 1), accepted=good, ms=int((time.time() - s0) * 1000))
+                if good: self.lock_loop(lp, hist, t_end)
             if self.state == 'drone' and self.drone_at is not None and t_end - self.drone_at >= 20 and self.beat and len(self.notes) >= 12:
                 self.state = 'free'; self.fb = 0; self.log.append((t_end, 'the loop is not found yet: free mode, the boards follow the beat and the bars'))
         elif self.state == 'locked':
@@ -696,6 +733,8 @@ class Engine:
                 self.s_hist.append((ta, s_new, th_new)); self.s_hist = self.s_hist[-8:]
                 self.clock = {'th': th_new, 't': ta, 's': s_new, 'ds': ds_trend}
                 self.fit = float(fit); self.trace.append((round(ta, 1), round(s_new, 4), round(ds_trend, 4), round(float(fit), 2), len(pairs), round(th_new - tha, 3)))
+                self.ev('clock', speed=round(1 / s_new, 4), trend=round(ds_trend, 4), fit=round(float(fit), 2), matched=len(pairs), notes=len(rec), moved=True)
+            else: self.ev('clock', speed=round(1 / sc, 4), trend=round(self.clock.get('ds', 0), 4), fit=round(float(fit), 2), matched=0, notes=len(rec), moved=False)
         # the box stopped: template notes were due and none came
         if self.last_note_t is not None and t_end - self.last_note_t > max(1.6, 3.5 * self.A['beat'] * self.clock['s']):
             due = 0; th1 = self.th_of(t_end - 0.4); th0 = self.th_of(self.last_note_t + 0.2)
@@ -705,7 +744,7 @@ class Engine:
 
     def stop(self, t_stop, why):
         if self.state == 'ended': return
-        self.state = 'ended'; self.stopped_at = t_stop; self.log.append((t_stop, why))
+        self.state = 'ended'; self.stopped_at = t_stop; self.log.append((t_stop, why)); self.ev('stop', why=why, at=round(float(t_stop), 2))
         for b in self.blocks:
             if b.get('kind') == 'music' and b['start'] + b['dur'] > t_stop: b['cut'] = t_stop
         self.blocks.append({'id': self.next_id(), 'kind': 'cancel', 'at': t_stop})
@@ -833,6 +872,7 @@ class Engine:
             self.feel = norm_feel(feel); f = self.feel; self.order = form_order(f['form'], f['variety'], f['seed'])
             if self.A is not None: self.A = analyse(self.tmpl, self.loop['L'], self.lbeat, f['harmony'], f['genre'])
             self.ending = None                                          # re-rendered with the new reverb
+            self.ev('feel', feel=f)
             return self.status()
 
     def drone_lines(self, start, dur):
@@ -898,6 +938,7 @@ class Engine:
         drop = [b for b in self.blocks if b.get('dropped') and b['id'] >= first['id'] and b.get('kind') == 'music']
         with self.qcv: self.queue = [j for j in self.queue if not j[0].get('dropped')]
         for b in drop: self.blocks.append({'id': self.next_id(), 'kind': 'cancel', 'drop': b['id']})
+        self.ev('drop', blocks=[b['id'] for b in drop], first_start=round(float(first['start']), 2), why='the clock moved more than 40 ms')
         self.dropped_n += len(drop); self.next_th = first['th'][0]; self.j = first['j']
 
     def prepare_ending(self):
@@ -913,11 +954,13 @@ class Engine:
         if not self.ending: return
         bid = self.next_id(); path = self.block_path(bid); self.write(path, self.ending['audio'])
         self.blocks.append({'id': bid, 'kind': 'music', 'start': t, 'dur': self.ending['dur'], 'path': path, 'section': 'ending', 'ready': time.time(), **self.ending['meta']})
+        self.ev('plan', block=bid, section='ending', roles=[k['role'] for k in self.ending['meta'].get('tracks', [])], start=round(float(t), 2), dur=round(float(self.ending['dur']), 2), lead=0.0, n_lines=0, free=False)
 
     def emit(self, lines, start, dur, section, th=None):
         bid = self.next_id(); blk = {'id': bid, 'kind': 'music', 'start': float(start), 'dur': float(dur), 'section': section, 'th': th, 'j': self.j, 'roles': list(lines.keys()), 'n_lines': self.n_lines(lines), 'planned_at': self.t_now,
                                      'notes': {r: [[(round(start + n['t'], 3), n['midi']) for n in ln] for ln in ls] for r, ls in lines.items() if r != 'perc'}}
         self.blocks.append(blk)
+        self.ev('plan', block=bid, section=section, roles=blk['roles'], start=round(float(start), 2), dur=round(float(dur), 2), lead=round(float(start) - self.t_now, 2), n_lines=blk['n_lines'], free=(self.state == 'free'))
         job = (blk, lines, dur, bid)
         if self.live:
             with self.qcv: self.queue.append(job); self.qcv.notify()
@@ -928,6 +971,7 @@ class Engine:
         audio, meta = self.render(lines, dur, self.tail(), reverb=self.feel['reverb'], **self.gkw())
         path = self.block_path(bid); self.write(path, audio)
         blk.update(meta); blk['path'] = path; blk['render_ms'] = int((time.time() - t0) * 1000); blk['ready'] = time.time()
+        self.ev('render', block=bid, ms=blk['render_ms'], levels=meta.get('levels'), n_lines=blk['n_lines'])
         with self.lock: self.note_render(blk['n_lines'], blk['render_ms'])
 
     def renderer(self):
@@ -937,7 +981,7 @@ class Engine:
                 job = self.queue.pop(0)
             if job[0].get('dropped'): continue
             try: self.work(job)
-            except Exception as e: job[0]['error'] = str(e); job[0]['path'] = None
+            except Exception as e: job[0]['error'] = str(e); job[0]['path'] = None; self.ev('render_error', block=job[3], error=str(e))
 
     def set(self, o):
         with self.lock:
@@ -945,6 +989,7 @@ class Engine:
                 if k == 'end' and v and self.state in ('locked', 'drone', 'free'): self.stop(self.t_now + 0.3, 'asked to end')
                 elif v is None: self.overrides.pop(k, None)
                 elif k in ('section', 'style', 'intensity', 'intensity_offset', 'mute'): self.overrides[k] = v
+            self.ev('steer', set=o)
             return self.status()
 
     def status(self):
@@ -957,6 +1002,35 @@ class Engine:
                 'tempo': self.clock and round(1 / self.clock['s'], 3), 'follow_fit': self.fit and round(self.fit, 2), 'section': self.section() if self.state in ('locked', 'free') else self.state,
                 'loop_count': self.j, 'overrides': self.overrides, 'feel': self.feel, 'blocks': len([b for b in self.blocks if b.get('kind') == 'music']),
                 'log': [f'{t:.1f}s {m}' for t, m in self.log[-8:]]}
+
+    # ---- the debug view (R14): what each board is doing, what the engine is doing, and the events since `after` ----
+    def now(self):
+        """stream time now: the last piece's end, plus the wall time since it arrived when live"""
+        return self.t_now + ((time.time() - self.feed_wall) if self.live and self.feed_wall is not None and self.state in ('drone', 'free', 'locked', 'ended') else 0.0)
+
+    def debug(self, after=0):
+        now = self.now(); blocks = [b for b in list(self.blocks) if b.get('kind') == 'music' and not b.get('dropped')]
+        muted = set(self.feel['mute']) | set(self.overrides.get('mute') or []); genre = self.feel['genre']; boards = {}
+        by_board = {}
+        for role, (_, bd, color, _, _) in ROLES.items():
+            if role == 'perc' and not GENRES[genre]['perc']: continue
+            by_board.setdefault(bd, []).append(role)
+        for bd, roles in sorted(by_board.items()):
+            role = roles[0]; mine = [b for b in blocks if any(r in (b.get('roles') or [k['role'] for k in b.get('tracks', [])]) for r in roles)]; level = 0.0; state = 'silent'; section = None; playing = None
+            for b in mine:
+                end = b['start'] + b['dur'] + 1.0 if 'cut' not in b else b['cut'] + 0.5
+                if 'path' not in b or b['start'] > now: state = 'waiting' if state != 'playing' else state; continue
+                if b['start'] <= now < end:
+                    env = (b.get('env') or {}).get(bd) or []; fps = b.get('fps') or 10; i = int((now - b['start']) * fps)
+                    lv = float(env[i]) if 0 <= i < len(env) else 0.0; level = max(level, lv); state = 'playing'; section = b['section']; playing = b['id']
+            last = mine[-1] if mine else None
+            boards[str(bd)] = {'board': bd, 'role': role, 'roles': roles, 'instrument': role_instrument(role, genre), 'colour': ROLES[role][2], 'state': state, 'muted': any(r in muted for r in roles),
+                               'level': round(level, 2), 'section': section or (last and last['section']), 'playing_block': playing, 'last_block': last and last['id'], 'last_render_ms': last and last.get('render_ms')}
+        recent = sum(1 for n in list(self.notes) if n['t'] > self.t_now - 10)
+        engine = {**self.status(), 'now': round(now, 2), 'notes_last_10s': recent, 'mic_rms': self.mic_rms, 'detect_ms': self.detect_ms, 'live': self.live, 'queued_blocks': len(self.queue),
+                  'render_est_ms': {str(k): int(v) for k, v in self.rend.items()}, 'dropped': self.dropped_n, 'session': self.session_path}
+        ev = [e for e in list(self.events) if e['seq'] > after]
+        return {'engine': engine, 'events': ev, 'seq': self.seq, 'boards': boards}
 
     def blocks_after(self, after):
         with self.lock:

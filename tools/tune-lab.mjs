@@ -66,6 +66,7 @@ async function liveClip(buf) {
 const SHOW = {}; let showTimer = null;
 const LAMPS = (() => { try { return JSON.parse(fs.readFileSync(ROOT + 'data/lamp-map.json', 'utf8')).lamps; } catch { return null; } })();
 const STRIP_LOCK = ROOT + 'data/kit-strip.lock';
+const SHOW_LOG = [];     // the last 100 strip POSTs from show(): {time, levels: {board: level}, ok, ms, error} (served at /api/show/log)
 function show(key, at, stop, obj) {
   clearInterval(showTimer); showTimer = null;
   const c = obj || SHOW[key];
@@ -76,7 +77,10 @@ function show(key, at, stop, obj) {
     fs.writeFileSync(STRIP_LOCK, String(Date.now()));   // the hub leaves the strip to us meanwhile
     const f = Math.min(Math.floor(t * c.fps), (c.env[c.tracks[0] && c.tracks[0].board] || [0]).length - 1);
     const segments = (c.allTracks || c.tracks).filter((k) => LAMPS['G' + k.board]).map((k) => ({ on: true, color: k.color, level: Math.max(0.03, Math.min(1, (c.env[k.board] || [])[f] || 0)), on: !!c.env[k.board], ...LAMPS['G' + k.board] }));
-    try { await fetch('http://192.168.2.25:8300/lights', { method: 'POST', body: JSON.stringify({ segments, size: 10, step: 0.25, breathe: 0, hold: 3 }), signal: AbortSignal.timeout(400) }); } catch {}
+    const at = Date.now(), entry = { time: at, t: +t.toFixed(2), levels: Object.fromEntries(segments.map((g, i) => [(c.allTracks || c.tracks).filter((k) => LAMPS['G' + k.board])[i].board, +g.level.toFixed(2)])) };
+    try { const r = await fetch('http://192.168.2.25:8300/lights', { method: 'POST', body: JSON.stringify({ segments, size: 10, step: 0.25, breathe: 0, hold: 3 }), signal: AbortSignal.timeout(400) }); entry.ok = r.ok; if (!r.ok) entry.error = 'HTTP ' + r.status; }
+    catch (e) { entry.ok = false; entry.error = String((e && e.name === 'TimeoutError') ? 'timeout (400 ms)' : (e && e.message) || e); }
+    entry.ms = Date.now() - at; SHOW_LOG.push(entry); if (SHOW_LOG.length > 100) SHOW_LOG.shift();
   }, 200);
 }   // the last detection per source: the violin plays exactly these notes
 fs.mkdirSync(WORK, { recursive: true });
@@ -221,6 +225,7 @@ http.createServer(async (req, res) => {
     if (p === '/api/live/next') { const after = +new URL(req.url, 'http://x').searchParams.get('after') || 0; return json(200, LIVE.segs.filter((s) => s.id > after)); }
     if (p === '/api/live/reset' && req.method === 'POST') { Object.assign(LIVE, { pcm: [], segs: [], count: 0, quiet: 0, since: 0, win: 0 }); return json(200, { ok: true }); }
     if (p === '/api/live/playing' && req.method === 'POST') { let b = ''; for await (const c of req) b += c; const q = JSON.parse(b || '{}'); show(null, 0, false, q.block ? { ...q.block, allTracks: ALL_TRACKS, seconds: q.block.seconds || q.block.dur } : LIVE.segs.find((s) => s.id === q.id)); return json(200, { ok: true }); }
+    if (p === '/api/show/log') return json(200, SHOW_LOG.slice(-100));
     if (p === '/api/show' && req.method === 'POST') { let b = ''; for await (const c of req) b += c; const q = JSON.parse(b || '{}'); show(q.source, q.at, q.stop); return json(200, { ok: true }); }
     if (p.startsWith('/api/audio/')) { const f = WORK + p.slice(11).replace(/[^a-z0-9.-]/gi, ''); if (!fs.existsSync(f)) return json(404, { error: 'no audio yet' });
       res.writeHead(200, { 'content-type': 'audio/wav', 'cache-control': 'no-store' }); return fs.createReadStream(f).pipe(res); }

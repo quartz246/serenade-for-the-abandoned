@@ -21,6 +21,11 @@ canvas{display:block}
 .lamps{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:6px 0 10px}@media(max-width:600px){.lamps{grid-template-columns:repeat(3,1fr)}}
 .lp{background:#111016;border-radius:12px;padding:10px 6px;text-align:center;color:#ddd;font-size:12px}
 .lp .o{width:44px;height:44px;border-radius:50%;margin:2px auto 6px;background:#222}
+.dbg{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px 12px 10px;margin:6px 0 12px}.dbg summary{cursor:pointer;font-weight:600;padding:6px 0}
+.dbg .lp{text-align:left;padding:8px 10px}.dbg .lp .o{width:20px;height:20px;margin:0 0 4px;display:inline-block;vertical-align:middle;margin-right:6px}
+.lvl{height:6px;border-radius:3px;background:#2a2832;margin:4px 0;overflow:hidden}.lvl i{display:block;height:100%}
+.tl{font:12px/1.5 ui-monospace,monospace;max-height:280px;overflow:auto;border-top:1px solid var(--line);margin-top:8px;padding-top:6px}
+.tl div{white-space:pre-wrap;word-break:break-word}.tl .k{display:inline-block;min-width:78px;color:var(--dim)}.tl .bad{color:var(--bad)}
 </style></head><body><div class="w">
 <h1>Tune Lab</h1>
 <div class="bar" style="background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px">
@@ -29,6 +34,11 @@ canvas{display:block}
   <label style="color:var(--dim);font-size:13px">sync <input type="range" id="sync" min="-300" max="300" value="0" step="10" style="vertical-align:middle;width:110px"> <span id="syncv">0 ms</span></label>
 </div>
 <div class="lamps" id="llamps"></div>
+<details class="dbg" id="dbg" open><summary>What each board is doing <span id="dbgNote" style="font-weight:400;color:var(--dim);font-size:13px">(shows while a live concert or a rehearsal runs)</span></summary>
+  <div class="lamps" id="dbBoards"></div>
+  <div class="cards" id="dbEngine" style="margin:6px 0"></div>
+  <div class="tl" id="dbLog" aria-live="off"></div>
+</details>
 <div class="bar" style="background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px">
   <button class="go" id="reh">Rehearse live (test ground)</button>
   <button id="pReh" disabled>▶ Rehearsal: box + boards</button>
@@ -200,7 +210,7 @@ async function applyFeel() {     // the Feel box's words -> settings (Kiro), unl
 $('setFeel').onclick = () => { FEELTEXT = '\u0000'; return applyFeel(); };      // pressing the button always asks again
 let RAC = null, RUN = 0;     // the AudioContext the streamed rehearsal plays on, and the id of the run that owns it
 let RPLAY = [];      // the streamed rehearsal's pieces with their lamp envelopes: {start, dur, b}
-function stopReh() { const had = !!RAC; RUN++; RPLAY = []; if (RAC) { RAC.close().catch(() => {}); RAC = null; } if (had) fetch('api/show', { method: 'POST', body: JSON.stringify({ stop: true }) }); lampsOff(); }
+function stopReh() { const had = !!RAC; RUN++; if (!L) dbgStop(); RPLAY = []; if (RAC) { RAC.close().catch(() => {}); RAC = null; } if (had) fetch('api/show', { method: 'POST', body: JSON.stringify({ stop: true }) }); lampsOff(); }
 function lampsOff() { for (const [b, , , c] of LBOARDS) lamp(b, c, 0); }
 function rehAnim() { if (!RAC) return; const now = RAC.currentTime; RPLAY = RPLAY.filter((p) => p.start + p.dur > now - 1);
   for (const [b, , , c] of LBOARDS) { let v = 0; for (const p of RPLAY) if (p.start <= now && now < p.start + p.dur && p.b.env[b]) v = Math.max(v, p.b.env[b][Math.floor((now - p.start) * p.b.fps)] || 0); lamp(b, c, v); }
@@ -220,7 +230,7 @@ async function rehearse(seed) {
   try { const body = { source: $('src').value, rundown: $('rundown').checked, stream: true, feel: seed === undefined ? feelNow() : LASTRUN.feel }; if (seed !== undefined) body.seed = seed;
     const r = await (await fetch('api/rehearse', { method: 'POST', body: JSON.stringify(body) })).json(); if (r.error) throw new Error(r.error);
     LASTRUN = { seed: r.seed, feel: Object.fromEntries(Object.entries(r.feel || {}).filter(([k]) => k !== 'seed')) };
-    const ctx = RAC = new AudioContext(); RPLAY = []; rehAnim(); let t0 = null, got = 0, last = null;   // piece n plays at t0 + 4 n on one clock
+    dbgStart(r.id); const ctx = RAC = new AudioContext(); RPLAY = []; rehAnim(); let t0 = null, got = 0, last = null;   // piece n plays at t0 + 4 n on one clock
     for (;;) {
       if (run !== RUN) return;
       const s = await (await fetch('api/engine/rehearse-status?id=' + r.id + '&' + Date.now())).json(); if (s.error) throw new Error(s.error);
@@ -232,7 +242,7 @@ async function rehearse(seed) {
         const lp = (s.lamps || [])[n]; if (lp && lp.env) { const pc = { start: at, dur: s.piece_seconds, b: lp }; RPLAY.push(pc);
           setTimeout(() => run === RUN && fetch('api/live/playing', { method: 'POST', body: JSON.stringify({ block: { tracks: lp.tracks, env: lp.env, fps: lp.fps, seconds: s.piece_seconds } }) }), Math.max(0, (at - ctx.currentTime) * 1000)); }
       }
-      if (s.done) { if (run !== RUN) return; if (s.error) throw new Error(s.error); last = s; break; }
+      if (s.done) { if (run !== RUN) return; dbgFinal(); if (s.error) throw new Error(s.error); last = s; break; }
       await new Promise((ok) => setTimeout(ok, 500));
     }
     showReport(last.report, t);
@@ -263,6 +273,7 @@ $('live').onclick = async () => {
     srcN.connect(an); srcN.connect(proc);
     let buf = [], n = 0, last = 0, alive = true, playing = [], busy = false; const dropped = new Set();
     await fetch('api/engine/start', { method: 'POST', body: JSON.stringify({ feel: { variety: 0.5, ...feelNow(), seed: Math.floor(Math.random() * 1e9) } }) });
+    dbgStart(null);
     const lat = () => (ctx.outputLatency || ctx.baseLatency || 0.08) + 0.04 - (+$('sync').value) / 1000;   // speaker + mic delay, plus your sync
     proc.onaudioprocess = (e) => { const d = e.inputBuffer.getChannelData(0); buf.push(new Float32Array(d)); n += d.length;
       if (n >= ctx.sampleRate * 2.5) { const all = new Float32Array(n); let o = 0; for (const x of buf) { all.set(x, o); o += x.length; } buf = []; const t0 = ctx.currentTime - n / ctx.sampleRate; n = 0;
@@ -286,9 +297,66 @@ $('live').onclick = async () => {
       for (const [b, , , c] of LBOARDS) { let v = 0; for (const p of playing) { if (p.start <= now && now < p.start + p.dur && p.b.env && p.b.env[b]) v = Math.max(v, p.b.env[b][Math.floor((now - p.start) * p.b.fps)] || 0); } lamp(b, c, v); }
       requestAnimationFrame(anim); };
     anim();
-    L = { stop: () => { alive = false; clearInterval(poll); proc.disconnect(); ms.getTracks().forEach((t) => t.stop()); ctx.close(); L = null; $('live').textContent = '● Live concert: listen to the music box'; $('lstatus').textContent = 'stopped'; fetch('api/show', { method: 'POST', body: JSON.stringify({ stop: true }) }); } };
+    L = { stop: () => { alive = false; clearInterval(poll); proc.disconnect(); ms.getTracks().forEach((t) => t.stop()); ctx.close(); L = null; dbgStop(); $('live').textContent = '● Live concert: listen to the music box'; $('lstatus').textContent = 'stopped'; fetch('api/show', { method: 'POST', body: JSON.stringify({ stop: true }) }); } };
     $('live').textContent = '■ Stop live concert'; $('lstatus').textContent = 'listening… wind the music box';
   } catch (e) { $('lstatus').textContent = 'mic: ' + e.message; }
 };
+// ---------- the debug view (R14): what each board and the engine are doing, polled every second while a live concert or a rehearsal runs ----------
+const DBG = { timer: null, id: null, after: 0, ev: [], stripT: 0, strip: null, busy: false, gen: 0 };
+const fx = (v, d) => (v === null || v === undefined ? '?' : (+v).toFixed(d === undefined ? 2 : d));
+function dbgLine(e) {
+  const k = e.kind;
+  if (k === 'feed') return `chunk ${fx(e.chunk_s, 1)} s from ${fx(e.chunk_t, 1)} s: mic ${fx(e.rms, 3)} · ${e.new_notes} new notes (${e.notes_10s} in the last 10 s) · notes-worker ${e.detect_ms} ms`;
+  if (k === 'beat') return `beat ${e.bpm} bpm (fit ${fx(e.fit)})`;
+  if (k === 'key') return `key ${e.key} (from ${e.notes} notes)`;
+  if (k === 'loop_search') return e.best_s === null ? `loop search over ${e.heard_s} s (${e.notes} notes): nothing repeats yet · ${e.ms} ms` : `loop search over ${e.heard_s} s (${e.notes} notes): best ${e.best_s} s, score ${e.score}, match ${e.match}, evidence ${e.evidence} s → ${e.accepted ? 'ACCEPTED' : 'not yet'} · ${e.ms} ms`;
+  if (k === 'state') return `${e.old} → ${e.new}`;
+  if (k === 'clock') return e.moved ? `clock: speed ${e.speed}×, trend ${e.trend}, fit ${e.fit}, ${e.matched} of ${e.notes} notes matched` : `clock held: speed ${e.speed}× (fit ${e.fit} too low, ${e.notes} notes)`;
+  if (k === 'plan') return `plan block ${e.block}: ${e.section}${e.free ? ' (free)' : ''} · ${(e.roles || []).join(', ')} · starts ${fx(e.start, 1)} s, ${fx(e.dur, 1)} s long · lead ${fx(e.lead, 1)} s`;
+  if (k === 'render') return `render block ${e.block}: ${e.ms} ms · levels ${Object.entries(e.levels || {}).map(([r, v]) => r + ' ' + v).join(', ')} dB`;
+  if (k === 'render_error') return `render block ${e.block} FAILED: ${e.error}`;
+  if (k === 'drop') return `drop blocks ${(e.blocks || []).join(', ')} (${e.why})`;
+  if (k === 'stop') return `stop: ${e.why} at ${fx(e.at, 1)} s`;
+  if (k === 'steer') return 'steer: ' + JSON.stringify(e.set);
+  if (k === 'feel') return 'feel: ' + JSON.stringify(e.feel);
+  if (k === 'log') return e.msg;
+  if (k === 'strip') return `strip POST: ${Object.entries(e.levels || {}).map(([b, v]) => 'b' + b + ' ' + v).join(' ')} → ${e.ok ? 'ok' : 'FAILED ' + (e.error || '')} · ${e.ms} ms`;
+  return JSON.stringify(e);
+}
+function dbgDraw(d) {
+  const E = d.engine; if (!E) { $('dbEngine').innerHTML = card('Engine', 'not started', 'press Live concert or Rehearse'); return; }
+  const b = d.boards || {}, strip = DBG.strip && DBG.strip.levels || {};
+  $('dbBoards').innerHTML = LBOARDS.map(([bd]) => { const x = b[bd]; if (!x) return `<div class="lp"><b>board ${bd}</b><br>–</div>`;
+    const [r, g, bl] = [1, 3, 5].map((i) => parseInt(x.colour.slice(i, i + 2), 16)), sent = strip[bd];
+    return `<div class="lp"><div class="o" style="background:rgba(${r},${g},${bl},${0.1 + 0.9 * x.level});box-shadow:0 0 ${4 + 16 * x.level}px rgba(${r},${g},${bl},${0.7 * x.level})"></div><b>board ${bd}</b> · ${esc(x.instrument)}${x.roles.includes('perc') ? ' + drums' : ''}`
+      + `<br>${x.muted ? '<i>muted</i>' : '<b>' + x.state + '</b>'} · ${esc(x.section || '–')}<div class="lvl"><i style="width:${Math.round(100 * x.level)}%;background:${x.colour}"></i></div>`
+      + `level ${fx(x.level)} · strip ${sent === undefined ? '–' : fx(sent)}<br>block ${x.last_block || '–'} · render ${x.last_render_ms === null || x.last_render_ms === undefined ? '–' : x.last_render_ms + ' ms'}</div>`; }).join('');
+  $('dbEngine').innerHTML = [card('Engine', E.state, `${E.live ? 'live' : 'rehearsal'} · ${E.blocks} blocks · ${E.queued_blocks} queued · ${E.dropped} dropped`),
+    card('Hearing', E.notes_last_10s + ' notes', `in the last 10 s · mic ${fx(E.mic_rms, 3)} · notes-worker ${E.detect_ms === null ? '–' : E.detect_ms + ' ms'}`),
+    card('Beat · key', E.beat ? E.beat.bpm + ' bpm' : '?', `${E.key || 'key not known'} · ${E.meter ? E.meter + '/4' : ''}`),
+    card('Loop', E.loop ? E.loop.seconds + ' s' : 'not found', E.loop ? `match ${E.loop.match}, found at ${E.loop.found_at} s` : 'searching'),
+    card('Speed · fit', E.tempo === null || E.tempo === undefined ? '–' : E.tempo + '×', `follow fit ${E.follow_fit === null || E.follow_fit === undefined ? '–' : E.follow_fit} · section ${esc(E.section)}`)].join('');
+}
+function dbgRender() {
+  const rows = DBG.ev.slice(-200).reverse();
+  $('dbLog').innerHTML = rows.map((e) => `<div class="${e.kind === 'render_error' || (e.kind === 'strip' && !e.ok) ? 'bad' : ''}"><span class="k">${new Date(e.time * 1000).toLocaleTimeString([], { hour12: false })} ${esc(e.kind)}</span> ${esc(dbgLine(e))}</div>`).join('');
+}
+async function dbgPoll(gen) {
+  if (DBG.busy) return; DBG.busy = true;
+  try {
+    const d = await (await fetch(`api/engine/debug?after=${DBG.after}${DBG.id ? '&id=' + DBG.id : ''}&${Date.now()}`)).json(); if (gen !== DBG.gen) return;
+    if (d.seq < DBG.after) { DBG.after = 0; DBG.ev = []; }      // a new engine started
+    DBG.after = Math.max(DBG.after, d.seq || 0); DBG.ev = DBG.ev.concat(d.events || []).slice(-400);
+    let sl = []; try { sl = await (await fetch('api/show/log?' + Date.now())).json(); } catch (e) {}
+    if (gen !== DBG.gen) return;
+    for (const x of sl) if (x.time > DBG.stripT) { DBG.stripT = x.time; DBG.strip = x; DBG.ev.push({ ...x, kind: 'strip', time: x.time / 1000 }); }
+    DBG.ev.sort((a, b) => a.time - b.time); dbgDraw(d); dbgRender();
+  } catch (e) { $('dbgNote').textContent = '(debug view: ' + e.message + ')'; }
+  DBG.busy = false;
+}
+function dbgStart(id) { dbgStop(); const gen = ++DBG.gen; Object.assign(DBG, { id: id || null, after: 0, ev: [], strip: null, stripT: Date.now(), busy: false }); $('dbgNote').textContent = id ? '(this rehearsal)' : '(the live concert)'; dbgPoll(gen); DBG.timer = setInterval(() => dbgPoll(gen), 1000); }
+function dbgStop() { clearInterval(DBG.timer); DBG.timer = null; DBG.gen++; DBG.busy = false; }
+async function dbgFinal() { const id = DBG.id, g = DBG.gen; clearInterval(DBG.timer); DBG.timer = null; DBG.busy = false; await dbgPoll(g); if (DBG.gen === g && DBG.id === id) dbgStop(); }   // one last look when a rehearsal ends
+dbgDraw({ engine: null, boards: {} });
 const _stop = stop; stop = function () { _stop(); vio.pause(); con.pause(); };
 </script></body></html>

@@ -390,7 +390,10 @@ def load16(path):
     return np.concatenate(o).astype(np.float32)
 
 def write_block(path, audio): sf.write(path, audio, SR, subtype='PCM_16')
-def make_engine(live=True, prefix='engine', feel=None): return CE.Engine(detect, render_block, write_block, lambda i: os.path.join(LAB, f'{prefix}-{i % 40}.wav'), live=live, feel=feel)
+SESSIONS = os.path.join(ROOT, 'data/ears/sessions')     # each engine's session log (R14): engine-<start>.jsonl, one JSON event per line
+def make_engine(live=True, prefix='engine', feel=None):
+    stamp = time.strftime('%Y%m%d-%H%M%S') + ('' if live else '-rehearse')
+    return CE.Engine(detect, render_block, write_block, lambda i: os.path.join(LAB, f'{prefix}-{i % 40}.wav'), live=live, feel=feel, session_path=os.path.join(SESSIONS, f'engine-{stamp}.jsonl'))
 ENGINE = None
 STREAMS = {}; STREAM_LOCK = threading.Lock()   # streamed rehearsals by id (the last 4 are kept)
 
@@ -409,7 +412,9 @@ def start_stream(b):
             t0 = time.time()
             def on_piece(n, path, info=None):
                 with STREAM_LOCK: st['pieces'].append(os.path.basename(path)); st['info'].append(info or {})
-            r = CE.rehearse(lambda: make_engine(live=False, prefix='rehearse'), b['box'], b['out'], lambda p, a, r=SR: sf.write(p, a, r, subtype='PCM_16'), load16,
+            def mk():
+                e = make_engine(live=False, prefix='rehearse'); st['engine'] = e; return e      # the debug view reads this rehearsal's engine
+            r = CE.rehearse(mk, b['box'], b['out'], lambda p, a, r=SR: sf.write(p, a, r, subtype='PCM_16'), load16,
                             lambda x: detect(x), seconds=float(b.get('seconds', 80)), rundown=bool(b.get('rundown', True)), feel=b.get('feel'), no_loop=bool(b.get('no_loop', False)),
                             piece_path=lambda n: os.path.join(LAB, f'rehearse-{rid}-{n}.wav'), on_piece=on_piece)
             r['ms'] = int((time.time() - t0) * 1000)
@@ -476,6 +481,10 @@ class H(BaseHTTPRequestHandler):
         if self.path.startswith('/engine/'):
             from urllib.parse import urlparse, parse_qs
             u = urlparse(self.path); q = parse_qs(u.query); op = u.path[len('/engine/'):]
+            if op == 'debug':       # what the engine and each board are doing; ?id= a streamed rehearsal's engine, else the live one; never starts an engine
+                st = STREAMS.get((q.get('id') or [''])[0]) if q.get('id') else None; eng = (st or {}).get('engine') if q.get('id') else ENGINE
+                if eng is None: return self.send_json(200, {'engine': None, 'events': [], 'seq': 0, 'boards': {}})
+                return self.send_json(200, eng.debug(int(q.get('after', ['0'])[0])))
             if ENGINE is None: ENGINE = make_engine(live=True)
             if op == 'status': return self.send_json(200, ENGINE.status())
             if op == 'rehearse-status':

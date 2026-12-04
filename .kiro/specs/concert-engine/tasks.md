@@ -84,7 +84,7 @@ Status note: tasks 1–8 were written by hand (another AI coding assistant) on D
     in its chord list, pop and jazz and cinematic have percussion (onsets/low-frequency energy) and classical/ambient
     none, ambient has the lowest onset density and the most reverb; unit tests for the jazz chords, walking bass and
     the drum patterns; all tests pass. _R13_
-- [ ] 18. **Concert debug view (R14).** The owner wants to see, during a live concert or rehearsal, what each board and the
+- [x] 18. (built by Kiro; unit test + syntax checks only, services not restarted, page not tried in a browser) **Concert debug view (R14).** The owner wants to see, during a live concert or rehearsal, what each board and the
   engine are doing and why. (1) Engine event log: a ring buffer (last 500) with a sequence number and time for every
   step: feed (chunk time and length, mic RMS, notes accepted, notes in the last 10 s, notes-worker ms), beat/key found,
   every loop-search attempt (best length, score, match), state changes (listening, drone, free, locked, ended), the
