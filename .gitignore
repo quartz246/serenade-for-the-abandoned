@@ -45,3 +45,6 @@ RULES_murder.json
 __pycache__/
 *.pyc
 tools/sd1bit
+
+# room shots from board 7's webcam (people in frame): never in git
+web/mystery/play/board7-cam*.jpg

@@ -115,6 +115,7 @@ def detect2(seg):
     t_end = eng2.t_now; w0 = t_end - len(seg) / CE.SR
     return [{'t': n['t'] - w0, 'end': n['end'] - w0, 'midi': n['midi'], 'amp': n['amp']} for n in free_notes if w0 <= n['t'] < t_end]
 eng2 = CE.Engine(detect2, render, lambda path, audio: None, lambda i: f'/tmp/concert_engine_test_free_{i}.wav', live=False)
+eng2.phrase_lock = False        # task 20: free mode is the fallback when no phrase is locked
 t = 0.0; st = None; seen = set()
 while t + 2.5 <= 60:
     st = eng2.feed(np.zeros(int(2.5 * CE.SR), np.float32), t); t += 2.5; seen.add(st['state'])
@@ -123,11 +124,53 @@ assert 'drone' in seen and eng2.drone_at is not None
 fb = [b for b in eng2.blocks if b.get('free')]; roles = set(r for b in fb for r in b['roles'])
 assert len(fb) >= 3 and len(roles) >= 4, (len(fb), roles)
 assert eng2.blocks[-1]['section'] in CE.SECTIONS and st['section'] == eng2.section()
-firstf = fb[0]; lastd = max((b for b in eng2.blocks if b.get('section') == 'drone'), key=lambda b: b['start'])
+firstf = fb[0]; lastd = max((b for b in eng2.blocks if b.get('section') == 'drone' and not b.get('dropped')), key=lambda b: b['start'])      # task 19: the drone blocks planned beyond the first free block are dropped; the free block carries straight on from the last one that stays
 assert abs(firstf['start'] - (lastd['start'] + lastd['dur'])) < 0.3, (firstf['start'], lastd['start'] + lastd['dur'])
 assert all(abs(b['start'] + b['dur'] - c['start']) < 0.3 for b, c in zip(fb, fb[1:]))              # no gap between free blocks
 assert firstf['start'] >= eng2.drone_at + 20 - 8, (firstf['start'], eng2.drone_at)
 print(f"free mode: drone at {eng2.drone_at:.1f} s, {len(fb)} free blocks from {firstf['start']:.1f} s, roles {sorted(roles)}, sections {[b['section'] for b in fb]}")
+
+# 20. phrase lock: the same tune that never repeats; with phrase lock on, after 25 s of music the first window (whole bars) becomes a provisional loop:
+#     state "phrase", no real loop, all roles in the first block(s), the violin on chord top tones (one long note per bar), no gap between blocks.
+eng3 = None
+def detect3(seg):
+    t_end = eng3.t_now; w0 = t_end - len(seg) / CE.SR
+    return [{'t': n['t'] - w0, 'end': n['end'] - w0, 'midi': n['midi'], 'amp': n['amp']} for n in free_notes if w0 <= n['t'] < t_end]
+eng3 = CE.Engine(detect3, render, lambda path, audio: None, lambda i: f'/tmp/concert_engine_test_phrase_{i}.wav', live=False)
+t = 0.0; st = None; seen3 = []
+while t + 2.5 <= 60:
+    st = eng3.feed(np.zeros(int(2.5 * CE.SR), np.float32), t); t += 2.5; seen3.append(st['state'])
+assert st['state'] == 'phrase' and eng3.loop and eng3.loop.get('phrase') and st['loop'] is None and st['phrase'], (st['state'], st['log'])
+assert 'free' not in seen3 and 'drone' in seen3, seen3
+assert 25.0 <= eng3.phrase_at <= 28.5, eng3.phrase_at
+assert abs(eng3.loop['L'] / (eng3.A['meter'] * eng3.A['pulse']) - round(eng3.loop['L'] / (eng3.A['meter'] * eng3.A['pulse']))) < 0.05      # whole bars
+pb = [b for b in eng3.blocks if b.get('kind') == 'music' and b.get('phrase') and not b.get('dropped')]; proles = set(r for b in pb for r in b['roles'])
+assert len(pb) >= 3 and {'strings', 'bass', 'violin', 'flute', 'inner', 'trumpet'} <= proles, (len(pb), proles)
+assert pb[0]['start'] <= 33.0, pb[0]['start']
+live_blocks = sorted([b for b in eng3.blocks if b.get('kind') == 'music' and not b.get('dropped')], key=lambda b: b['start'])
+assert all(c['start'] - (b['start'] + b['dur']) < 0.3 for b, c in zip(live_blocks, live_blocks[1:])), 'a gap between blocks'
+vb = [n for b in pb for ln in b['notes'].get('violin', []) for n in ln]; assert vb and len(vb) <= 3 * len(pb) * 4          # long chord tones, not the melody
+print(f"phrase lock: at {eng3.phrase_at:.1f} s, a loop of {eng3.loop['L']:.1f} s, first block at {pb[0]['start']:.1f} s, {len(pb)} phrase blocks, roles {sorted(proles)}")
+
+# 20b. the tune only starts to repeat late (a non-repeating 30 s, then a 9 s loop again and again): phrase lock first, then the real loop takes over at a block
+#      boundary (no gap), the violin on the melody again, and the form goes on where it was.
+rng4 = np.random.default_rng(8)
+pat4 = [(0.5 * i + 0.1, int(rng4.choice(SC))) for i in range(18)]
+late_notes = [n for n in free_notes if n['t'] < 30.0] + [{'t': 30.1 + 9.0 * k + t, 'end': 30.45 + 9.0 * k + t, 'midi': m, 'amp': 0.9 if round((t - 0.1) / 0.5) % 3 == 0 else 0.55} for k in range(8) for t, m in pat4]
+eng4 = None
+def detect4(seg):
+    t_end = eng4.t_now; w0 = t_end - len(seg) / CE.SR
+    return [{'t': n['t'] - w0, 'end': n['end'] - w0, 'midi': n['midi'], 'amp': n['amp']} for n in late_notes if w0 <= n['t'] < t_end]
+eng4 = CE.Engine(detect4, render, lambda path, audio: None, lambda i: f'/tmp/concert_engine_test_switch_{i}.wav', live=False)
+t = 0.0; seen4 = []
+while t + 2.5 <= 100:
+    st = eng4.feed(np.zeros(int(2.5 * CE.SR), np.float32), t); t += 2.5; seen4.append(st['state'])
+assert 'phrase' in seen4 and st['state'] == 'locked' and st['loop'] and st['phrase'] is None, (seen4, st['log'])
+assert abs(st['loop']['seconds'] - 9.0) < 0.1, st['loop']
+mb = sorted([b for b in eng4.blocks if b.get('kind') == 'music' and not b.get('dropped')], key=lambda b: b['start'])
+assert any(b.get('phrase') for b in mb) and any(not b.get('phrase') and b['section'] != 'drone' for b in mb)
+assert all(c['start'] - (b['start'] + b['dur']) < 0.3 for b, c in zip(mb, mb[1:])), 'a gap at the switch'
+print(f"phrase -> real loop: phrase at {eng4.phrase_at:.1f} s, real loop found at {eng4.loop['at']:.1f} s, sections {[b['section'] for b in mb if b['start'] > eng4.phrase_at][:8]}")
 
 # the debug view (task 18, R14): an engine with a stub ear and a stub renderer, fed a few 2.5 s chunks, logs events with rising sequence numbers
 # (feed and state changes among them), keeps a ring of 500, writes JSON lines, and debug() shows six boards
@@ -158,4 +201,26 @@ with tempfile.TemporaryDirectory() as tmp:
     assert len(ed.events) == 500 and ed.events[-1]['seq'] == ed.seq
     assert CE.Engine(stub_detect, stub_render, lambda p, a: None, lambda i: 'x', live=False).debug(0)['engine']['state'] == 'listening'
 print('debug view: %d events, kinds %s' % (len(seqs), sorted(kinds)))
+
+# 19. live engine: sound fed, then no more sound -> idle within 5 s and no new blocks; heard() writes the last N seconds (right length) and logs its path
+import time
+with tempfile.TemporaryDirectory() as tmp:
+    wrote = {}
+    el = CE.Engine(stub_detect, stub_render, lambda p, a: wrote.__setitem__(os.path.basename(p), len(a)), lambda i: f'b{i}.wav', live=True, session_path=os.path.join(tmp, 'e.jsonl'))
+    rd = np.random.default_rng(4)
+    for k in range(6): el.feed((rd.standard_normal(int(2.5 * CE.SR)) * 0.05).astype(np.float32), 2.5 * k)
+    assert el.state in ('drone', 'free', 'locked'), el.state
+    t_stop = time.time()
+    while el.state != 'idle' and time.time() - t_stop < 8: time.sleep(0.1)
+    t_idle = time.time() - t_stop
+    assert el.state == 'idle' and t_idle <= 5.0, (el.state, t_idle)
+    time.sleep(1.0); n_blocks = len(el.blocks); n_ids = el.block_id; time.sleep(2.0)
+    assert len(el.blocks) == n_blocks and el.block_id == n_ids, 'blocks were planned after the sound stopped'
+    assert not any(b.get('section') == 'ending' for b in el.blocks), 'idle must not play an ending chord'
+    h = el.heard(10, tmp); assert h['seconds'] == 10.0 and os.path.basename(h['path']).startswith('heard-') and wrote[os.path.basename(h['path'])] == 10 * CE.SR, (h, wrote)
+    assert len(h['notes_per_5s']) == 2 and sum(q['notes'] for q in h['notes_per_5s']) == h['notes'] > 0, h
+    h2 = el.heard(60, tmp); assert h2['seconds'] == 15.0, h2          # only 15 s were fed
+    el.session_f.close(); assert any(json.loads(x).get('path') == h['path'] for x in open(os.path.join(tmp, 'e.jsonl')) if '"heard_saved"' in x)
+    el.feed((rd.standard_normal(int(2.5 * CE.SR)) * 0.05).astype(np.float32), 15.0); assert el.state != 'idle', el.state      # sound again: it carries on
+print('live idle: idle after %.1f s without sound, no new blocks, no ending; heard() wrote %.0f s of audio' % (t_idle, h['seconds']))
 print('ok')

@@ -98,7 +98,7 @@ Status note: tasks 1–8 were written by hand (another AI coding assistant) on D
   ms), an engine card (state, notes in the last 10 s, mic level, beat, key, loop, speed, fit) and a live timeline of the
   events and calls (feed → notes-worker ms, render ms, strip POST result), newest first; polls every 1 s while a live
   concert or a rehearsal runs. _R14_
-- [ ] 19. **Live fixes from the owner's real-box run (Dec 3, 17:17).** Measured in that run: (1) in free mode the inner
+- [x] 19. (built by Kiro; rehearsals, stub-engine test and /engine/heard checked on Dec 3; not tried on the real box) **Live fixes from the owner's real-box run (Dec 3, 17:17).** Measured in that run: (1) in free mode the inner
   voice and the trumpet were 17–24 dB under the mix (inaudible; rehearsal had them about −7 dB): make every role audible
   in every mode (free, locked, drone) — target each playing role within −12 dB of the mix; (2) after the page stopped
   feeding at 54 s, the engine planned 11 more blocks (to 152 s): when no piece of sound has arrived for 4 s, stop
@@ -109,7 +109,7 @@ Status note: tasks 1–8 were written by hand (another AI coding assistant) on D
   time (lead as today), so the boards join ~8 s sooner. Test: rehearsal with no_loop: every role within −12 dB in free
   tutti blocks, first free block ≤ 32 s; a stub engine fed then starved goes idle within 5 s with no new blocks;
   /engine/heard writes a WAV of the right length; normal rehearsal unchanged (late 0, gap 0, in step ≥ 80%). _R4, R5, R14_
-- [ ] 20. **Phrase lock: play along from ~27 s (owner's request; he chose a 25 s window).** Live, after the first 25 s of music (beat known,
+- [x] 20. (built by Kiro; rehearsals and unit tests checked on Dec 3; not tried on the real box) **Phrase lock: play along from ~27 s (owner's request; he chose a 25 s window).** Live, after the first 25 s of music (beat known,
   enough notes), take that window, rounded to whole bars on the beat grid, as a provisional loop ("phrase lock"): the
   template = the notes heard in it; play along exactly as when a loop is locked (the clock follows the beat and speed,
   the form builds up, blocks as today) but with the violin on the chord's top tone instead of doubling the box's melody

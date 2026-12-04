@@ -346,20 +346,33 @@ def hall(genre):
     if genre not in HALLS: sec, rt, sm = CE.GENRES[genre]['hall']; HALLS[genre] = CE.make_ir(sec, rt, sm, np.random.default_rng(7))
     return HALLS[genre]
 
+FLOOR_DB = -10.0      # every playing role sits within this many dB of the mix (task 19: no role may be inaudible); perc is exempt (sparse hits)
+FLOOR_MAX = 24.0      # at most this much boost (dB), so a role that barely sounds is not turned into noise
+
 def render_block(lines, seconds, tail=1.8, fade_out=False, reverb=0.42, genre='classical'):
-    N = int((seconds + tail) * SR); mix = np.zeros((N, 2), np.float32); stems = {}
+    N = int((seconds + tail) * SR); S = int(seconds * SR); parts = []; ir = hall(genre)
     for role, ls in lines.items():
         inst, board, color, pan, gain = CE.ROLES[role]; inst = CE.role_instrument(role, genre)
         if role == 'perc':                                  # percussion: synthesized in code, centre, straight into the mix (and the hall)
-            y = CE.perc_track([h for ln in ls for h in ln], N) * gain; mix[:, 0] += y * 0.707; mix[:, 1] += y * 0.707; stems[role] = y; continue
+            parts.append((role, CE.perc_track([h for ln in ls for h in ln], N) * gain, 0.0)); continue
         for j, ln in enumerate(ls):
             if not ln: continue
             y = play2(ln, seconds + tail, inst)[:N]; y = np.pad(y, (0, N - len(y))) * CAL.get(inst, 1.0) * gain
-            pj = max(-1, min(1, pan + (j - (len(ls) - 1) / 2) * 0.5))          # a section spreads across the stage
-            th = (pj + 1) * np.pi / 4; mix[:, 0] += y * np.cos(th); mix[:, 1] += y * np.sin(th)
-            stems[role] = stems.get(role, 0) + y
-    wet = np.stack([fftconvolve(mix[:, c], hall(genre)[:, c])[:N] for c in range(2)], 1)
-    out = mix * 0.85 + wet * reverb
+            parts.append((role, y, max(-1, min(1, pan + (j - (len(ls) - 1) / 2) * 0.5))))      # a section spreads across the stage
+    def mixdown(g):
+        mix = np.zeros((N, 2), np.float32); stems = {}
+        for role, y, pj in parts:
+            y = y * g.get(role, 1.0); th = (pj + 1) * np.pi / 4; mix[:, 0] += y * np.cos(th); mix[:, 1] += y * np.sin(th); stems[role] = stems.get(role, 0) + y
+        wet = np.stack([fftconvolve(mix[:, c], ir[:, c])[:N] for c in range(2)], 1)
+        return mix * 0.85 + wet * reverb, stems
+    rms = lambda x: float(np.sqrt((x[:S] ** 2).mean())) + 1e-9
+    g = {}; out, stems = mixdown(g)
+    for _ in range(2):          # lift the roles that sit under the floor (the DDSP voices differ a lot in loudness and in how long their notes are); the mix grows, so look twice
+        tot = rms(out); low = {r: 20 * np.log10(rms(y) / tot) for r, y in stems.items() if r != 'perc'}
+        up = {r: min(FLOOR_MAX, FLOOR_DB + 1.0 - l) for r, l in low.items() if -45 < l < FLOOR_DB}
+        if not up: break
+        for r, d in up.items(): g[r] = g.get(r, 1.0) * 10 ** (d / 20)
+        out, stems = mixdown(g)
     if fade_out: f = np.ones(N, np.float32); k = int(2.5 * SR); f[-k:] = np.linspace(1, 0, k) ** 2; out *= f[:, None]
     out = np.tanh(out * 1.6) / 1.6                                              # a gentle limiter, never clips
     fps = 10; nfr = int((seconds + tail) * fps); env = {}
@@ -485,6 +498,9 @@ class H(BaseHTTPRequestHandler):
                 st = STREAMS.get((q.get('id') or [''])[0]) if q.get('id') else None; eng = (st or {}).get('engine') if q.get('id') else ENGINE
                 if eng is None: return self.send_json(200, {'engine': None, 'events': [], 'seq': 0, 'boards': {}})
                 return self.send_json(200, eng.debug(int(q.get('after', ['0'])[0])))
+            if op == 'heard':       # the last N s the live engine was fed, as a WAV in data/ears/sessions, and its notes per 5 s; never starts an engine
+                if ENGINE is None: return self.send_json(200, {'path': None, 'seconds': 0.0, 'notes_per_5s': [], 'notes': 0})
+                return self.send_json(200, ENGINE.heard(float(q.get('seconds', ['30'])[0]), SESSIONS))
             if ENGINE is None: ENGINE = make_engine(live=True)
             if op == 'status': return self.send_json(200, ENGINE.status())
             if op == 'rehearse-status':

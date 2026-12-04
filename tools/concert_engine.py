@@ -20,6 +20,7 @@ SR = 16000
 NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 MAJ = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88]
 MIN = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]
+# the bass (the tenor sax) is nearly silent below midi 45 (measured: 43 is 13 dB under 50): its notes stay at 45 or above
 # role -> (DDSP instrument, board, colour, pan, mix gain)
 ROLES = {'strings': ('violin', 3, '#ff9f1c', 0.0, 0.5), 'violin': ('violin', 4, '#3dff8a', -0.35, 1.0), 'bass': ('sax', 2, '#ff4d6d', 0.1, 0.85),
          'flute': ('flute', 5, '#2ec4ff', 0.45, 0.65), 'trumpet': ('trumpet', 1, '#ffd27a', -0.15, 0.45), 'inner': ('flute2', 6, '#f8bbd0', 0.6, 0.5)}
@@ -27,6 +28,9 @@ SECTIONS = {'drone': (['strings'], 0.3, 'legato'), 'soft': (['strings', 'bass'],
             'counter': (['strings', 'bass', 'violin', 'flute'], 0.62, 'waltz'), 'tutti': (['strings', 'bass', 'violin', 'flute', 'inner', 'trumpet'], 0.8, 'legato'),
             'breath': (['strings', 'violin', 'flute'], 0.48, 'legato'), 'grand': (['strings', 'bass', 'violin', 'flute', 'inner', 'trumpet'], 0.92, 'waltz')}
 FORM, AFTER = ['soft', 'melody', 'counter', 'tutti', 'breath', 'grand'], ['tutti', 'breath', 'grand']
+KEEP_S = 120            # the engine keeps this many seconds of what it was fed (and the notes heard in them), for /engine/heard
+PHRASE_S = 25.0         # task 20: this many seconds of music, then the first window becomes a provisional loop ("phrase lock")
+IDLE_S = 4.0            # no piece of sound for this long (wall time): the live engine stops planning and goes idle
 PREROLL = 0.03          # a bowed/blown note speaks a little after it starts: start the boards' notes this much early
 def pre(role): return 0.0 if role == 'perc' else PREROLL      # a drum hit speaks at once
 
@@ -423,7 +427,7 @@ def arrange(A, section, style, intensity, mute, th0, th1, rng=None, variety=0.0,
                     for i in range(3): lines[i].append({'t': s0, 'end': s1, 'midi': v[i], 'amp': 0.28 + 0.45 * I + ramp(a), 'legato': True, 'swell': True})
         out['strings'] = lines
     if 'bass' in roles and cv is not None and genre in ('jazz', 'pop'):
-        blo = (40, 55) if genre == 'jazz' else {-1: (43, 53), 0: (43, 56), 1: (46, 59)}[lean]
+        blo = (45, 58) if genre == 'jazz' else {-1: (45, 57), 0: (45, 57), 1: (46, 59)}[lean]
         if genre == 'jazz': out['bass'] = [walking_bass(bars, cp, p, blo[0], blo[1], 48, I, th0, th1, rng, variety)]
         else:                                                      # pop: the chord's root on every beat
             prev = 48; line = []
@@ -434,7 +438,7 @@ def arrange(A, section, style, intensity, mute, th0, th1, rng=None, variety=0.0,
                     if s1 - s0 > 0.06: line.append({'t': s0, 'end': s1, 'midi': m, 'amp': 0.4 + 0.45 * I + (0.06 if k == 0 else 0), 'legato': False})
             out['bass'] = [line]
     elif 'bass' in roles:
-        blo = {-1: (43, 53), 0: (43, 56), 1: (46, 59)}[lean]; prev = 48 + 4 * lean; line = []
+        blo = {-1: (45, 57), 0: (45, 57), 1: (46, 59)}[lean]; prev = 48 + 4 * lean; line = []
         for j, ((a, b), c) in enumerate(zip(bars, chords)):
             root = tri[c][0]; m = near_tone(tri[c], blo[0], blo[1], prev); prev = m
             if style == 'waltz': s0, s1 = clipn(a, a + 0.9 * p); leg = False
@@ -532,7 +536,8 @@ class Engine:
         self.feel = norm_feel(feel); self.order = form_order(self.feel['form'], self.feel['variety'], self.feel['seed'])
         self.lock = threading.RLock(); self.overrides = {}; self.block_id = 0; self.queue = []; self.qcv = threading.Condition()
         self.tick = 0.5 if live else 2.5     # how often the planner runs (live: timer; rehearsal: one feed)
-        self.no_loop = False                # rehearsal option: never lock the loop (tests free mode)
+        self.no_loop = False                # rehearsal option: never lock the loop (tests phrase lock / free mode)
+        self.phrase_lock = True             # task 20: after PHRASE_S seconds of music without a loop, lock a provisional loop; False = free mode only
         self.rend = {}                      # render time estimate (ms): exponential average per number of instrument lines
         self.reset()
         if live:
@@ -566,7 +571,8 @@ class Engine:
             self.beat = None; self.key = None; self.loop = None; self.A = None; self.clock = None; self.matches = []
             self.blocks = []; self.plan_end = None; self.next_th = None; self.j = 0; self.state = 'listening'
             self.ending = None; self.stopped_at = None; self.last_note_t = None; self.log = _Log(self); self.t_now = 0.0; self.rendering = False
-            self.s_hist = []; self.feed_wall = None; self.dropped_n = 0; self.drone_at = None; self.fb = 0
+            self.s_hist = []; self.feed_wall = None; self.idle_from = None; self.dropped_n = 0; self.drone_at = None; self.fb = 0
+            self.first_t = None; self.phrase_at = None; self.j_start = None
 
     # ---- render time estimate: per number of lines (a line = one list of notes; strings count 3) ----
     @staticmethod
@@ -588,7 +594,9 @@ class Engine:
             time.sleep(0.5)
             try:
                 with self.lock:
-                    if self.state in ('drone', 'free', 'locked') and self.feed_wall is not None:
+                    if self.state in ('drone', 'free', 'phrase', 'locked') and self.feed_wall is not None:
+                        if time.time() - self.feed_wall > IDLE_S:      # the page stopped feeding: no more blocks, no ending chord (what is planned still plays)
+                            self.idle_from = self.state; self.state = 'idle'; self.log.append((self.t_now, f'no sound fed for {IDLE_S:.0f} s: idle')); continue
                         self.plan(self.t_now + (time.time() - self.feed_wall))
             except Exception as e: self.log.append((self.t_now, 'planner timer: ' + str(e)))
 
@@ -604,11 +612,13 @@ class Engine:
         """a new piece of the box's sound (16 kHz mono float) that started at stream time t_start"""
         rms = float(np.sqrt(np.mean(np.square(pcm.astype(np.float64))))) if len(pcm) else 0.0
         with self.lock:
+            if self.state == 'idle':                    # sound is arriving again: carry on where it was (the planner starts afresh)
+                self.state = self.idle_from or 'listening'; self.plan_end = None; self.next_th = None
             if self.a0 is None: self.a0 = t_start
             gap = int(round((t_start - (self.a0 + len(self.audio) / SR)) * SR))
             if gap > 0: self.audio = np.concatenate([self.audio, np.zeros(gap, np.float32)])
             self.audio = np.concatenate([self.audio, pcm.astype(np.float32)])
-            if len(self.audio) > 90 * SR: cut = len(self.audio) - 90 * SR; self.audio = self.audio[cut:]; self.a0 += cut / SR
+            if len(self.audio) > KEEP_S * SR: cut = len(self.audio) - KEEP_S * SR; self.audio = self.audio[cut:]; self.a0 += cut / SR
             t_end = self.a0 + len(self.audio) / SR; self.t_now = t_end; self.feed_wall = time.time()
             w0 = max(self.a0, t_end - 5.0); seg = self.audio[int((w0 - self.a0) * SR):]
         d0 = time.time(); heard = self.detect(seg); det_ms = int((time.time() - d0) * 1000)      # the slow part, outside the lock
@@ -621,41 +631,138 @@ class Engine:
                 if any(abs(m['t'] - t) < 0.04 and m['midi'] == n['midi'] for m in self.notes[-40:]): continue
                 new.append({'t': t, 'end': w0 + n['end'], 'midi': n['midi'], 'amp': n['amp']})
             self.acc_until = max(self.acc_until, t_end - 0.35)
-            self.notes = [n for n in self.notes if n['t'] > t_end - 80] + new
-            if new: self.last_note_t = max(n['t'] for n in new)
+            self.notes = [n for n in self.notes if n['t'] > t_end - KEEP_S] + new
+            if new:
+                self.last_note_t = max(n['t'] for n in new)
+                if self.first_t is None: self.first_t = min(n['t'] for n in new)
             self.mic_rms = rms; self.detect_ms = det_ms
             self.ev('feed', chunk_t=round(float(t_start), 2), chunk_s=round(len(pcm) / SR, 2), rms=round(rms, 4), heard=len(heard), new_notes=len(new),
                     notes_10s=sum(1 for n in self.notes if n['t'] > t_end - 10), detect_ms=det_ms)
             self.update(new, t_end)
             return self.status()
 
+    def heard(self, seconds=30, directory=None):
+        """the last `seconds` of what the engine was fed (at most KEEP_S) written as a WAV `heard-<time>.wav` in `directory` (default: the
+        session log's folder), and the notes the engine heard in it per 5 s; the path goes into the session log"""
+        with self.lock:
+            if self.a0 is None or not len(self.audio): return {'path': None, 'seconds': 0.0, 'notes_per_5s': [], 'notes': 0}
+            seconds = float(min(max(0.5, seconds), KEEP_S)); t_end = self.a0 + len(self.audio) / SR; n = min(len(self.audio), int(round(seconds * SR)))
+            pcm = self.audio[len(self.audio) - n:].copy(); t0 = t_end - n / SR; notes = [dict(x) for x in self.notes if x['t'] >= t0]
+        d = directory or (os.path.dirname(self.session_path) if self.session_path else None); path = None
+        if d:
+            os.makedirs(d, exist_ok=True); path = os.path.join(d, 'heard-' + time.strftime('%Y%m%d-%H%M%S') + '-%03d' % (int(time.time() * 1000) % 1000) + '.wav'); self.write(path, pcm)
+        per = [{'from_s': round(t0 + 5 * i, 1), 'notes': sum(1 for x in notes if t0 + 5 * i <= x['t'] < t0 + 5 * (i + 1))} for i in range(int(math.ceil(n / SR / 5)))]
+        self.ev('heard_saved', path=path, seconds=round(n / SR, 2), from_t=round(float(t0), 2), notes=len(notes), notes_per_5s=[q['notes'] for q in per])
+        return {'path': path, 'seconds': round(n / SR, 2), 'from': round(float(t0), 2), 'notes': len(notes), 'notes_per_5s': per}
+
     def update(self, new, t_end):
         recent = [n for n in self.notes if n['t'] > t_end - 16]
-        if self.state in ('listening', 'drone', 'free'):
-            if self.last_note_t is None or t_end - self.last_note_t > 6:
+        if self.state in ('listening', 'drone', 'free', 'phrase'):
+            quiet = self.last_note_t is None or t_end - self.last_note_t > 6
+            if quiet and self.state != 'phrase':
                 if self.state in ('drone', 'free'): self.state = 'listening'; self.log.append((t_end, 'the box went quiet before the loop was found'))
                 return
-            b = find_beat(recent)
-            if b and b['fit'] > 0.3: self.beat = b
-            if len(recent) >= 10: self.key = key_of(recent)
-            if self.beat and (self._seen_beat is None or abs(self.beat['period'] / self._seen_beat - 1) > 0.03):
-                self._seen_beat = self.beat['period']; self.ev('beat', bpm=round(60 / self.beat['period'], 1), fit=round(float(self.beat['fit']), 2), period=round(float(self.beat['period']), 4))
-            if self.key and self.key != self._seen_key: self._seen_key = self.key; self.ev('key', key=f"{NAMES[self.key[0]]} {self.key[1]}", notes=len(recent))
-            if self.beat and self.key and self.state == 'listening' and len(recent) >= 10: self.state = 'drone'; self.drone_at = t_end; self.log.append((t_end, 'beat and key found: the drone starts'))
-            hist = [n for n in self.notes if n['t'] >= t_end - 75]
-            if hist and t_end - hist[0]['t'] >= 7 and not self.no_loop:
-                s0 = time.time(); lp = find_loop(hist, hist[0]['t'] - 0.05, self.acc_until)
-                good = bool(lp and lp['score'] > 0.5 and lp['match'] > 0.55 and lp['evidence'] >= max(3.0, 0.3 * lp['L']))
-                self.ev('loop_search', heard_s=round(float(t_end - hist[0]['t']), 1), notes=len(hist), best_s=lp and round(lp['L'], 3), score=lp and round(lp['score'], 2),
-                        match=lp and round(lp['match'], 2), evidence=lp and round(lp['evidence'], 1), accepted=good, ms=int((time.time() - s0) * 1000))
-                if good: self.lock_loop(lp, hist, t_end)
-            if self.state == 'drone' and self.drone_at is not None and t_end - self.drone_at >= 20 and self.beat and len(self.notes) >= 12:
-                self.state = 'free'; self.fb = 0; self.log.append((t_end, 'the loop is not found yet: free mode, the boards follow the beat and the bars'))
+            if not quiet:
+                b = find_beat(recent)
+                if b and b['fit'] > 0.3: self.beat = b
+                if len(recent) >= 10: self.key = key_of(recent)
+                if self.beat and (self._seen_beat is None or abs(self.beat['period'] / self._seen_beat - 1) > 0.03):
+                    self._seen_beat = self.beat['period']; self.ev('beat', bpm=round(60 / self.beat['period'], 1), fit=round(float(self.beat['fit']), 2), period=round(float(self.beat['period']), 4))
+                if self.key and self.key != self._seen_key: self._seen_key = self.key; self.ev('key', key=f"{NAMES[self.key[0]]} {self.key[1]}", notes=len(recent))
+                if self.beat and self.key and self.state == 'listening' and len(recent) >= 10: self.state = 'drone'; self.drone_at = t_end; self.log.append((t_end, 'beat and key found: the drone starts'))
+                hist = [n for n in self.notes if n['t'] >= t_end - 75]
+                if hist and t_end - hist[0]['t'] >= 7 and not self.no_loop:
+                    s0 = time.time(); lp = find_loop(hist, hist[0]['t'] - 0.05, self.acc_until)
+                    good = bool(lp and lp['score'] > 0.5 and lp['match'] > 0.55 and lp['evidence'] >= max(3.0, 0.3 * lp['L']))
+                    self.ev('loop_search', heard_s=round(float(t_end - hist[0]['t']), 1), notes=len(hist), best_s=lp and round(lp['L'], 3), score=lp and round(lp['score'], 2),
+                            match=lp and round(lp['match'], 2), evidence=lp and round(lp['evidence'], 1), accepted=good, ms=int((time.time() - s0) * 1000))
+                    if good: self.lock_loop(lp, hist, t_end)
+                # task 20: 25 s of music, the beat known, enough notes, no loop yet: the first window becomes a provisional loop
+                if self.state in ('drone', 'listening') and self.phrase_lock and self.beat and self.first_t is not None and t_end - self.first_t >= PHRASE_S and len(self.notes) >= 12:
+                    self.lock_phrase(t_end)
+                if self.state == 'drone' and self.drone_at is not None and t_end - self.drone_at >= 20 and self.beat and len(self.notes) >= 12 \
+                        and (not self.phrase_lock or (self.first_t is not None and t_end - self.first_t >= PHRASE_S)):      # free mode: only when the phrase could not be built
+                    self.state = 'free'; self.fb = 0; self.log.append((t_end, 'the loop is not found yet: free mode, the boards follow the beat and the bars')); self.trim_drone(t_end)
+            if self.state == 'phrase': self.follow(new, t_end)
         elif self.state == 'locked':
             self.follow(new, t_end)
-        if self.state in ('drone', 'free', 'locked'): self.plan(t_end)
+        if self.state in ('drone', 'free', 'phrase', 'locked'): self.plan(t_end)
+
+    def drop_blocks(self, drop, why):
+        """cancel planned blocks that are not due yet (the page cancels a dropped block by its id)"""
+        for b in drop: b['dropped'] = True
+        with self.qcv: self.queue = [j for j in self.queue if not j[0].get('dropped')]
+        for b in drop: self.blocks.append({'id': self.next_id(), 'kind': 'cancel', 'drop': b['id']})
+        self.ev('drop', blocks=[b['id'] for b in drop], first_start=round(float(drop[0]['start']), 2), why=why); self.dropped_n += len(drop)
+
+    def trim_drone(self, t_now):
+        """free mode has just been decided: the drone is planned several seconds ahead, which would keep the boards out until it runs out. Drop the
+        drone blocks that start later than a free block could be ready (render estimate + 2.5 s) so that the first free block starts at the end of the
+        last block that stays (on the next beat/bar), not after the whole drone queue"""
+        roles = SECTIONS[self.sect(2)][0]; est = self.render_est(self.n_lines({r: [0] for r in roles}))
+        drop = [b for b in self.blocks if b.get('kind') == 'music' and b.get('section') == 'drone' and not b.get('dropped') and b['start'] > t_now + est + 2.5]
+        if not drop: return
+        self.drop_blocks(drop, 'free mode: the first free block comes sooner')
+        keep = [b for b in self.blocks if b.get('kind') == 'music' and not b.get('dropped')]
+        self.plan_end = max((b['start'] + b['dur'] for b in keep), default=None)
+
+    def lock_phrase(self, t_end):
+        """task 20: the first PHRASE_S seconds of music, rounded to whole bars on the beat grid, as a provisional loop. The template is the notes heard in it;
+        the clock follows the beat (phrase_clock); the violin plays the chord's top tone, not the melody. Returns False when no phrase can be built."""
+        p = self.beat['period']; ph = self.beat['phase']; e = self.acc_until
+        w0 = ph + math.ceil((self.first_t - 0.03 - ph) / p) * p; n1 = int((e - w0) / p) * p
+        if n1 < 6 * p: return False
+        tm = lambda a, b: [{**n, 't': n['t'] - a, 'end': n['end'] - a} for n in self.notes if a <= n['t'] < b]
+        A1 = analyse(tm(w0, w0 + n1), n1, {'period': p, 'phase': 0.0}, self.feel['harmony'], self.feel['genre'])
+        lens = [b - a for a, b in A1['bars']]
+        if not lens: return False
+        typ = float(np.median(lens)); full = [(a, b) for a, b in A1['bars'] if b - a > 0.8 * typ]
+        if len(full) < 2: return False
+        c0 = w0 + full[0][0]; L = full[-1][1] - full[0][0]
+        tmpl = [n for n in tm(c0, c0 + L)]
+        if len(tmpl) < 12: return False
+        A = analyse(tmpl, L, {'period': p, 'phase': 0.0}, self.feel['harmony'], self.feel['genre']); tri = A['tri']
+        A['melody'] = [{'t': a, 'end': b, 'midi': near_tone([tri[c][2]], 70, 84, 76), 'amp': 0.6} for (a, b), c in zip(A['bars'], A['chords'])]      # the violin: the chord's top tone, per bar
+        A['phrase'] = True
+        self.loop = {'L': L, 'c0': c0, 'score': 0.0, 'match': 0.0, 'at': t_end, 'phrase': True}
+        self.A = A; self.tmpl = tmpl; self.lbeat = {'period': p, 'phase': 0.0}; self.clock = {'th': 0.0, 't': c0, 's': 1.0, 'ds': 0.0}
+        if hasattr(self, 'tpat'): del self.tpat
+        self.matches = []; self.fit = None; self.ending = None; self.phrase_at = t_end
+        order = [self.sect(i) for i in range(len(self.order) + 3)]
+        muted = set(self.feel['mute']) | set(self.overrides.get('mute') or [])
+        play = [len([r for r in SECTIONS[x][0] if r not in muted]) for x in order]
+        self.j_start = play.index(max(play))              # the form starts at its first fullest section: all the boards are in at once
+        self.state = 'phrase'
+        self.log.append((t_end, f"phrase lock: the first {t_end - self.first_t:.0f} s of music, {L:.2f} s = {len(full)} bars, {60 / p:.0f} bpm, {self.A['meter']}/4, {NAMES[A['tonic']]} {A['mode']}"))
+        self.ev('phrase', L=round(float(L), 2), bars=len(full), notes=len(tmpl), c0=round(float(c0), 2), bpm=round(60 / p, 1), j_start=self.j_start)
+        self.trim_drone(t_end)
+        return True
+
+    def phrase_clock(self, t_end):
+        """phrase lock: the clock follows the beat. The template's beat grid is laid on the heard beat grid (speed = heard period / template period),
+        moved only when it is off by more than 12 ms or the speed changed by more than 0.4% (no jitter)."""
+        b = self.beat; A = self.A; c = self.clock
+        if not b or self.last_note_t is None or t_end - self.last_note_t > 3: return
+        p0 = A['beat']; s = b['period'] / p0
+        if abs(s / c['s'] - 1) > 0.08: return                          # a jump to half or double speed: not believed
+        k = round((self.th_of(t_end) - A['phase']) / p0); th_b = A['phase'] + k * p0; t_pred = self.t_of(th_b)
+        t_b = b['phase'] + round((t_pred - b['phase']) / b['period']) * b['period']
+        if abs(t_b - t_pred) > 0.012 or abs(s / c['s'] - 1) > 0.004:
+            self.clock = {'th': th_b, 't': t_b, 's': s, 'ds': 0.0}
+            self.ev('clock', speed=round(1 / s, 4), trend=0.0, fit=None, matched=0, notes=0, moved=True, phrase=True)
+
+    def switch_to_real(self, t_end):
+        """the real loop was found while the phrase plays: blocks that can still be replaced are dropped, the real play-along carries on where the
+        last block that stays ends (the next block), the form goes on where it was"""
+        self.j_start = self.j
+        est = self.render_est(self.n_lines({'strings': [0], 'bass': [0], 'violin': [0], 'flute': [0], 'inner': [0], 'trumpet': [0]}))
+        drop = [b for b in self.blocks if b.get('kind') == 'music' and not b.get('dropped') and b['start'] > t_end + est + 2.5]
+        if drop: self.drop_blocks(drop, 'the real loop is found: it takes over at the next block')
+        keep = [b for b in self.blocks if b.get('kind') == 'music' and not b.get('dropped')]
+        self.plan_end = max((b['start'] + b['dur'] for b in keep), default=None); self.next_th = None
 
     def lock_loop(self, lp, hist, t_end):
+        if self.state == 'phrase': self.switch_to_real(t_end)
         L = lp['L']; c0 = hist[0]['t'] - 0.02
         if self.beat: c0 = c0 - ((c0 - self.beat['phase']) % self.beat['period']) + (0 if (c0 - self.beat['phase']) % self.beat['period'] < 0.03 else self.beat['period'])
         while c0 + L > self.acc_until: c0 -= 0.05
@@ -665,6 +772,7 @@ class Engine:
         self.A = analyse(tmpl, L, beat, self.feel['harmony'], self.feel['genre']); self.tmpl = tmpl; self.lbeat = beat
         self.clock = {'th': 0.0, 't': c0, 's': 1.0, 'ds': 0.0}
         self.state = 'locked'; self.matches = []
+        if hasattr(self, 'tpat'): del self.tpat
         self.follow([n for n in hist if n['t'] >= c0 + L], t_end)
         self.log.append((t_end, f"loop found: {L:.2f} s, {60 / self.A['beat']:.0f} bpm, {self.A['meter']}/4, {NAMES[self.A['tonic']]} {self.A['mode']}"))
         self.ending = None
@@ -673,6 +781,7 @@ class Engine:
         """where is the box in its tune, and how fast is it going: the recent notes (last 6 s) laid over the tune's pattern
         for a grid of speeds and offsets; the best fit moves the clock (smoothed). Works while the spring slows down."""
         L = self.loop['L']; rec = [n for n in self.notes if n['t'] > t_end - 9 and n['t'] < self.acc_until]
+        if self.loop.get('phrase'): rec = []; self.phrase_clock(t_end)             # a provisional loop: the clock follows the beat, not the tune
         if len(rec) >= 5:
             if not hasattr(self, 'tpat'):
                 fr = 100; n = int(L * fr) + 1; P = np.zeros((12, n))
@@ -764,13 +873,13 @@ class Engine:
             while self.feel['drone'] and self.plan_end - t_now < max(4.5, lead + self.tick + 3.0):
                 self.make_drone(self.plan_end, n * p); self.plan_end += n * p
         elif self.state == 'free': self.plan_free(t_now)
-        elif self.state == 'locked':
+        elif self.state in ('locked', 'phrase'):
             L = self.loop['L']
             if self.next_th is not None: self.replan(t_now)
             if self.next_th is None:          # carry straight on from the drone (no gap), or start as soon as a block can be ready
                 lead = self.render_est(self.n_lines({'strings': [0], 'bass': [0], 'violin': [0], 'flute': [0], 'inner': [0], 'trumpet': [0]})) + 2.5
                 start_t = self.plan_end if self.plan_end is not None and self.plan_end > t_now + lead - 0.6 else t_now + lead
-                self.next_th = self.th_of(start_t); self.j = 0
+                self.next_th = self.th_of(start_t); self.j = self.j_start or 0
             for _ in range(4):
                 th0 = self.next_th; k = math.floor(th0 / L + 1e-6); th1 = (k + 1) * L
                 changing = abs(self.clock.get('ds', 0)) > 0.0015 or abs(self.clock['s'] - 1) > 0.015
@@ -840,7 +949,7 @@ class Engine:
             start, A = self.free_A(start); parts = self.free_parts(A); est = self.render_est(self.n_lines(parts))
             if self.fb == 0 and self.plan_end is not None and self.feel['drone'] and start - t_now < est + 2.5 and self.plan_end - t_now < est + 2.5:
                 self.make_drone(self.plan_end, n * p); self.plan_end += n * p; continue      # the first free block would be late: the drone carries on
-            if start - t_now >= max(3.5, 0.5 * A['L'], est + 2.5 + self.tick): break
+            if self.fb and start - t_now >= max(3.5, 0.5 * A['L'], est + 2.5 + self.tick): break      # (the first free block is never held back: the boards join as soon as it can be ready)
             lines = {r: [[{**x, 't': x['t'] - pre(r), 'end': x['end'] - pre(r)} for x in ln] for ln in ls] for r, ls in parts.items()}
             self.emit(lines, start, A['L'], self.section()); self.plan_end = start + A['L']; self.fb += 1
             self.blocks[-1]['free'] = True
@@ -893,7 +1002,7 @@ class Engine:
                                  [{'t': 0.0, 'end': dur, 'midi': root + 7, 'amp': I * 0.9, 'legato': True, 'swell': True}]]}
         pulse = lambda midi, amp: [{'t': k * p, 'end': k * p + 0.9 * p, 'midi': midi, 'amp': min(0.95, amp), 'legato': False} for k in range(nb) if k % 3 == 0]
         hold = lambda midi, amp: [{'t': 0.0, 'end': dur, 'midi': midi, 'amp': amp, 'legato': True}]
-        bass, flute = near(43, 56, 46 if lean < 0 else 48), near(74, 92, 81)
+        bass, flute = near(45, 57, 46 if lean < 0 else 48), near(74, 92, 81)
         if lean < 0: lines['bass'] = [pulse(bass, I * 1.3) if waltz else hold(bass, I * 1.25)]
         elif lean > 0: lines['flute'] = [pulse(flute, I) if waltz else hold(flute, I * 0.8)]
         elif waltz: lines['bass'] = [pulse(bass, I * 1.1)]
@@ -942,7 +1051,7 @@ class Engine:
         self.dropped_n += len(drop); self.next_th = first['th'][0]; self.j = first['j']
 
     def prepare_ending(self):
-        A = self.A; T = A['tri'][0]; v = voicing(T, [60, 64, 67], 55, 76); root = min((x for x in range(43, 56) if x % 12 == T[0]), key=lambda x: abs(x - 48))
+        A = self.A; T = A['tri'][0]; v = voicing(T, [60, 64, 67], 55, 76); root = min((x for x in range(45, 57) if x % 12 == T[0]), key=lambda x: abs(x - 48))
         top = min((x for x in range(74, 90) if x % 12 == T[0]), key=lambda x: abs(x - 81)); d = 5.0
         lines = {'strings': [[{'t': 0, 'end': d, 'midi': m, 'amp': 0.6, 'legato': True, 'swell': True}] for m in v],
                  'bass': [[{'t': 0, 'end': d, 'midi': root, 'amp': 0.65, 'legato': True}]], 'flute': [[{'t': 0, 'end': d - 0.5, 'midi': top, 'amp': 0.55, 'legato': True}]],
@@ -957,7 +1066,7 @@ class Engine:
         self.ev('plan', block=bid, section='ending', roles=[k['role'] for k in self.ending['meta'].get('tracks', [])], start=round(float(t), 2), dur=round(float(self.ending['dur']), 2), lead=0.0, n_lines=0, free=False)
 
     def emit(self, lines, start, dur, section, th=None):
-        bid = self.next_id(); blk = {'id': bid, 'kind': 'music', 'start': float(start), 'dur': float(dur), 'section': section, 'th': th, 'j': self.j, 'roles': list(lines.keys()), 'n_lines': self.n_lines(lines), 'planned_at': self.t_now,
+        bid = self.next_id(); blk = {'id': bid, 'kind': 'music', 'start': float(start), 'dur': float(dur), 'section': section, 'th': th, 'j': self.j, 'phrase': self.state == 'phrase', 'roles': list(lines.keys()), 'n_lines': self.n_lines(lines), 'planned_at': self.t_now,
                                      'notes': {r: [[(round(start + n['t'], 3), n['midi']) for n in ln] for ln in ls] for r, ls in lines.items() if r != 'perc'}}
         self.blocks.append(blk)
         self.ev('plan', block=bid, section=section, roles=blk['roles'], start=round(float(start), 2), dur=round(float(dur), 2), lead=round(float(start) - self.t_now, 2), n_lines=blk['n_lines'], free=(self.state == 'free'))
@@ -986,7 +1095,7 @@ class Engine:
     def set(self, o):
         with self.lock:
             for k, v in (o or {}).items():
-                if k == 'end' and v and self.state in ('locked', 'drone', 'free'): self.stop(self.t_now + 0.3, 'asked to end')
+                if k == 'end' and v and self.state in ('locked', 'drone', 'free', 'phrase'): self.stop(self.t_now + 0.3, 'asked to end')
                 elif v is None: self.overrides.pop(k, None)
                 elif k in ('section', 'style', 'intensity', 'intensity_offset', 'mute'): self.overrides[k] = v
             self.ev('steer', set=o)
@@ -997,16 +1106,17 @@ class Engine:
         return {'state': self.state, 'now': round(self.t_now, 2), 'heard_notes': len(self.notes),
                 'beat': self.beat and {'bpm': round(60 / self.beat['period'], 1), 'fit': round(self.beat['fit'], 2)},
                 'key': self.key and f"{NAMES[self.key[0]]} {self.key[1]}",
-                'loop': self.loop and {'seconds': round(self.loop['L'], 3), 'match': round(self.loop['match'], 2), 'found_at': round(self.loop['at'], 1)},
+                'phrase': self.loop and self.loop.get('phrase') and {'seconds': round(self.loop['L'], 3), 'at': round(self.loop['at'], 1)},
+                'loop': (self.loop and not self.loop.get('phrase')) and {'seconds': round(self.loop['L'], 3), 'match': round(self.loop['match'], 2), 'found_at': round(self.loop['at'], 1)} or None,
                 'meter': A and A['meter'], 'chords': A and (A.get('cnames') or [NAMES[A['tri'][c][0]] + ('m' if (A['tri'][c][1] - A['tri'][c][0]) % 12 == 3 else '') for c in A['chords']]),
-                'tempo': self.clock and round(1 / self.clock['s'], 3), 'follow_fit': self.fit and round(self.fit, 2), 'section': self.section() if self.state in ('locked', 'free') else self.state,
+                'tempo': self.clock and round(1 / self.clock['s'], 3), 'follow_fit': self.fit and round(self.fit, 2), 'section': self.section() if self.state in ('locked', 'free', 'phrase') else self.state,
                 'loop_count': self.j, 'overrides': self.overrides, 'feel': self.feel, 'blocks': len([b for b in self.blocks if b.get('kind') == 'music']),
                 'log': [f'{t:.1f}s {m}' for t, m in self.log[-8:]]}
 
     # ---- the debug view (R14): what each board is doing, what the engine is doing, and the events since `after` ----
     def now(self):
         """stream time now: the last piece's end, plus the wall time since it arrived when live"""
-        return self.t_now + ((time.time() - self.feed_wall) if self.live and self.feed_wall is not None and self.state in ('drone', 'free', 'locked', 'ended') else 0.0)
+        return self.t_now + ((time.time() - self.feed_wall) if self.live and self.feed_wall is not None and self.state in ('drone', 'free', 'phrase', 'locked', 'ended') else 0.0)
 
     def debug(self, after=0):
         now = self.now(); blocks = [b for b in list(self.blocks) if b.get('kind') == 'music' and not b.get('dropped')]
@@ -1163,7 +1273,8 @@ def rehearse(make_engine, path, out, write_room, load, detect_all, seconds=80, r
         if lv > 2e-3 and first is None: first = i / SR
         if first is not None: run = run + 0.25 if lv < 2e-3 else 0.0; gap = max(gap, run)
     return {'seconds': round(total, 1), 'box_rates': rates, 'status': eng.status(), 'trace': eng.trace,
-            'blocks': [{'start': round(b['start'], 2), 'dur': round(b['dur'], 2), 'section': b['section'], 'render_ms': b.get('render_ms'), 'roles': b.get('roles'), 'n_lines': b.get('n_lines'), 'planned_at': b.get('planned_at') and round(b['planned_at'], 1)} for b in used],
+            'blocks': [{'start': round(b['start'], 2), 'dur': round(b['dur'], 2), 'section': b['section'], 'render_ms': b.get('render_ms'), 'roles': b.get('roles'), 'levels': b.get('levels'), 'free': bool(b.get('free')), 'phrase': bool(b.get('phrase')), 'n_lines': b.get('n_lines'), 'planned_at': b.get('planned_at') and round(b['planned_at'], 1)} for b in used],
+            'phrase_lock_at': eng.phrase_at and round(eng.phrase_at, 1), 'first_block_by_role': {r: round(min(b['start'] for b in used if r in (b.get('roles') or [])), 1) for r in sorted({r for b in used for r in (b.get('roles') or [])})},
             'first_board_at': first and round(first, 1), 'longest_gap_s': gap, 'late_blocks': late, 'dropped_blocks': eng.dropped_n, 'stopped_at': eng.stopped_at and round(eng.stopped_at, 2),
             'in_step': {'violin_notes': len(vio), 'violin_within_50ms': round(float(np.mean([d <= 0.05 for d in vio])) if vio else 0, 3),
                         'violin_median_ms': round(float(np.median(vio)) * 1000, 1) if vio else None,
