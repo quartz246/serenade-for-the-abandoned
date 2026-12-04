@@ -5,7 +5,7 @@
   if (document.getElementById('serenade-nav')) return;
   var links = [
     ['Wind the box', '/serenade/'], ['Old boards, new jobs', '/kit/'], ['Build one', '/build/'],
-    ['Hear them', '/play/'], ['How Kiro runs it', '/kiro/'], ['Source code (not published yet)', '']
+    ['Hear them', '/play/'], ['How Kiro runs it', '/kiro/'], ['Source code', 'https://github.com/quartz246/serenade-for-the-abandoned']
   ];
   var css = '@font-face{font-family:"VT323";src:url(/fonts/vt323.woff2) format("woff2");font-display:swap}' +
     '#serenade-nav{position:fixed;left:10px;bottom:10px;z-index:2147483000;font:16px/1.3 system-ui,sans-serif;color:#efe6d8;margin:0;padding:0}' +

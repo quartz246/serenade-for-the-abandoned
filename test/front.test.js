@@ -27,7 +27,7 @@ test('front page has the six buttons in order and no DAEMON', () => {
   }
   const src = index.indexOf('id="src"');
   assert.ok(src > at, 'Source button missing or out of order');
-  assert.match(index, /Source code \(not published yet\)/);
+  assert.ok(index.includes('<a class="btn" id="src" href="https://github.com/quartz246/serenade-for-the-abandoned">Source code</a>'), 'the source code button links the public repository');
   assert.ok(!/daemon/i.test(index), 'page still mentions DAEMON');
 });
 
@@ -40,7 +40,9 @@ test('front page opens with the text from docs/WHY.md', () => {
 });
 
 test('front page makes no external requests and polls the state API every 10 s', () => {
-  assert.ok(!/(src|href)="https?:\/\//.test(index) && !/url\(https?:/.test(index));
+  // the one outside address is the link to the public repository; nothing is loaded from another host
+  const noRepo = index.split('href="https://github.com/quartz246/serenade-for-the-abandoned"').join('');
+  assert.ok(!/(src|href)="https?:\/\//.test(noRepo) && !/url\(https?:/.test(noRepo));
   assert.match(index, /\/heart\/api\/state/);
   assert.match(index, /setInterval\(poll, 10000\)/);
   assert.match(index, /real === true/);
@@ -1196,7 +1198,7 @@ test('front page: when the film\'s picture cannot load, the card goes back to wo
 test('front page asks for no icon file and still has no external address', () => {
   const head = index.slice(0, index.indexOf('</head>'));
   assert.ok(head.includes('<link rel="icon" href="data:,">'));
-  assert.ok(!/(src|href)="http/.test(index));
+  assert.ok(!/(src|href)="http/.test(index.split('href="https://github.com/quartz246/serenade-for-the-abandoned"').join('')));
 });
 
 test('front page: the spring gauge has a 1 px edge and is 10 px high', () => {

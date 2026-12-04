@@ -584,8 +584,8 @@ test('R14: /kit/ and /kiro/ are dropped from the landing copies, the film card w
     assert.ok(html.includes('href="' + p + '">' + words + '</a>'), 'index.html keeps ' + words);
     assert.ok(nav.includes("['" + words + "', '" + p + "']"), 'nav.js keeps ' + words);
   }
-  assert.ok(html.includes('<span class="btn off" id="src">Source code (coming soon)</span>'));
-  assert.ok(nav.includes("['Source code (coming soon)', '']"));
+  assert.ok(html.includes('<a class="btn" id="src" href="https://github.com/quartz246/serenade-for-the-abandoned">Source code</a>'), 'the source code button links the public repository');
+  assert.ok(nav.includes("['Source code', 'https://github.com/quartz246/serenade-for-the-abandoned']"));
   const fj = JSON.parse(b.read('front.json'));
   assert.ok(!html.includes('id="film"'), 'the film card is gone (R17: the embed replaces it)');
   assert.equal(fj.film, FILM.url); assert.equal(fj.poster, '');
