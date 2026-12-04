@@ -260,6 +260,8 @@ $('pReh').onclick = () => { stop(); stopReh(); const A = $('rehA'); A.currentTim
 let L = null;
 const LBOARDS = [[3, 'light', 'strings', '#ff9f1c'], [4, 'voice', 'violin', '#3dff8a'], [2, 'heart', 'bass (sax)', '#ff4d6d'], [5, 'eyes', 'flute', '#2ec4ff'], [1, 'lights', 'trumpet', '#ffd27a'], [6, 'ears', 'flute 2', '#f8bbd0']];
 $('llamps').innerHTML = LBOARDS.map(([b, o, i]) => `<div class="lp" id="ll${b}"><div class="o"></div>board ${b} · ${o}<br><b>${i}</b></div>`).join('');
+const ROLE_OF = { 1: 'trumpet', 2: 'bass', 3: 'strings', 4: 'violin', 5: 'flute', 6: 'inner' };
+function relabel(pk) { for (const [b, , i] of LBOARDS) { const el = document.querySelector('#ll' + b + ' b'); if (el) el.textContent = (pk && pk[ROLE_OF[b]]) || i; } }
 $('sync').oninput = () => { $('syncv').textContent = $('sync').value + ' ms'; };
 function wav16(f32, rate) { const sr = 16000, k = rate / sr, n = Math.floor(f32.length / k), b = new ArrayBuffer(44 + n * 2), v = new DataView(b), w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
   w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
@@ -268,8 +270,8 @@ function lamp(b, color, v) { const el = document.querySelector('#ll' + b + ' .o'
 const BINST = [[1, 'trumpet', 'trumpet'], [2, 'bass', 'sax'], [3, 'strings', 'violin'], [4, 'violin', 'violin'], [5, 'flute', 'flute'], [6, 'inner', 'flute2']];
 $('binst').innerHTML = BINST.map(([b, role, def]) => `<label>Board ${b} (${role === 'violin' ? 'tune' : role}) <select data-role="${role}" style="font-size:13px"><option value="">${def}</option>${['violin', 'flute', 'flute2', 'trumpet', 'sax', 'synth', 'musicbox', 'hum', 'oo'].map((i) => `<option>${i}</option>`).join('')}</select></label>`).join('');
 const instPicks = () => Object.fromEntries([...document.querySelectorAll('#binst select')].map((s) => [s.dataset.role, s.value || null]));
-fetch('api/picks').then((r) => r.json()).then((pk) => document.querySelectorAll('#binst select').forEach((s) => { s.value = pk[s.dataset.role] || ''; })).catch(() => {});
-document.querySelectorAll('#binst select').forEach((s) => s.onchange = () => fetch('api/engine/set', { method: 'POST', body: JSON.stringify({ instruments: instPicks() }) }).catch(() => {}));
+fetch('api/picks').then((r) => r.json()).then((pk) => { document.querySelectorAll('#binst select').forEach((s) => { s.value = pk[s.dataset.role] || ''; }); relabel(pk); }).catch(() => {});
+document.querySelectorAll('#binst select').forEach((s) => s.onchange = () => (relabel(instPicks()), fetch('api/engine/set', { method: 'POST', body: JSON.stringify({ instruments: instPicks() }) }).catch(() => {})));
 const micOnly = () => $('miconly').checked;
 try { $('miconly').checked = localStorage.getItem('micOnly') === '1'; $('miconly').onchange = () => { try { localStorage.setItem('micOnly', micOnly() ? '1' : '0'); } catch (e) {} }; } catch (e) {}
 $('live').onclick = async () => {
