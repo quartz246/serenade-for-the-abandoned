@@ -1,7 +1,7 @@
 {
   "enabled": true,
   "name": "Deploy the board program",
-  "description": "When the kit's board program changes, check it still runs on Node 4 and on the simulated fleet, then offer to deploy it to the boards that are online.",
+  "description": "When the kit's board program changes, check it still runs on Node 4 and on the simulated fleet, then offer to deploy it to the boards that are online. NOTE: this is a Kiro IDE hook. It has never been run: we use Kiro CLI, which does not read .kiro/hooks/*.kiro.hook. The hooks that really fire are in .kiro/agents/builder.json (see .kiro/specs/cli-hooks/).",
   "version": "1",
   "when": {
     "type": "fileEdited",

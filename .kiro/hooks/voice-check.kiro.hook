@@ -1,7 +1,7 @@
 {
   "enabled": true,
   "name": "Listen to the boards",
-  "description": "Manual: wind the box through MCP and read back the notes the boards wrote, to check their voice against the steering.",
+  "description": "Manual: wind the box through MCP and read back the notes the boards wrote, to check their voice against the steering. NOTE: this is a Kiro IDE hook. It has never been run: we use Kiro CLI, which does not read .kiro/hooks/*.kiro.hook. The hooks that really fire are in .kiro/agents/builder.json (see .kiro/specs/cli-hooks/).",
   "version": "1",
   "when": { "type": "userTriggered" },
   "then": { "type": "askAgent", "prompt": "Use the serenade MCP tools: call wind with n=12, wait 40 seconds, then serenade_state. Read the notes against the voice rules in .kiro/steering/serenade.md (first person, one concrete sensation, addressed to the next board, never the banned words). Report any note that breaks a rule and propose a steering edit that would prevent it." }
