@@ -205,7 +205,8 @@ write_summary() {
     echo "- End (UTC): $END_ISO"
     echo "- Seconds: $((END_EPOCH - START_EPOCH))"
     echo "- Kiro exit code: $KIRO_RC"
-    echo "- Command: \`kiro-cli chat --no-interactive --trust-workspace --agent builder --trust-tools=fs_read,fs_write,grep,glob,shell <task in prompt.md>\`"
+    echo "- Model: $KIRO_MODEL · Effort: $KIRO_EFFORT"
+    echo "- Command: \`kiro-cli chat --no-interactive --trust-workspace --agent builder --model $KIRO_MODEL --effort $KIRO_EFFORT --trust-tools=fs_read,fs_write,grep,glob,shell <task in prompt.md>\`"
     echo
     if [ "$SESS_N" -gt 0 ]; then
       echo "## Files Kiro changed"
@@ -262,12 +263,17 @@ main() {
   LOGDIR="docs/kiro-log/${TS}-${SLUG}"
 
   if [ -n "$TASKFILE" ]; then TASK=$(cat "$TASKFILE"); else TASK=$TASK_ARG; fi
-  CMD=(kiro-cli chat --no-interactive --trust-workspace --agent builder --trust-tools=fs_read,fs_write,grep,glob,shell "$TASK")
+  # R13: model and effort, overridable from the environment.
+  KIRO_MODEL=${KIRO_MODEL:-claude-opus-5.5}
+  KIRO_EFFORT=${KIRO_EFFORT:-high}
+  CMD=(kiro-cli chat --no-interactive --trust-workspace --agent builder --model "$KIRO_MODEL" --effort "$KIRO_EFFORT" --trust-tools=fs_read,fs_write,grep,glob,shell "$TASK")
 
   if [ "$DRY" = 1 ]; then
     echo "dry run: nothing is run, nothing is written"
     echo "cwd:     $ROOT"
-    printf 'command: kiro-cli chat --no-interactive --trust-workspace --agent builder --trust-tools=fs_read,fs_write,grep,glob,shell %q\n' "$TASK"
+    echo "model:   $KIRO_MODEL"
+    echo "effort:  $KIRO_EFFORT"
+    printf 'command: kiro-cli chat --no-interactive --trust-workspace --agent builder --model %q --effort %q --trust-tools=fs_read,fs_write,grep,glob,shell %q\n' "$KIRO_MODEL" "$KIRO_EFFORT" "$TASK"
     echo "log dir: $LOGDIR/"
     exit 0
   fi
