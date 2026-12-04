@@ -84,3 +84,17 @@ Status note: tasks 1–8 were written by hand (another AI coding assistant) on D
     in its chord list, pop and jazz and cinematic have percussion (onsets/low-frequency energy) and classical/ambient
     none, ambient has the lowest onset density and the most reverb; unit tests for the jazz chords, walking bass and
     the drum patterns; all tests pass. _R13_
+- [ ] 18. **Concert debug view (R14).** The owner wants to see, during a live concert or rehearsal, what each board and the
+  engine are doing and why. (1) Engine event log: a ring buffer (last 500) with a sequence number and time for every
+  step: feed (chunk time and length, mic RMS, notes accepted, notes in the last 10 s, notes-worker ms), beat/key found,
+  every loop-search attempt (best length, score, match), state changes (listening, drone, free, locked, ended), the
+  clock (speed, trend, fit), plan (block id, section, roles, start, length, lead time), render (block id, ms, level per
+  role), drop/cancel, stop; also appended as JSON lines to `data/ears/sessions/engine-<start>.jsonl`. (2)
+  `GET /engine/debug?after=<seq>` → `{engine summary, events since seq, boards: {board: {role, instrument, colour,
+  state (silent/waiting/playing), level now, section, last block id, last render ms}}}`; the lab passes it through.
+  (3) The lab logs every strip POST from show() (time, board levels sent, ok/error, ms) and serves the last 100 at
+  `GET /api/show/log`. (4) Page `/ears/`: a section "What each board is doing" under the Live concert: one card per
+  board (organ, instrument, state, level bar, lamp colour and level sent to the strip, section, last block and its render
+  ms), an engine card (state, notes in the last 10 s, mic level, beat, key, loop, speed, fit) and a live timeline of the
+  events and calls (feed → notes-worker ms, render ms, strip POST result), newest first; polls every 1 s while a live
+  concert or a rehearsal runs. _R14_
