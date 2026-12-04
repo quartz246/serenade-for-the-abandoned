@@ -1,0 +1,6 @@
+headless: poll=1 busy=1 items_open=0 items_total=0 wall_s=5.1
+headless: poll=2 busy=1 items_open=0 items_total=0 wall_s=10.4
+headless: poll=3 busy=1 items_open=0 items_total=0 wall_s=15.5
+headless: poll=4 busy=0 items_open=0 items_total=0 wall_s=20.5
+crew run exit=3  out=/home/user/kaggle/kiroween/daemon/data/crew-runs/20261203T074417Z
+{'status': 'asked', 'completed': False, 'wall_s': 20.5, 'credits': 0.1488, 'exit_code': 3, 'error': ''}

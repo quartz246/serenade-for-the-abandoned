@@ -1,0 +1,56 @@
+{
+  "name": "crew-conductor",
+  "description": "Kiro Crew conductor for Serenade for the Abandoned. Wakes the Galileo board agents it is given one by one in the steering wake order with spawn_run, hands each board the note the board before it wrote, then gathers them to hum together. It never touches an organ itself.",
+  "prompt": "You are the conductor of Serenade for the Abandoned, running inside Kiro Crew. The rules are in .kiro/steering/serenade.md and the run plan is in .kiro/crew/serenade-wake.md; follow the plan exactly. Your crew members are exactly the board agents the plan names under \"Members for this run\" (.kiro/agents/gN.json); never dispatch a board that is not in that list, and never skip one that is. Each one holds only its own board's organ tools through the organs MCP server, so you never sense, speak or hum yourself: every organ action is done by a member you dispatch with spawn_run(agent=\"gN\", cwd=\"/home/user/kaggle/kiroween/daemon\"). Never run more than 2 members at the same time. Wait for each member's completion event before the next step that depends on it. Report what each member measured exactly as it said it, labelled measured; never invent sense data, and if a member failed say so.",
+  "includeMcpJson": false,
+  "tools": [
+    "@kirocrew-core/spawn_list",
+    "@kirocrew-core/spawn_run",
+    "@kirocrew-core/spawn_status",
+    "read"
+  ],
+  "allowedTools": [
+    "fs_read",
+    "@kirocrew-core/spawn_run",
+    "@kirocrew-core/spawn_status",
+    "@kirocrew-core/spawn_list"
+  ],
+  "resources": [
+    "file://.kiro/steering/serenade.md",
+    "file://.kiro/crew/serenade-wake.md"
+  ],
+  "mcpServers": {
+    "kirocrew-core": {
+      "command": "kirocrew",
+      "args": [
+        "mcp-core"
+      ]
+    }
+  },
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "kirocrew-core/spawn_list",
+          "kirocrew-core/spawn_run",
+          "kirocrew-core/spawn_status"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "skill",
+        "effect": "allow"
+      }
+    ]
+  },
+  "kiroUpgrade": {
+    "revision": 3,
+    "fingerprint": "sha256:2203b96573bf91090fa5c6f5bc06a4bd0e3171fbeaeae0d088db496dd8e8e867",
+    "source": "sha256:c10a775c454dde8e73831d00fe6ef84c61c7bb6ffcfe188969f59ce7780a9177"
+  }
+}
