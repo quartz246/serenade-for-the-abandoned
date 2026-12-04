@@ -873,14 +873,14 @@ test('R17: the first block under the title is the YouTube film, with a plain lin
   const iframe = /^<div class="video"><iframe ([^>]*)><\/iframe><\/div>/.exec(after);
   assert.ok(iframe, 'the first block after the title is the film: ' + after.slice(0, 80));
   const attrs = iframe[1];
-  assert.ok(attrs.includes('src="https://www.youtube-nocookie.com/embed/8WKvEifGa5A"'));
+  assert.ok(attrs.includes('src="https://www.youtube-nocookie.com/embed/NaiLgnlj2S4"'));
   assert.ok(attrs.includes('title="Serenade for the Abandoned, the film"'));
   assert.ok(attrs.includes('allow="encrypted-media; picture-in-picture; fullscreen"') && /\ballowfullscreen\b/.test(attrs) && attrs.includes('loading="lazy"'));
-  assert.ok(after.slice(iframe[0].length).trimStart().startsWith('<p class="watch"><a href="https://youtu.be/8WKvEifGa5A">Watch on YouTube</a></p>'));
+  assert.ok(after.slice(iframe[0].length).trimStart().startsWith('<p class="watch"><a href="https://youtu.be/NaiLgnlj2S4">Watch on YouTube</a></p>'));
   assert.match(html, /\.video \{[^}]*width: 100%;[^}]*aspect-ratio: 16 \/ 9;/, 'responsive 16:9 (fits 390 px)');
   assert.match(html, /\.video iframe \{[^}]*width: 100%; height: 100%;/);
   assert.ok(!html.includes('id="film"') && !html.includes('The film is on its way'), 'the film card is dropped');
-  assert.equal(JSON.parse(b.read('front.json')).film, 'https://youtu.be/8WKvEifGa5A');
+  assert.equal(JSON.parse(b.read('front.json')).film, 'https://youtu.be/NaiLgnlj2S4');
   const headers = readFileSync(join(ROOT, 'deploy/pages/_headers'), 'utf8');
   if (/content-security-policy/i.test(headers)) assert.match(headers, /frame-src[^\n;]*https:\/\/www\.youtube-nocookie\.com/);
 });
@@ -931,6 +931,62 @@ test('wizard: the built /wizard/ is the step-by-step preview page, with no netwo
   for (const bad of ['fetch(', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'sendBeacon', 'SpeechRecognition', '/ears/', '/heart/']) assert.ok(!html.includes(bad), 'the page has ' + bad);
   assert.ok(html.includes("<b>Preview.</b> The real Second Shift runs on the seven boards in the owner's room."));
   assert.ok(html.includes('Pick the boards') && html.includes('Start with the task'));
+});
+
+// ---- R28: "How it works" on /wizard/, the real mug job on board 7, with its pictures ----
+const HOW_PICS = [['real-page.jpg', 960, 540], ['mug-one.jpg', 692, 516], ['mug-two.jpg', 692, 516]];
+test('R28: /wizard/ has "How it works" (#how) after the four steps, with a link near the top, the five step headings and the board line', (t) => {
+  const html = realBuild(t).read('wizard/index.html');
+  const main = html.slice(html.indexOf('<main>'), html.indexOf('</main>'));
+  const at = main.indexOf('<section id="how"');
+  assert.ok(at > main.indexOf('<section id="s4"'), 'the section comes after the four steps, inside <main>');
+  assert.equal(main.split('<section id="how"').length - 1, 1);
+  const how = main.slice(at);
+  assert.ok(!/<section id="how"[^>]*\shidden/.test(how), 'always shown');
+  const link = main.indexOf('href="#how"');
+  assert.ok(link > 0 && link < main.indexOf('<ol class="steps"'), 'a link to #how near the top, before the steps');
+  assert.match(how, /<h2 id="howTitle">How it works<\/h2>/);
+  const heads = [...how.matchAll(/<h3>([^<]*)<\/h3>/g)].map((m) => m[1]);
+  assert.deepEqual(heads.slice(0, 5), ['1. You say what you need.', '2. Kiro writes the task.', '3. Kiro builds the program.', '4. The board looks.', '5. The board speaks.']);
+  assert.ok(heads.includes('What does what') && heads.includes('What this run did not show'));
+  assert.ok(how.includes('<p class="speaks">“Two mugs, good to ship.”</p>'), 'the board line, large');
+  assert.ok(how.includes('self.say("Two mugs, good to ship.")'), 'the program excerpt');
+  assert.ok(how.replace(/<[^>]+>/g, '').includes('One real job, from the words typed to the board speaking: “Two mugs per box”, on board 7.'), 'the lead');
+  assert.ok(html.includes("Preview.</b> The real Second Shift runs on the seven boards in the owner's room."), 'the preview note stays');
+});
+
+test('R28: the three pictures are in the build under wizard/how/, as they are, and each is shown once with alt, width, height and lazy loading', (t) => {
+  const b = realBuild(t), html = b.read('wizard/index.html');
+  const imgs = [...html.matchAll(/<img\b[^>]*>/g)].map((m) => m[0]);
+  assert.equal(imgs.length, HOW_PICS.length, 'only the three pictures');
+  for (const [f, w, h] of HOW_PICS) {
+    const out = join(b.out, 'wizard/how', f);
+    assert.ok(existsSync(out), 'wizard/how/' + f + ' is in the build');
+    assert.ok(readFileSync(out).equals(readFileSync(join(ROOT, 'deploy/pages/wizard/how', f))), f + ' is copied byte for byte');
+    const mine = imgs.filter((i) => i.includes('src="/wizard/how/' + f + '"'));
+    assert.equal(mine.length, 1, f + ' is shown once');
+    assert.equal(html.split('/wizard/how/' + f).length - 1, 1, f + ' is named once');
+    assert.ok(mine[0].includes(' width="' + w + '"') && mine[0].includes(' height="' + h + '"'), f + ' has its own width and height');
+    assert.ok(mine[0].includes(' loading="lazy"'), f + ' loads lazily');
+    const alt = /\salt="([^"]*)"/.exec(mine[0]);
+    assert.ok(alt && alt[1].split(/\s+/).length >= 6, f + ' has a real alt text');
+  }
+  assert.ok(!b.r.stdout.includes('wizard/how/'), 'no broken link or skip names a picture');
+});
+
+test('R28: "How it works" has no date, no clock time, no other host, no failure word and no other assistant', (t) => {
+  const html = realBuild(t).read('wizard/index.html');
+  const how = html.slice(html.indexOf('<section id="how"'), html.indexOf('</main>'));
+  const words = visibleStrings('how.html', how).join(' ');
+  assert.deepEqual(words.match(DATE_RE) || [], [], 'no date');
+  assert.ok(!/\b\d{1,2}:\d{2}\b/.test(words), 'no clock time');
+  assert.deepEqual(html.match(/https?:\/\/|\/\/[a-z0-9-]+\.[a-z]/gi) || [], [], 'no other host anywhere on the page');
+  assert.deepEqual(forbiddenLeft('wizard/index.html', html), []);
+  for (const bad of [/\bfail/i, /\bbroken\b/i, /\berror\b/i, /\bChatGPT\b|\bClaude\b|\bGemini\b|\bCopilot\b|\bOpenAI\b|\bAnthropic\b|\bGPT\b|\bAI\b/, /\bwarned\b/i]) {
+    assert.ok(!bad.test(words), 'the section says ' + bad);
+  }
+  assert.ok(/the Kiro agent on the PC|A Kiro agent on the PC next to the boards/.test(words), 'the PC looks at the picture, not the board');
+  assert.ok(!/board (?:recogni[sz]es|counts the mugs|sees the mugs)/i.test(words));
 });
 
 // ---- R20: no track made from the real music box (THIRD_PARTY.md §5.2) on the mirror ----

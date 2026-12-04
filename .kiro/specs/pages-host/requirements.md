@@ -108,7 +108,7 @@ the job record's `recorded` field. This extends R13 and replaces its "the data m
 ## The rack never looks broken on the mirror (the owner, Dec 4)
 
 "i said on the rack status bro dont say unavailble or shit like that. and i said the wind need be the waltz with the
-music synth created". Then: "youtube video on top https://youtu.be/8WKvEifGa5A". R15 replaces R2's proxy and R10's
+music synth created". Then: "youtube video on top https://youtu.be/NaiLgnlj2S4". R15 replaces R2's proxy and R10's
 "`/heart/api/state` stays proxied".
 
 15. **R15 No failure wording about the rack.** On pages.dev nobody can reach the rack.
@@ -121,8 +121,8 @@ music synth created". Then: "youtube video on top https://youtu.be/8WKvEifGa5A".
 16. **R16 The wind-the-box preview plays our synthesized waltz recording** (replaces R9's browser synth).
     - The preview plays `/play/boards-hum-together.mp3` (our A-minor music-box waltz with the boards humming, made by our own synth; copied into the build). Winding starts it (only after the user gesture); it loops while the spring is up; its volume follows the spring (full when wound, fading as it runs down, silent at zero); it pauses at zero and resumes on the next wind. The sound button mutes it.
     - No oscillator waltz (`createOscillator`, `MELODY`, `tickAudio`), no `box.wav`, and no track made from the real box recording (THIRD_PARTY.md §5.2).
-17. **R17 The film on top.** On the mirror's landing copy the first block under the `<h1>` is a responsive 16:9 `<iframe src="https://www.youtube-nocookie.com/embed/8WKvEifGa5A" title="Serenade for the Abandoned, the film" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy">`, followed by a plain link "Watch on YouTube" to `https://youtu.be/8WKvEifGa5A`. It replaces the film card (dropped). The copied `front.json` has `film: "https://youtu.be/8WKvEifGa5A"`, `poster: ""`. Works at 390 px and by keyboard. `_headers` has no CSP; if one is added, it must allow `https://www.youtube-nocookie.com` in `frame-src`.
-17a. **R17a Tests** (numbered R18 until the owner's R18 below) in `test/pages.test.js`, no network, no server: the Function serves the state snapshot (byte for byte, `x-preview: snapshot`) and never calls `fetch`, whatever the env; its source has no `fetch(` but `ASSETS.fetch(` and no "viaboxwarehouse"; the built state keeps the snapshot's `boards` and `plays` and front.js's rules read it as a good state with seven awake and the journal in wake order; the forbidden words are absent from the built output and a fixture with one fails the build; the serenade preview references `boards-hum-together.mp3` and has no oscillator waltz and no `box.wav`; the built `index.html`'s first block after the `<h1>` is the iframe with video id `8WKvEifGa5A`; no dated file name and no date in the raw data files.
+17. **R17 The film on top.** On the mirror's landing copy the first block under the `<h1>` is a responsive 16:9 `<iframe src="https://www.youtube-nocookie.com/embed/NaiLgnlj2S4" title="Serenade for the Abandoned, the film" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy">`, followed by a plain link "Watch on YouTube" to `https://youtu.be/NaiLgnlj2S4`. It replaces the film card (dropped). The copied `front.json` has `film: "https://youtu.be/NaiLgnlj2S4"`, `poster: ""`. Works at 390 px and by keyboard. `_headers` has no CSP; if one is added, it must allow `https://www.youtube-nocookie.com` in `frame-src`.
+17a. **R17a Tests** (numbered R18 until the owner's R18 below) in `test/pages.test.js`, no network, no server: the Function serves the state snapshot (byte for byte, `x-preview: snapshot`) and never calls `fetch`, whatever the env; its source has no `fetch(` but `ASSETS.fetch(` and no "viaboxwarehouse"; the built state keeps the snapshot's `boards` and `plays` and front.js's rules read it as a good state with seven awake and the journal in wake order; the forbidden words are absent from the built output and a fixture with one fails the build; the serenade preview references `boards-hum-together.mp3` and has no oscillator waltz and no `box.wav`; the built `index.html`'s first block after the `<h1>` is the iframe with video id `NaiLgnlj2S4`; no dated file name and no date in the raw data files.
 
 ## The demo is the page we built (the owner, Dec 4)
 
@@ -257,3 +257,26 @@ should update the music played live". R25 narrows R23 (a concert is kept only wh
     live engine in real time (the gateway feeds it the tune and mixes its blocks into the pieces the page plays), so
     `POST /api/concert/set {id, instruments}` reaches the blocks still to be made. The owner's own concert always comes
     first: it ends a visitor's session at once.
+
+## How Second Shift works, with pictures (the owner, Dec 4)
+
+"the Second Shift page must explain how Second Shift works, in detail, with pictures, using the real mug job on board 7".
+
+28. **R28 "How it works" on `/wizard/`.** In `deploy/pages/wizard/index.html` only (`web/mystery/ears/` is never edited):
+    - A section `#how`, always shown (not a step), after the four steps' sections and inside `<main>`; a "How it works"
+      link to `#how` near the top, before the steps. The preview note stays as it is.
+    - Five numbered steps of the one real job "Two mugs per box" on board 7: you say what you need (the typed words,
+      the real page's picture), Kiro writes the task (job-planner, the plan it wrote), Kiro builds the program
+      (job-builder, about 40 seconds from Start to running, a real excerpt of the program), the board looks (two camera
+      pictures, each with Kiro's eyes' answer), the board speaks ("Two mugs, good to ship.", large, in gold). Then
+      "What does what" and "What this run did not show" (the one-mug warning was not given in this run; a first version
+      with an object detector got the count wrong).
+    - The page's own look: VT323 headings, the card with a coloured top edge in G7's purple (`#c45bff`). At 390 px the
+      pictures stack and nothing is wider than the page; at 1440 px the two camera cards sit side by side.
+    - The pictures `deploy/pages/wizard/how/real-page.jpg`, `mug-one.jpg`, `mug-two.jpg` are used as they are; the build
+      copies them to `wizard/how/` (files beside a page, R21) and its broken-links check finds them. Each `<img>` has
+      width, height, `loading="lazy"` and a real alt text.
+    - Words: plain; no date or clock time; no other host; no assistant named but Kiro; none of R15's words nor "failed",
+      "broken", "error". The board supplies the picture; the Kiro agent on the PC looks at it. The board is never said
+      to have warned about one mug. The page still makes no network call (R12).
+    - Tests in `test/pages.test.js`.

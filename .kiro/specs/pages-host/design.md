@@ -223,7 +223,7 @@ keeps pointing at the tunnel". `--link-base` is gone; nothing is rewritten to an
 
 ## The film (R17)
 
-- Mirror mode: the `<div class="film" id="film">` card is removed (as in R14) and `<div class="video"><iframe …></iframe></div><p class="watch"><a href="https://youtu.be/8WKvEifGa5A">Watch on YouTube</a></p>`
+- Mirror mode: the `<div class="film" id="film">` card is removed (as in R14) and `<div class="video"><iframe …></iframe></div><p class="watch"><a href="https://youtu.be/NaiLgnlj2S4">Watch on YouTube</a></p>`
   is inserted right after `</h1>`. CSS: `.video { position:relative; aspect-ratio:16/9; width:100% }` and the iframe
   fills it (`position:absolute; inset:0; border:0`). The copied `front.json`: `film` = the YouTube URL, `poster` = "",
   so the landing script's poster card never runs. `_headers` has no CSP, so none is changed.
@@ -312,3 +312,19 @@ web/ears/wizard.html ────────────┘  (exact counts)    
   excluded names (not inside a longer name: `crew-concert.json` never matches `crew-concert-waltz.json`), and the R15
   visitor text for the recording's words. Printed as "box recordings left (R20)"; any hit exits 1.
 
+
+## How it works on `/wizard/` (R28)
+
+- Static markup at the end of `<main>` (`<section id="how">`), no script: the step logic (`show()`) only hides
+  `#s1`..`#s4`, so the section is always there. The top link is a `.howlink` line under the preview note.
+- Cards are `.hw` (the `.task` panel with a 4 px top edge in `--g7: #c45bff`); the two camera cards are a `.pair` grid,
+  one column under 560 px, two above. Images are `width:100%; height:auto` with their real `width`/`height`
+  attributes, so the space is kept before they load. The program excerpt is `pre.code`: one line per line from 720 px,
+  wrapped below it, so nothing scrolls sideways at 390 px. The board's line is `.speaks` (VT323, gold).
+- Words that R15's check refuses ("closed", "off") are avoided in the joining sentences: "the flap was shut", "does
+  not make it speak".
+- Build: no new code. A page of its own already brings the files beside its `index.html`; the pictures are named by
+  absolute path (`/wizard/how/…`), so the broken-links check covers them.
+- Tests: the section's place and its headings, the board line and the excerpt; each picture in the output byte for byte,
+  named once, with alt, width, height and `loading="lazy"`; no date, clock time, host, R15 word, failure word or other
+  assistant in the section, and no host on the page.

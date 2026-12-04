@@ -75,6 +75,32 @@ pre.log { font: 400 20px/1.25 'VT323', ui-monospace, monospace; color: var(--tea
 #real { margin-top: 32px; }
 #real pre.log { color: var(--fg); }
 .plan { color: var(--gold); }
+/* How it works: one real job on board 7, always shown under the steps (G7's purple on each card's top edge) */
+.howlink { margin: -14px 0 24px; font-size: 15px; }
+#how { --g7: #c45bff; margin: 56px 0 0; padding: 28px 0 0; border-top: 1px solid var(--line); }
+#how .lead { font-weight: 600; margin: 0 0 18px; }
+.hw { background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--g7); padding: 12px 14px 14px; margin: 0 0 12px; min-width: 0; overflow-wrap: break-word; }
+.hw q, .hw .said { color: var(--gold); }
+#how figure { margin: 12px 0 0; }
+#how img { display: block; width: 100%; max-width: 100%; height: auto; border: 1px solid var(--line); background: var(--bg); }
+#how figcaption { color: var(--dim); font-size: 14px; line-height: 1.4; margin: 6px 0 0; }
+pre.code { font: 400 13px/1.45 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; color: var(--fg); white-space: pre; overflow-x: auto; background: var(--bg); border: 1px solid var(--line); padding: 10px 12px; margin: 10px 0 8px; }
+@media (max-width: 720px) { pre.code { white-space: pre-wrap; overflow-wrap: anywhere; } }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 12px 0 0; }
+@media (min-width: 560px) { .pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.pair .hw { margin: 0; border-top-color: var(--g7); }
+.pair figure { margin: 0 0 8px; }
+.eyes { display: block; font: 400 20px/1 'VT323', ui-monospace, monospace; color: var(--g7); letter-spacing: .04em; margin: 0 0 4px; }
+.speaks { font: 400 clamp(36px, 9vw, 56px)/1.05 'VT323', ui-monospace, monospace; color: var(--gold); margin: 8px 0 4px; }
+dl.who { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px 16px; }
+@media (min-width: 560px) { dl.who { grid-template-columns: minmax(0, 13em) minmax(0, 1fr); } }
+dl.who dt { font-weight: 600; margin: 8px 0 0; }
+dl.who dd { margin: 0; }
+@media (min-width: 560px) { dl.who dt, dl.who dd { margin: 0; padding: 6px 0; border-top: 1px solid var(--line); } }
+.notshown { margin: 18px 0 0; }
+.notshown h3 { color: var(--dim); font-size: 22px; }
+.notshown ul { margin: 0; padding-left: 1.2em; }
+.notshown li { margin: 0 0 4px; }
 [hidden] { display: none !important; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
@@ -84,6 +110,7 @@ pre.log { font: 400 20px/1.25 'VT323', ui-monospace, monospace; color: var(--tea
 <h1>Second Shift</h1>
 <p class="tag">Second Shift puts old boards back to work with Kiro agents. Say what you need, and Kiro writes each board its task.</p>
 <p class="note"><b>Preview.</b> The real Second Shift runs on the seven boards in the owner's room. This page runs in your browser only: your words are not sent anywhere, and no board runs your job. At the end it shows a real job Kiro built and ran on the boards.</p>
+<p class="howlink"><a href="#how">How it works</a>: one real job on board 7, step by step, with pictures.</p>
 
 <ol class="steps" id="steps" aria-label="Steps">
   <li data-s="1">1 Begin</li>
@@ -148,6 +175,87 @@ pre.log { font: 400 20px/1.25 'VT323', ui-monospace, monospace; color: var(--tea
     <p class="k">Kiro said the picture was too blurry instead of guessing.</p>
   </div>
   <div class="row"><button class="btn" id="again">Give another job</button><a href="/">Back to the front page</a></div>
+</section>
+
+<!-- How it works: always shown, not a step. One real job on board 7 (deploy/pages/wizard/how/ holds its pictures) -->
+<section id="how" aria-labelledby="howTitle">
+  <h2 id="howTitle">How it works</h2>
+  <p class="lead">One real job, from the words typed to the board speaking: <span class="said">“Two mugs per box”</span>, on board 7.</p>
+
+  <div class="hw">
+    <h3>1. You say what you need.</h3>
+    <p>In plain words, typed or spoken. The words typed for this job (shortened):</p>
+    <p class="said">“Each box gets 2 mugs. Count the mugs inside the box. Say 'Two mugs, good to ship' at two; warn me if I close it with one.”</p>
+    <figure>
+      <img src="/wizard/how/real-page.jpg" width="960" height="540" loading="lazy" alt="The real Second Shift page: board G7 is picked and its job is running, and next to it is board 7's camera picture of an open box with two white mugs inside.">
+      <figcaption>The real Second Shift page during this job: board 7 picked and running, and its camera picture.</figcaption>
+    </figure>
+  </div>
+
+  <div class="hw">
+    <h3>2. Kiro writes the task.</h3>
+    <p>job-planner, a Kiro agent, reads the words and what the picked board has (its senses, its lamp, its voice, the shared camera) and writes one task for the board. You read it before anything starts.</p>
+    <p>The plan it wrote:</p>
+    <p class="said">“I will ask Kiro's eyes every few seconds how many mugs are in the open box, say 'Two mugs, good to ship.' at two, and warn you if the flap closes or a hand lands on it with only one.”</p>
+  </div>
+
+  <div class="hw">
+    <h3>3. Kiro builds the program.</h3>
+    <p>job-builder, a second Kiro agent, writes a small program for the board's job and a test for it, and starts it. For this job that took about 40 seconds from Start to running. A short piece of the program it wrote:</p>
+<pre class="code">Q_COUNT = "How many mugs are inside the open box? Answer with one number first."
+
+if c == 2 and self.announced != 2:
+    self.announced = 2
+    log("two mugs twice in a row -&gt; say good to ship")
+    self.lamp("#00ff00", 5)
+    self.say("Two mugs, good to ship.")</pre>
+    <p class="k">The program only speaks after the same count comes twice in a row, so one wrong look does not make it speak.</p>
+  </div>
+
+  <div class="hw">
+    <h3>4. The board looks.</h3>
+    <p>Every few seconds the program takes the picture from board 7's camera and asks Kiro's eyes the question. Kiro's eyes answer in words, and the program reads the number.</p>
+    <div class="pair">
+      <div class="hw">
+        <figure><img src="/wizard/how/mug-one.jpg" width="692" height="516" loading="lazy" alt="Board 7's camera, looking down into an open box: one white mug inside, and a hand holding a second white mug above the box."></figure>
+        <span class="eyes">Kiro's eyes</span>
+        <p>“1. I see one white mug inside the open box, and a person is holding a second mug above it, so that one is not in the box.”</p>
+      </div>
+      <div class="hw">
+        <figure><img src="/wizard/how/mug-two.jpg" width="692" height="516" loading="lazy" alt="Board 7's camera, looking down into the open box: two white mugs, each in its own section."></figure>
+        <span class="eyes">Kiro's eyes</span>
+        <p>“Two! I see two white mugs sitting in the open box, each in its own little section.”</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="hw">
+    <h3>5. The board speaks.</h3>
+    <p>After two answers of two in a row, the board said, in its own voice in the room:</p>
+    <p class="speaks">“Two mugs, good to ship.”</p>
+  </div>
+
+  <div class="hw">
+    <h3>What does what</h3>
+    <dl class="who">
+      <dt>The board (an Intel Galileo from 2013)</dt>
+      <dd>Supplies the camera picture, has its own lamp on the LED strip and its own voice.</dd>
+      <dt>Kiro's eyes</dt>
+      <dd>A Kiro agent on the PC next to the boards. It looks at each picture and answers in words.</dd>
+      <dt>job-planner and job-builder</dt>
+      <dd>The two Kiro agents that write the task and the program.</dd>
+      <dt>You</dt>
+      <dd>Say the need, read the task, press Start. You can stop a job at any time.</dd>
+    </dl>
+  </div>
+
+  <div class="notshown k">
+    <h3>What this run did not show</h3>
+    <ul>
+      <li>The “only one mug” warning is in the program, but in this run the second mug went in before the flap was shut, so the board did not give it.</li>
+      <li>A first version of this job counted with an object detector and got the count wrong. This is the second version, which asks Kiro's eyes.</li>
+    </ul>
+  </div>
 </section>
 </main>
 

@@ -24,7 +24,7 @@ const EVIDENCE = join(ROOT, 'docs/evidence');
 const SRC = { boards: 'wizard-boards-2026-12-04.json', job: 'wizard-job-2026-12-03.json', run: 'serenade-run-2026-12-03.jsonl', rack: 'rack-state-snapshot.json' };
 const PUBLISH = { boards: 'wizard-boards.json', job: 'wizard-job.json', run: 'serenade-run.jsonl', rack: 'rack-state.json' };   // in evidence/
 // R17: the film, embedded on top of the mirror's landing page
-const FILM = { id: '8WKvEifGa5A', url: 'https://youtu.be/8WKvEifGa5A' };
+const FILM = { id: 'NaiLgnlj2S4', url: 'https://youtu.be/NaiLgnlj2S4' };
 const FILM_HTML = '<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/' + FILM.id + '" title="Serenade for the Abandoned, the film" ' +
   'allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe></div>\n' +
   '  <p class="watch"><a href="' + FILM.url + '">Watch on YouTube</a></p>\n';
@@ -139,7 +139,9 @@ const PAGE_COPIES = [
   // saved on /serenade/ (kept by the concert gateway) and the recorded runs; the older tracks of web/mystery/play/ are
   // not on the mirror any more, except what the Kiro Crew concert page (play/concert/) loads.
   { out: 'play/index.html', page: 'deploy/pages/play/index.html' },
-  // the wizard: a step-by-step preview page of its own (deploy/pages/wizard/index.html), not a copy of the real one
+  // the wizard: a step-by-step preview page of its own (deploy/pages/wizard/index.html), not a copy of the real one.
+  // Its "How it works" pictures (deploy/pages/wizard/how/*.jpg) go with it as files beside the page, to wizard/how/;
+  // the page names them by absolute path, so the broken-links check below finds each one in the output (R28).
   { out: 'wizard/index.html', page: 'deploy/pages/wizard/index.html' },
   // the film, both cuts (subtitles, voice), 720p copies under the 25 MiB limit (owner, Dec 4)
   { out: 'kiro-concerto/index.html', page: 'deploy/pages/kiro-concerto/index.html' },
