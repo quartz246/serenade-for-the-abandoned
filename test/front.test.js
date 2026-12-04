@@ -353,7 +353,8 @@ test('front page has the service section, the row, the legend and the front.js l
   assert.ok(svc.includes("Pick one board or several and say what you need, in plain words. Kiro writes a task for each board. You read the tasks and press Start. Then Kiro builds and tests the program and starts it as that board's job."));
   assert.ok(svc.includes("The program runs on the PC the boards are connected to. It works through that board's own organ (the name on its tile), its lamp, its voice and board 7's camera. The concert is one such job."));
   assert.match(svc, /<div[^>]*id="boards"[^>]*role="group"[^>]*aria-label="The seven boards, G1 to G7"/);
-  assert.ok(svc.includes('real: the board answers on the network. sim: only drawn on the screen. not answering: it is quiet right now. not known: nobody could check.'));
+  // task 14 (R11 changed): the legend says what a sim board is
+  assert.ok(svc.includes('real: the board answers on the network. sim: a simulated board on this computer, running the real board program. not answering: it is quiet right now. not known: nobody could check.'));
   assert.ok(svc.includes('<a class="btn" id="wiz" href="/wizard">Open the wizard</a>'));
   assert.equal(index.split('href="/wizard"').length - 1, 1);
   assert.equal(index.split('<script src="/front.js" defer></script>').length - 1, 1);
@@ -1178,8 +1179,41 @@ test('front page asks for no icon file and still has no external address', () =>
   assert.ok(!/(src|href)="http/.test(index));
 });
 
-test('front page: the spring gauge has a 1 px edge in the line colour and is 10 px high', () => {
+test('front page: the spring gauge has a 1 px edge and is 10 px high', () => {
   const rule = /\.gauge \{([^}]*)\}/.exec(index)[1];
   assert.match(rule, /height: 10px/);
-  assert.match(rule, /border: 1px solid var\(--line\)/);
+  // task 14: the edge takes the dim colour; the line colour did not show on the panel
+  assert.match(rule, /border: 1px solid var\(--dim\)/);
+});
+
+// ---- Task 14: the legend says what "sim" is; the gauge and the camera words (R11, R12, R13) ----
+const ROW_LEGEND = 'real: the board answers on the network. sim: a simulated board on this computer, running the real board program. not answering: it is quiet right now. not known: nobody could check.';
+
+test('front page: the row legend has R11\'s new words, and the old sim words are gone', () => {
+  const at = index.indexOf('<section class="svc" id="service">');
+  const svc = index.slice(at, index.indexOf('</section>', at));
+  assert.ok(svc.includes('<p class="legend">' + ROW_LEGEND + '</p>'));
+  assert.equal(index.split(ROW_LEGEND).length - 1, 1, 'the legend once');
+  assert.ok(!index.includes('only drawn on the screen'));
+});
+
+test('front page: the gauge edge is 1 px in the dim colour, 10 px high, with the amber fill', () => {
+  const rules = index.match(/(^|\n)\.gauge \{[^}]*\}/g) || [];
+  assert.equal(rules.length, 1, 'one .gauge rule');
+  const rule = rules[0];
+  assert.match(rule, /height: 10px/);
+  assert.match(rule, /border: 1px solid var\(--dim\)/);
+  assert.ok(!/var\(--line\)/.test(rule), 'no line colour on the gauge');
+  assert.match(index, /\.gauge i \{[^}]*background: var\(--gold\)/);
+  assert.match(index, /--gold:#e8c27a/);
+});
+
+test('front page: an empty #camMsg takes no room', () => {
+  const m = /#camMsg:empty \{([^}]*)\}/.exec(index);
+  assert.ok(m, 'a #camMsg:empty rule');
+  const rule = m[1];
+  const gone = /display: none/.test(rule) || (/min-height: 0/.test(rule) && /(^|[;\s])margin: 0(;|\s|$)/.test(rule));
+  assert.ok(gone, 'display none, or no height and no margin');
+  // the rest of the camera words keep their look
+  assert.match(index, /#camMsg \{ color: var\(--dim\); font-size: 15px; min-height: 1\.55em; \}/);
 });

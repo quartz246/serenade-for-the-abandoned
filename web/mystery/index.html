@@ -52,7 +52,7 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--gold); outline-
 .wizmsg { display: block; min-height: 52px; padding: 12px 16px; color: var(--gold); background: var(--panel); border: 1px dashed var(--dim); }
 .svc h3 { font-family: 'VT323', ui-monospace, monospace; font-weight: 400; font-size: 26px; line-height: 1.1; color: var(--teal); margin: 22px 0 8px; }
 .hubmsg { color: var(--gold); background: var(--panel); border: 1px dashed var(--dim); padding: 8px 14px; }
-.gauge { height: 10px; background: var(--panel); border: 1px solid var(--line); margin: 0 0 12px; overflow: hidden; }
+.gauge { height: 10px; background: var(--panel); border: 1px solid var(--dim); margin: 0 0 12px; overflow: hidden; }
 .gauge i { display: block; height: 100%; width: 0; background: var(--gold); }
 .svc .played { color: var(--dim); font-size: 15px; }
 .jobs, .journal { list-style: none; padding: 0; margin: 0 0 12px; }
@@ -71,6 +71,7 @@ button.btn { text-align: left; cursor: pointer; }
 #cam:empty { display: none; }
 #cam img { display: block; width: 100%; height: 100%; object-fit: contain; }
 #camMsg { color: var(--dim); font-size: 15px; min-height: 1.55em; }
+#camMsg:empty { min-height: 0; margin: 0; }
 </style>
 </head>
 <body>
@@ -102,7 +103,7 @@ button.btn { text-align: left; cursor: pointer; }
     <p>Pick one board or several and say what you need, in plain words. Kiro writes a task for each board. You read the tasks and press Start. Then Kiro builds and tests the program and starts it as that board's job.</p>
     <p>The program runs on the PC the boards are connected to. It works through that board's own organ (the name on its tile), its lamp, its voice and board 7's camera. The concert is one such job.</p>
     <div class="row" id="boards" role="group" aria-label="The seven boards, G1 to G7"></div>
-    <p class="legend">real: the board answers on the network. sim: only drawn on the screen. not answering: it is quiet right now. not known: nobody could check.</p>
+    <p class="legend">real: the board answers on the network. sim: a simulated board on this computer, running the real board program. not answering: it is quiet right now. not known: nobody could check.</p>
     <p class="wizline" aria-live="polite"><a class="btn" id="wiz" href="/wizard">Open the wizard</a></p>
   </section>
 
