@@ -410,7 +410,7 @@ test('journal: newest first and capped, who and to, the box, other names, no tex
   assert.equal(all.length, 6, 'the entry with no text is left out');
   assert.deepEqual(all.map((e) => e.text), ['Please. Wind me.', 'Hello from Kiro.', 'Asleep now.',
     'All seven of us are awake. We are singing for you.', 'Everyone, the waltz reaches me thin.', 'Light, the key turns.']);
-  assert.deepEqual(all[5], { who: 'G2 heart', to: 'G3 light', text: 'Light, the key turns.', age: '1 min ago', kind: 'note', color: '#ff4d6d' });
+  assert.deepEqual(all[5], { who: 'G2 heart', to: 'G3 light', text: 'Light, the key turns.', age: '1 min ago', kind: 'note', tag: 'note', color: '#ff4d6d' });
   assert.equal(all[4].who, 'G6 ears');
   assert.equal(all[4].to, '', 'the last organ in the chain has no next');
   assert.equal(all[4].color, null, 'a colour that is not #rrggbb is dropped');
@@ -532,7 +532,8 @@ test('mount: the work section fills from a good state, empties when the hub stop
   assert.equal(e.played.textContent, 'Played 10 times since the hub last started.');
   assert.equal(e.awake.textContent, 'Awake now: heart, light (2 of 7)');
   assert.equal(e.journal.children.length, 2);
-  const [newest, older] = e.journal.children;
+  // task 13 (R12 changed): the journal shows the hub's entries oldest first
+  const [older, newest] = e.journal.children;
   assert.equal(newest.className, 'dim');
   assert.match(newest.textContent, /G6 ears/);
   assert.match(newest.textContent, /just now/);
@@ -612,7 +613,8 @@ test('front page has the work section after the service section', () => {
   assert.match(work, /<h3>What the boards are writing<\/h3>/);
   assert.ok(work.indexOf('id="jobs"') > work.indexOf('<h3>Jobs</h3>'));
   assert.ok(work.indexOf('id="journal"') > work.indexOf('<h3>What the boards are writing</h3>'));
-  assert.ok(work.includes('The boards write these notes when someone winds the music box. Each note is written by Kiro for that board.'));
+  // task 13 (R12 changed): the old closing line gave way to the kind legend
+  assert.ok(work.includes("note: written by that board's agent for the next board."));
   assert.ok(!work.includes('href='), 'the work section has no link in the HTML');
 });
 
@@ -997,7 +999,9 @@ test('front page has the camera block, hidden, inside #work, with its words and 
   const work = index.slice(at, index.indexOf('</section>', at));
   const boxAt = work.indexOf('<div id="camBox" hidden>');
   assert.ok(boxAt > 0, '#camBox with hidden inside #work');
-  assert.ok(boxAt > work.indexOf('<p class="close">'), 'after the journal closing line');
+  // task 13 (R13): the camera block sits after the jobs and before the journal
+  assert.ok(boxAt > work.indexOf('id="jobs"') && work.indexOf('id="jobs"') > 0, 'after the jobs');
+  assert.ok(boxAt < work.indexOf('id="journal"'), 'before the journal');
   const box = work.slice(boxAt);
   assert.match(box, /<h3>Board 7's camera<\/h3>/);
   assert.ok(box.includes("Board 7 has a camera, and every board's job can use it. The page asks for no picture until you press the button."));
@@ -1009,4 +1013,173 @@ test('front page has the camera block, hidden, inside #work, with its words and 
   assert.ok(!/<img\b/i.test(index));
   assert.match(index, /aspect-ratio: 4 \/ 3/);
   assert.match(index, /button:focus-visible/);
+});
+
+// ---- Task 13: after the browser check (R7, R12, R13, R16) ----
+const LEGEND = "note: written by that board's agent for the next board. The agents think with Kiro; if a Kiro call fails, Claude writes that note, and when no model answers, as in a copy run offline, the hub uses a built-in line. fixed line: the same words every time, from the steering file. spoken: a line a board says aloud, to answer someone in the room or as part of its job.";
+
+test('kindWords: note, fixed line, spoken, and nothing for any other kind', () => {
+  const F = loadFront();
+  assert.equal(typeof F.kindWords, 'function');
+  assert.equal(F.kindWords('note'), 'note');
+  for (const k of ['sleep', 'low', 'zero', 'full', 'anyone', 'kill', 'revive']) assert.equal(F.kindWords(k), 'fixed line', k);
+  assert.equal(F.kindWords('talk'), 'spoken');
+  for (const k of ['say', 'wake', '', 'Note', 'toString', 'hasOwnProperty', '__proto__']) assert.equal(F.kindWords(k), '', k);
+  for (const bad of [null, undefined, 1, true, {}, ['note']]) assert.equal(F.kindWords(bad), '', String(bad));
+});
+
+test('journal: each entry carries its kind words as tag, and the cap defaults to 14', () => {
+  const F = loadFront();
+  const kinds = ['note', 'sleep', 'full', 'talk', 'say', 'kill', 'revive', 'low', 'zero', 'anyone', undefined];
+  const log = kinds.map((kind, i) => ({ at: 1000 * (i + 1), kind, from: 'heart', text: 't' + i }));
+  const byText = {};
+  for (const e of Array.from(F.journal(workState({ log }), 20))) byText[e.text] = e.tag;
+  assert.deepEqual(byText, { t0: 'note', t1: 'fixed line', t2: 'fixed line', t3: 'spoken', t4: '', t5: 'fixed line', t6: 'fixed line',
+    t7: 'fixed line', t8: 'fixed line', t9: 'fixed line', t10: '' });
+  const many = Array.from({ length: 20 }, (_, i) => ({ at: 1000 * (i + 1), kind: 'note', from: 'heart', text: 'n' + i }));
+  assert.equal(F.journal(workState({ log: many })).length, 14);
+  assert.equal(F.journal(workState({ log: many }), 3).length, 3);
+});
+
+const headText = (li) => li.children[0].children.map((c) => c._text).join('');
+const kindSpan = (li) => li.children[0].children.find((c) => c.className === 'kind') || null;
+
+test('mount: #journal shows each entry\'s kind after who and to and before the age; fixed lines are dim', async () => {
+  const F = loadFront();
+  const page = fakeWorkPage();
+  const H = 3600000;
+  const log = [
+    { at: 1000, kind: 'note', from: 'heart', text: 'Light, the key is warm.' },
+    { at: 2000, kind: 'talk', from: 'voice', text: 'Hello, you in the blue coat.' },
+    { at: 3000, kind: 'say', from: 'eyes', text: 'Something else.' },
+    { at: 4000, kind: 'full', from: null, text: 'All seven of us are awake. We are singing for you.' },
+    { at: 5000, kind: 'sleep', from: 'ears', text: 'The music is too far away now.' },
+  ];
+  const f = fakeEnv({ document: page.document }, { [STATE]: { status: 200, body: workState({ log, serverNow: 5000 + H }) }, [JOBS]: { status: 200, body: { boards: jobRow() } } });
+  F.mount(f.env);
+  await settle();
+  const items = page.els.journal.children;
+  assert.equal(items.length, 5);
+  const [note, talk, say, full, sleep] = items;
+  assert.equal(headText(note), 'G2 heart \u2192 G3 light \u00b7 note \u00b7 1 h ago');
+  assert.equal(headText(talk), 'G4 voice \u00b7 spoken \u00b7 1 h ago');
+  assert.equal(headText(say), 'G5 eyes \u00b7 1 h ago');
+  assert.equal(kindSpan(say), null, 'a kind with no words shows none');
+  assert.equal(headText(full), 'the box \u00b7 fixed line \u00b7 1 h ago');
+  assert.equal(headText(sleep), 'G6 ears \u00b7 fixed line \u00b7 1 h ago');
+  assert.equal(note.className, '');
+  assert.equal(talk.className, '');
+  assert.equal(say.className, '');
+  assert.equal(full.className, 'dim');
+  assert.equal(sleep.className, 'dim');
+  assert.doesNotMatch(page.els.journal.textContent, /written by/i, 'no entry says who wrote it');
+});
+
+test('mount: #journal shows all 14 entries the hub keeps, oldest first', async () => {
+  const F = loadFront();
+  const page = fakeWorkPage();
+  // the hub appends, so its own order is oldest first; the last six are the run-down
+  const log = Array.from({ length: 14 }, (_, i) => ({ at: 10000 + 1000 * i, kind: i < 8 ? 'note' : 'sleep', from: CHAIN[i % 7], text: 'e' + i }));
+  const f = fakeEnv({ document: page.document }, { [STATE]: { status: 200, body: workState({ log, serverNow: 100000 }) }, [JOBS]: { status: 200, body: { boards: jobRow() } } });
+  F.mount(f.env);
+  await settle();
+  const items = page.els.journal.children;
+  assert.equal(items.length, 14);
+  assert.deepEqual(items.map((li) => li.children[1]._text), log.map((e) => e.text));
+  assert.equal(items.filter((li) => li.className === 'dim').length, 6);
+});
+
+test('front page: the kind legend word for word, the old line gone, and no "written by Kiro"', () => {
+  assert.ok(index.includes(`<p class="legend">${LEGEND}</p>`), 'legend, in the look of the row\'s legend');
+  assert.equal(index.split(LEGEND).length - 1, 1);
+  const at = index.indexOf('<section class="svc" id="work">');
+  const work = index.slice(at, index.indexOf('</section>', at));
+  assert.ok(work.indexOf(LEGEND) > work.indexOf('id="journal"'), 'the legend is under the journal');
+  assert.ok(!index.includes('Each note is written by Kiro for that board.'));
+  for (const [name, src] of [['index.html', index], ['front.js', frontSrc]]) assert.ok(!/written by Kiro/i.test(src), name);
+});
+
+test('front page: the camera block comes after the jobs and before the journal', () => {
+  const jobs = index.indexOf('id="jobs"'), cam = index.indexOf('id="camBox"'), jour = index.indexOf('id="journal"');
+  assert.ok(jobs > 0 && cam > 0 && jour > 0);
+  assert.ok(jobs < cam && cam < jour, 'jobs, then camBox, then journal');
+  assert.ok(cam < index.indexOf('<h3>What the boards are writing</h3>'));
+});
+
+// The page's own inline script, run with node:vm against a fake document and a fake fetch.
+function inlinePage(front) {
+  const el = (tag) => {
+    const e = {
+      tag, id: '', className: '', children: [], parentNode: null, attrs: {}, on: {}, _text: '',
+      get textContent() { return this._text + this.children.map((c) => c.textContent).join(''); },
+      set textContent(v) { this._text = String(v); this.children = []; },
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      appendChild(c) { c.parentNode = this; this.children.push(c); return c; },
+      replaceChild(n, o) { const i = this.children.indexOf(o); assert.ok(i >= 0, 'replaceChild of a child'); n.parentNode = this; o.parentNode = null; this.children[i] = n; return o; },
+      addEventListener(k, f) { (this.on[k] = this.on[k] || []).push(f); },
+    };
+    return e;
+  };
+  const main = el('main');
+  const live = main.appendChild(el('p')); live.id = 'live';
+  const film = main.appendChild(el('div')); film.id = 'film'; film.className = 'film';
+  const card = film.appendChild(el('span')); card.className = 'card'; card._text = 'The film arrives Dec 4';
+  const src = main.appendChild(el('span')); src.id = 'src';
+  const all = () => { const out = []; const walk = (n) => { out.push(n); n.children.forEach(walk); }; walk(main); return out; };
+  const document = {
+    getElementById: (id) => all().find((n) => n.id === id) || null,
+    createElement: (t) => el(t),
+  };
+  const calls = [];
+  const fetch = (url) => {
+    calls.push(url);
+    if (url === '/front.json') return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(front) });
+    return Promise.reject(new Error('down'));
+  };
+  const script = /<script>([\s\S]*?)<\/script>/.exec(index)[1];
+  vm.runInContext(script, vm.createContext({ document, fetch, setInterval: () => 0 }), { filename: 'index.html inline' });
+  return { main, calls, film: () => main.children[1], all };
+}
+
+test('front page: when the film\'s picture cannot load, the card goes back to words and is no link', async () => {
+  const inline = /<script>([\s\S]*?)<\/script>/.exec(index)[1];
+  assert.match(inline, /addEventListener\('error'/);
+  assert.ok(inline.includes('The film is not in this copy of the site.'));
+  const p = inlinePage({ film: '/kiro-concerto/', poster: '/kiro-concerto/poster.jpg', repo: '' });
+  await settle(); await settle();
+  assert.ok(p.calls.includes('/front.json'));
+  const a = p.film();
+  assert.equal(a.tag, 'a');
+  assert.equal(a.href, '/kiro-concerto/');
+  const img = a.children.find((c) => c.tag === 'img');
+  assert.ok(img, 'a picture in the link');
+  assert.equal(img.src, '/kiro-concerto/poster.jpg');
+  assert.equal((img.on.error || []).length, 1, 'one error handler on the picture');
+  img.on.error[0]();
+  const back = p.film();
+  assert.notEqual(back.tag, 'a');
+  assert.equal(back.id, 'film');
+  assert.equal(back.className, 'film');
+  assert.equal(back.textContent, 'The film is not in this copy of the site.');
+  assert.ok(!p.all().some((n) => n.tag === 'a' || n.tag === 'img'), 'no link and no picture left');
+  assert.equal(back.href, undefined);
+
+  // with an empty film the card stays as it is
+  const q = inlinePage({ film: '', poster: '', repo: '' });
+  await settle(); await settle();
+  assert.equal(q.film().tag, 'div');
+  assert.equal(q.film().textContent, 'The film arrives Dec 4');
+  assert.ok(!q.all().some((n) => n.tag === 'a' || n.tag === 'img'));
+});
+
+test('front page asks for no icon file and still has no external address', () => {
+  const head = index.slice(0, index.indexOf('</head>'));
+  assert.ok(head.includes('<link rel="icon" href="data:,">'));
+  assert.ok(!/(src|href)="http/.test(index));
+});
+
+test('front page: the spring gauge has a 1 px edge in the line colour and is 10 px high', () => {
+  const rule = /\.gauge \{([^}]*)\}/.exec(index)[1];
+  assert.match(rule, /height: 10px/);
+  assert.match(rule, /border: 1px solid var\(--line\)/);
 });

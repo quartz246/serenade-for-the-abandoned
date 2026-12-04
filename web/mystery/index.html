@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Serenade for the Abandoned</title>
+<link rel="icon" href="data:,">
 <meta name="description" content="Dead 2013 computers are the bodies of Kiro agents: a wind-up spring decides how long they live, one board sings through its serial port, and Kiro Crew conducts them.">
 <style>
 @font-face { font-family: 'VT323'; src: url(/fonts/vt323.woff2) format('woff2'); font-display: swap; }
@@ -51,7 +52,7 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--gold); outline-
 .wizmsg { display: block; min-height: 52px; padding: 12px 16px; color: var(--gold); background: var(--panel); border: 1px dashed var(--dim); }
 .svc h3 { font-family: 'VT323', ui-monospace, monospace; font-weight: 400; font-size: 26px; line-height: 1.1; color: var(--teal); margin: 22px 0 8px; }
 .hubmsg { color: var(--gold); background: var(--panel); border: 1px dashed var(--dim); padding: 8px 14px; }
-.gauge { height: 12px; background: var(--panel); border: 1px solid var(--line); margin: 0 0 12px; overflow: hidden; }
+.gauge { height: 10px; background: var(--panel); border: 1px solid var(--line); margin: 0 0 12px; overflow: hidden; }
 .gauge i { display: block; height: 100%; width: 0; background: var(--gold); }
 .svc .played { color: var(--dim); font-size: 15px; }
 .jobs, .journal { list-style: none; padding: 0; margin: 0 0 12px; }
@@ -62,7 +63,7 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--gold); outline-
 .journal .who, .journal .to { font-family: 'VT323', ui-monospace, monospace; font-size: 22px; line-height: 1.1; color: var(--fg); }
 .journal .age { color: var(--dim); }
 .journal li.dim .text, .journal li.empty { color: var(--dim); }
-.svc .close { color: var(--dim); font-size: 15px; }
+.journal .kind { color: var(--dim); }
 .svc [hidden] { display: none; }
 button.btn { text-align: left; cursor: pointer; }
 .cambtns { margin: 0 0 12px; }
@@ -114,9 +115,6 @@ button.btn { text-align: left; cursor: pointer; }
     <p id="awake"></p>
     <h3>Jobs</h3>
     <ul class="jobs" id="jobs"></ul>
-    <h3>What the boards are writing</h3>
-    <ol class="journal" id="journal"></ol>
-    <p class="close">The boards write these notes when someone winds the music box. Each note is written by Kiro for that board.</p>
     <div id="camBox" hidden>
       <h3>Board 7's camera</h3>
       <p>Board 7 has a camera, and every board's job can use it. The page asks for no picture until you press the button.</p>
@@ -124,6 +122,9 @@ button.btn { text-align: left; cursor: pointer; }
       <div id="cam"></div>
       <p id="camMsg" role="status" aria-live="polite"></p>
     </div>
+    <h3>What the boards are writing</h3>
+    <ol class="journal" id="journal"></ol>
+    <p class="legend">note: written by that board's agent for the next board. The agents think with Kiro; if a Kiro call fails, Claude writes that note, and when no model answers, as in a copy run offline, the hub uses a built-in line. fixed line: the same words every time, from the steering file. spoken: a line a board says aloud, to answer someone in the room or as part of its job.</p>
   </section>
 </main>
 <script>
@@ -155,6 +156,16 @@ button.btn { text-align: left; cursor: pointer; }
       var play = document.createElement('span');
       play.className = 'play'; play.innerHTML = '&#9654; Watch the film';
       a.appendChild(img); a.appendChild(play);
+      // the film folder is not in the repo: when its picture cannot load, the plain card comes back, with no link
+      img.addEventListener('error', function () {
+        if (!a.parentNode) return;
+        var d = document.createElement('div');
+        d.className = 'film'; d.id = 'film';
+        var card = document.createElement('span');
+        card.className = 'card'; card.textContent = 'The film is not in this copy of the site.';
+        d.appendChild(card);
+        a.parentNode.replaceChild(d, a);
+      });
       old.parentNode.replaceChild(a, old);
     }
     if (c && typeof c.repo === 'string' && /^https?:\/\//.test(c.repo)) {

@@ -114,10 +114,23 @@
     return o && typeof o.board === 'number' ? 'G' + o.board + ' ' + o.organ : name;
   }
 
-  // The entries of log, newest first (by at), at most max: [{who, to, text, age, kind, color}].
+  // R12: an entry's kind in plain words, from kind only. The page never says who wrote one entry:
+  // the hub's log does not say it (a note is Kiro's, Claude's when a Kiro call fails, or a built-in line).
+  var KIND_WORDS = {
+    note: 'note',
+    sleep: 'fixed line', low: 'fixed line', zero: 'fixed line', full: 'fixed line',
+    anyone: 'fixed line', kill: 'fixed line', revive: 'fixed line',
+    talk: 'spoken'
+  };
+  function kindWords(kind) {
+    return typeof kind === 'string' && Object.prototype.hasOwnProperty.call(KIND_WORDS, kind) ? KIND_WORDS[kind] : '';
+  }
+
+  // The entries of log, newest first (by at), at most max (14, as many as the hub keeps):
+  // [{who, to, text, age, kind, tag, color}].
   function journal(hubState, max) {
     if (!goodState(hubState)) return [];
-    var cap = whole(max) ? max : 8;
+    var cap = whole(max) ? max : 14;
     var organs = hubState.organs, chain = hubState.chain, now = hubState.serverNow;
     var list = [];
     for (var i = 0; i < hubState.log.length; i++) {
@@ -143,7 +156,7 @@
         to = organLabel(organs, chain[at + 1]);
       }
       var age = typeof now === 'number' && typeof en.at === 'number' ? ageWords(now - en.at) : '';
-      out.push({ who: who, to: to, text: en.text, age: age, kind: kind, color: o ? color(o.color) : null });
+      out.push({ who: who, to: to, text: en.text, age: age, kind: kind, tag: kindWords(kind), color: o ? color(o.color) : null });
     }
     return out;
   }
@@ -332,7 +345,8 @@
     function drawJournal(s) {
       if (!el.journal) return;
       if (!s) { el.journal.replaceChildren(); return; }
-      var list = journal(s, 8);
+      // everything the hub keeps (14), shown oldest first, as /serenade/ shows it
+      var list = journal(s, 14).slice().reverse();
       if (!list.length) {
         var none = doc.createElement('li');
         none.className = 'empty';
@@ -344,13 +358,14 @@
       for (var i = 0; i < list.length; i++) {
         var en = list[i];
         var li = doc.createElement('li');
-        if (en.kind === 'sleep' || en.kind === 'low' || en.kind === 'zero') li.className = 'dim';
+        if (en.tag === 'fixed line') li.className = 'dim';
         var head = doc.createElement('span');
         head.className = 'head';
         var who = span('who', en.who);
         if (en.color && COLOR.test(en.color)) who.style.color = en.color;
         var parts = [who];
         if (en.to) parts.push(span('to', ' \u2192 ' + en.to));
+        if (en.tag) parts.push(span('kind', ' \u00b7 ' + en.tag));
         if (en.age) parts.push(span('age', ' \u00b7 ' + en.age));
         head.replaceChildren.apply(head, parts);
         li.replaceChildren(head, span('text', en.text));
@@ -567,7 +582,7 @@
 
   root.FrontLive = {
     goodState: goodState, goodRow: goodRow, truthOf: truthOf, jobWords: jobWords, tiles: tiles,
-    ageWords: ageWords, journal: journal, spring: spring, played: played, awake: awake, jobLines: jobLines,
+    ageWords: ageWords, kindWords: kindWords, journal: journal, spring: spring, played: played, awake: awake, jobLines: jobLines,
     sameBytes: sameBytes, camWords: camWords,
     mount: mount
   };
