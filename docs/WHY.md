@@ -4,7 +4,7 @@ This is the one text we use everywhere. It goes word for word at the top of the 
 
 ## Tagline
 
-**We gave seven Intel Galileo boards from 2013 a Kiro agent each and got them singing along with a music box. If old boards can sing, they can do a lot more. Give one a job.**
+**Second Shift takes old boards and gives them a second shift: Kiro agents and Kiro Crew to think with, and senses to work with. Serenade for the Abandoned is our proof of concept: seven Intel Galileo boards from 2013 playing along with a music box. If old boards can sing, they can do a lot more. Give one a job.**
 
 ## Block (89 words)
 

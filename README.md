@@ -1,10 +1,10 @@
 # Second Shift
 
-**We gave seven Intel Galileo boards from 2013 a Kiro agent each and got them singing along with a music box. If old boards can sing, they can do a lot more. Give one a job.**
+**Second Shift takes old boards and gives them a second shift: Kiro agents and Kiro Crew to think with, and senses to work with. Serenade for the Abandoned is our proof of concept: seven Intel Galileo boards from 2013 playing along with a music box. If old boards can sing, they can do a lot more. Give one a job.**
 
 Intel promised 50,000 of these boards to universities in 2013, then stopped making them in 2017. The world made 62 million tonnes of e-waste in 2022, and less than a quarter of it was recorded as recycled. We wrote a kit that brings an old Galileo up to date, and we used it on all seven. If you have one in a drawer, the kit is for you. Sources: [docs/WHY.md](docs/WHY.md).
 
-Second Shift puts old boards back to work with Kiro agents. *Serenade for the Abandoned* is the boards' concert and the name of the film.
+*Serenade for the Abandoned* is also the name of the film.
 
 Kiroween 2026 entry, category **Resurrection**.
 

@@ -77,9 +77,9 @@ const mirrorEdits = (awake) => [
     '  main > .kicker { margin-top: 18px; }\n' +
     '  main > h1 { margin-bottom: 14px; }\n' +
     '  main > .video { grid-column: 1; grid-row: 3 / span 3; margin: 0 0 8px; }\n' +
-    '  main > .watch { grid-column: 2; grid-row: 6; margin: 10px 0 0; }\n' +
-    '  main > .tag { grid-column: 2; grid-row: 3; font-size: 21px; margin: 0 0 12px; }\n' +
-    '  main > .why { grid-column: 2; grid-row: 4; font-size: 16px; margin: 0 0 16px; }\n' +
+    '  main > .watch { display: none; }\n' +
+    '  main > .tag { grid-column: 2; grid-row: 3; font-size: 19px; line-height: 1.3; margin: 0 0 10px; }\n' +
+    '  main > .why { grid-column: 2; grid-row: 4; font-size: 15px; line-height: 1.5; margin: 0 0 14px; }\n' +
     '  main > .btns { grid-column: 2; grid-row: 5; gap: 8px; }\n' +
     '  .btn { min-height: 46px; padding: 9px 14px; font-size: 17px; }\n' +
     '  body { padding-bottom: 16px; }\n' +
