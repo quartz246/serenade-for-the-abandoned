@@ -24,7 +24,7 @@ const EVIDENCE = join(ROOT, 'docs/evidence');
 const SRC = { boards: 'wizard-boards-2026-12-04.json', job: 'wizard-job-2026-12-03.json', run: 'serenade-run-2026-12-03.jsonl', rack: 'rack-state-snapshot.json' };
 const PUBLISH = { boards: 'wizard-boards.json', job: 'wizard-job.json', run: 'serenade-run.jsonl', rack: 'rack-state.json' };   // in evidence/
 // R17: the film, embedded on top of the mirror's landing page
-const FILM = { id: 'oVYKeWOa8Xs', url: 'https://youtu.be/oVYKeWOa8Xs' };
+const FILM = { id: '8WKvEifGa5A', url: 'https://youtu.be/8WKvEifGa5A' };
 const FILM_HTML = '<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/' + FILM.id + '" title="Serenade for the Abandoned, the film" ' +
   'allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe></div>\n' +
   '  <p class="watch"><a href="' + FILM.url + '">Watch on YouTube</a></p>\n';

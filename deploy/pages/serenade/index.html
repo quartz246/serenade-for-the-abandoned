@@ -111,7 +111,7 @@ footer { color:var(--faint); font-size:12.5px; padding:4px 0 12px; line-height:1
       <p class="how small" id="tuneby" style="margin:0 0 8px"></p>
       <div class="row"><span>Feel</span><input type="text" id="feel" maxlength="200" aria-label="how the concert should feel, in your own words" placeholder="say how it should feel"><button class="pill" id="ask">Ask Kiro</button></div>
       <p class="how small" id="arr"></p>
-      <div class="row" style="margin-top:8px"><span>Play</span><button class="pill" data-set="owner">six trumpets</button><button class="pill" data-set="orchestra">small orchestra</button><button class="pill" data-set="choir">ghost choir</button></div>
+      <div class="row" style="margin-top:8px"><span>Play</span><button class="pill" data-set="owner">the room's set</button><button class="pill" data-set="trumpets">six trumpets</button><button class="pill" data-set="orchestra">small orchestra</button><button class="pill" data-set="choir">ghost choir</button></div>
       <div id="inst"></div>
       <p class="how small" id="mode"></p>
       <p class="how small" id="made"></p>
@@ -167,7 +167,7 @@ footer { color:var(--faint); font-size:12.5px; padding:4px 0 12px; line-height:1
   const ROLES0 = [{ role: 'trumpet', board: 1, organ: 'lights', default: 'trumpet' }, { role: 'bass', board: 2, organ: 'heart', default: 'sax' }, { role: 'strings', board: 3, organ: 'light', default: 'violin' },
     { role: 'violin', board: 4, organ: 'voice', default: 'violin' }, { role: 'flute', board: 5, organ: 'eyes', default: 'flute' }, { role: 'inner', board: 6, organ: 'ears', default: 'flute2' }];
   const PART = { trumpet: 'the brass line', bass: 'the bass', strings: 'the chords', violin: 'the tune', flute: 'the counter-melody', inner: 'the inner voice' };
-  const SETS = { orchestra: {}, choir: { strings: 'haunt', violin: 'oo', bass: 'hum', flute: 'haunt', trumpet: 'ghostbrass', inner: 'oo' } };
+  const SETS = { orchestra: {}, trumpets: { trumpet: 'trumpet', bass: 'trumpet', strings: 'trumpet', violin: 'trumpet', flute: 'trumpet', inner: 'trumpet' }, choir: { strings: 'haunt', violin: 'oo', bass: 'hum', flute: 'haunt', trumpet: 'ghostbrass', inner: 'oo' } };
 
   // ---------- state ----------
   const ST = { live: false, reach: false, api: '', hello: null, index: null, tunes: [], instruments: [], roles: ROLES0, picks: {}, owner: {}, feel: null, words: '', tune: '', replay: null, useWav: false };

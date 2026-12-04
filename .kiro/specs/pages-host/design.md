@@ -223,7 +223,7 @@ keeps pointing at the tunnel". `--link-base` is gone; nothing is rewritten to an
 
 ## The film (R17)
 
-- Mirror mode: the `<div class="film" id="film">` card is removed (as in R14) and `<div class="video"><iframe …></iframe></div><p class="watch"><a href="https://youtu.be/oVYKeWOa8Xs">Watch on YouTube</a></p>`
+- Mirror mode: the `<div class="film" id="film">` card is removed (as in R14) and `<div class="video"><iframe …></iframe></div><p class="watch"><a href="https://youtu.be/8WKvEifGa5A">Watch on YouTube</a></p>`
   is inserted right after `</h1>`. CSS: `.video { position:relative; aspect-ratio:16/9; width:100% }` and the iframe
   fills it (`position:absolute; inset:0; border:0`). The copied `front.json`: `film` = the YouTube URL, `poster` = "",
   so the landing script's poster card never runs. `_headers` has no CSP, so none is changed.

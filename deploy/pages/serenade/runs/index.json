@@ -221,35 +221,31 @@
   }
  ],
  "ownerPicks": {
-  "trumpet": "trumpet",
-  "bass": "trumpet",
-  "strings": "trumpet",
-  "violin": "trumpet",
-  "flute": "trumpet",
-  "inner": "trumpet"
+  "trumpet": "ghostbrass",
+  "bass": "hum",
+  "strings": "haunt",
+  "violin": "oo",
+  "flute": "flute",
+  "inner": "violin"
  },
  "defaults": {
-  "words": "Old abandoned machines waking up for one last song… then fading softly into eternity.",
+  "words": "A calm, haunting hymn for forgotten machines: distant voices in a vast empty hall, slow and still, one great swell in the middle, then it fades into silence.",
   "feel": {
    "form": [
     "soft",
     "melody",
     "counter",
-    "tutti",
     "grand",
     "breath",
     "soft"
    ],
-   "mute": [],
-   "intensity": 0.8,
+   "intensity": 0.6,
    "style": "legato",
    "harmony": "dark",
-   "reverb": 0.62,
-   "drone": true,
+   "reverb": 0.78,
    "variety": 0.5,
-   "motion": "flowing",
-   "seed": 999327635,
-   "genre": "cinematic"
+   "motion": "still",
+   "seed": 777333
   }
  }
 }

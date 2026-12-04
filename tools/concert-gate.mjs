@@ -32,10 +32,11 @@ export const ROLES = [
   { role: 'trumpet', board: 1, organ: 'lights', default: 'trumpet' }, { role: 'bass', board: 2, organ: 'heart', default: 'sax' },
   { role: 'strings', board: 3, organ: 'light', default: 'violin' }, { role: 'violin', board: 4, organ: 'voice', default: 'violin' },
   { role: 'flute', board: 5, organ: 'eyes', default: 'flute' }, { role: 'inner', board: 6, organ: 'ears', default: 'flute2' }];
-export const DEFAULT_WORDS = 'Old abandoned machines waking up for one last song… then fading softly into eternity.';
-// what the concert-feel Kiro agent wrote for that sentence
-export const DEFAULT_FEEL = { form: ['soft', 'melody', 'counter', 'tutti', 'grand', 'breath', 'soft'], mute: [], intensity: 0.8, style: 'legato',
-  harmony: 'dark', reverb: 0.62, drone: true, variety: 0.5, motion: 'flowing', seed: 999327635, genre: 'cinematic' };
+export const DEFAULT_WORDS = 'A calm, haunting hymn for forgotten machines: distant voices in a vast empty hall, slow and still, one great swell in the middle, then it fades into silence.';
+// what the concert-feel Kiro agent wrote for that sentence (form, intensity, style, harmony, reverb, motion), with a fixed
+// seed and variety so the recorded runs can be made again
+export const DEFAULT_FEEL = { form: ['soft', 'melody', 'counter', 'grand', 'breath', 'soft'], intensity: 0.6, style: 'legato',
+  harmony: 'dark', reverb: 0.78, variety: 0.5, motion: 'still', seed: 777333 };
 const BUILTIN_TUNE = { id: 'waltz', name: 'Our waltz', by: 'written for this project', year: 2026, key: 'A minor', bpm: 128, seconds: 47.5,
   stopAt: 47.5, speed: [[0, 1], [47.5, 1]], license: 'ours', stream: 'web/mystery/play/waltz-steady.mp3' };
 const ORIGINS = [/^https:\/\/serenade-for-the-abandoned\.pages\.dev$/, /^https:\/\/[a-z0-9-]+\.serenade-for-the-abandoned\.pages\.dev$/,
