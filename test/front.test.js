@@ -27,7 +27,7 @@ test('front page has the six buttons in order and no DAEMON', () => {
   }
   const src = index.indexOf('id="src"');
   assert.ok(src > at, 'Source button missing or out of order');
-  assert.match(index, /Source code \(published Dec 4\)/);
+  assert.match(index, /Source code \(not published yet\)/);
   assert.ok(!/daemon/i.test(index), 'page still mentions DAEMON');
 });
 
@@ -76,7 +76,7 @@ test('with an empty film, the front page loads no poster and links no film', () 
     assert.ok(!/poster/i.test(index.replace(/c\.poster|typeof c\.poster|\/\/[^\n]*/g, '')), 'index.html names a poster file');
     assert.ok(!index.includes('/serenade-film-5/'), 'index.html links /serenade-film-5/');
     assert.ok(!/href="\/serenade-film/.test(index));
-    assert.match(index, /The film arrives Dec 4/);
+    assert.match(index, /The film is on its way/);
   }
   // the film card only becomes a link when both fields are set
   assert.match(index, /c\.film && typeof c\.poster === 'string' && c\.poster/);
@@ -1144,7 +1144,7 @@ function inlinePage(front) {
   const main = el('main');
   const live = main.appendChild(el('p')); live.id = 'live';
   const film = main.appendChild(el('div')); film.id = 'film'; film.className = 'film';
-  const card = film.appendChild(el('span')); card.className = 'card'; card._text = 'The film arrives Dec 4';
+  const card = film.appendChild(el('span')); card.className = 'card'; card._text = 'The film is on its way';
   const src = main.appendChild(el('span')); src.id = 'src';
   const all = () => { const out = []; const walk = (n) => { out.push(n); n.children.forEach(walk); }; walk(main); return out; };
   const document = {
@@ -1189,7 +1189,7 @@ test('front page: when the film\'s picture cannot load, the card goes back to wo
   const q = inlinePage({ film: '', poster: '', repo: '' });
   await settle(); await settle();
   assert.equal(q.film().tag, 'div');
-  assert.equal(q.film().textContent, 'The film arrives Dec 4');
+  assert.equal(q.film().textContent, 'The film is on its way');
   assert.ok(!q.all().some((n) => n.tag === 'a' || n.tag === 'img'));
 });
 
@@ -1419,5 +1419,19 @@ test('#built: pictures never wider than the column, and the two wiring pictures 
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   for (const fg of ['dim', 'fg', 'teal', 'gold']) for (const bg of ['bg', 'panel']) {
     assert.ok(ratio(vars[fg], vars[bg]) >= 4.5, `${fg} on ${bg}: ${ratio(vars[fg], vars[bg]).toFixed(2)}`);
+  }
+});
+
+test('no month-and-day date in the text a visitor reads (front, nav, build, kit)', () => {
+  const DATE = /\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{1,2}(?!\d)/;
+  // the pattern itself: it catches the old forms and leaves a bare year alone
+  for (const s of ['lit Dec 1', 'published Dec 4', 'measured, Dec 2 2026', 'on December 2']) assert.match(s, DATE, s);
+  for (const s of ['Dec 2026', 'Intel 2013', 'May contain']) assert.doesNotMatch(s, DATE, s);
+  // code comments are not visitor text
+  const visible = (t) => t.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\w'"])\/\/[^\n]*/gm, '$1');
+  for (const f of ['web/mystery/index.html', 'web/mystery/nav.js', 'web/mystery/build/index.html', 'web/mystery/kit/index.html']) {
+    const lines = visible(read(f)).split('\n');
+    const hits = lines.map((l, i) => [i + 1, l]).filter(([, l]) => DATE.test(l)).map(([n, l]) => `${f}:${n}: ${l.match(DATE)[0]}`);
+    assert.deepEqual(hits, [], `visitor text still holds a date:\n${hits.join('\n')}`);
   }
 });
