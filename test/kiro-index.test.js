@@ -78,6 +78,42 @@ test('parseSummary on an empty or partial summary gives nulls', () => {
   assert.deepEqual(s.tests, { pass: null, fail: null, exit: null });
 });
 
+test('parseSummary reads the new format: Kiro files and other files separately', () => {
+  const s = parseSummary(`# Kiro run: x
+
+- Seconds: 5
+
+## Files Kiro changed
+
+- \`tools/a.mjs\`
+
+## Other changes during the run (not Kiro's)
+
+- \`web/other.html\`
+- \`docs/b.md\`
+
+## npm test
+
+- Pass: 1
+`);
+  assert.deepEqual(s.files, ['tools/a.mjs']);
+  assert.deepEqual(s.other_files, ['web/other.html', 'docs/b.md']);
+  assert.equal(s.tests.pass, 1);
+});
+
+test('parseSummary old formats give files and an empty other_files', () => {
+  assert.deepEqual(parseSummary(SUMMARY).other_files, []);
+  const s = parseSummary('## Files Kiro created\n\n- \`kit/x.js\`\n');
+  assert.deepEqual(s.files, ['kit/x.js']);
+  assert.deepEqual(s.other_files, []);
+});
+
+test('parseSummary with neither heading gives empty files and other_files', () => {
+  const s = parseSummary('# Kiro run: y\n\n- Seconds: 3\n\n## npm test\n\n- Pass: 2\n');
+  assert.deepEqual(s.files, []);
+  assert.deepEqual(s.other_files, []);
+});
+
 const HOME = os.homedir();
 const USER = os.userInfo().username;
 const HOST = os.hostname();

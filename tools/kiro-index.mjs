@@ -54,8 +54,12 @@ export function parseSummary(text) {
   text = String(text || '');
   const field = (name) => { const m = text.match(new RegExp('^- ' + name + ':\\s*(.*)$', 'm')); return m ? m[1].trim() : null; };
   const num = (v) => (v !== null && /^-?\d+$/.test(v) ? Number(v) : null);
-  const files = [];
-  for (const l of section(text, 'files changed')) { const m = l.match(/^- `(.+)`\s*$/); if (m) files.push(m[1]); }
+  const bullets = (head) => { const a = []; for (const l of section(text, head)) { const m = l.match(/^- `(.+)`\s*$/); if (m) a.push(m[1]); } return a; };
+  let files = [];
+  for (const head of ['files kiro changed', 'files changed', 'files kiro created']) {
+    if (section(text, head).length) { files = bullets(head); break; }
+  }
+  const other_files = bullets('other changes during the run');
   const npm = section(text, 'npm test').join('\n').split('```')[0];
   const f2 = (name) => { const m = npm.match(new RegExp('^- ' + name + ':\\s*(\\S+)', 'm')); return m ? num(m[1]) : null; };
   const ticked = [];
@@ -69,7 +73,7 @@ export function parseSummary(text) {
   }
   const start = field('Start \\(UTC\\)');
   return { start, seconds: num(field('Seconds')), exit: num(field('Kiro exit code')),
-    tests: { pass: f2('Pass'), fail: f2('Fail'), exit: f2('Exit code') }, files, ticked };
+    tests: { pass: f2('Pass'), fail: f2('Fail'), exit: f2('Exit code') }, files, other_files, ticked };
 }
 
 const escRe = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -159,7 +163,7 @@ export function build(now = Date.now()) {
     const s = parseSummary(sumText || '');
     const started = s.start || iso(t0);
     const seconds = s.seconds !== null ? s.seconds : running ? Math.max(0, Math.round((now - t0) / 1000)) : null;
-    runs.push({ dir, slug: dir.replace(DIR_RE, '$7'), started, seconds, exit: s.exit, tests: s.tests, files: s.files, ticked: s.ticked, running });
+    runs.push({ dir, slug: dir.replace(DIR_RE, '$7'), started, seconds, exit: s.exit, tests: s.tests, files: s.files, other_files: s.other_files, ticked: s.ticked, running });
     details[dir] = { prompt, summary: sumText || '', output: tailLines(outText, 400).join('\n') };
     if (running) nowList.push({ dir, slug: dir.replace(DIR_RE, '$7'), started, seconds_so_far: seconds, tail: tailLines(outText, 25) });
   }
