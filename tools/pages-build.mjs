@@ -34,7 +34,7 @@ const FILM_CSS = '.video { position: relative; width: 100%; aspect-ratio: 16 / 9
 // R10 R15 R17: the mirror's edits to the landing copies: [file, from, to, count]. Each must match `count` times ('+': at
 // least once), or the build fails. `awake` is the snapshot's count of real boards (R15).
 const mirrorEdits = (awake) => [
-  ['index.html', '>Open the wizard</a>', '>Open the wizard preview</a>', 1],
+  ['index.html', '>Open the wizard</a>', '>Open the Second Shift preview</a>', 1],
   ['index.html', '<p class="legend">real: the board answers on the network. sim: a simulated board on this computer, running the real board program. not answering: it is quiet right now. not known: nobody could check.</p>',
     '<p class="legend">On this copy the board row is a snapshot of the seven boards, not live. real: the board answered on the network when the snapshot was taken.</p>', 1],
   ['index.html', '<h3>Jobs</h3>', '<h3>Jobs (snapshot)</h3>', 1],
@@ -44,7 +44,7 @@ const mirrorEdits = (awake) => [
   ['index.html', "\n    if (n === 0) { live.className = 'live asleep'; live.textContent = 'The rack is off right now (boards off). Winding still works in the simulator.'; return; }", '', 1],
   ['index.html', "' of 7 boards answering on the rack'", "' of 7 boards awake on the rack'", 1],
   ['index.html', 'What the boards are doing right now', 'What the boards do', 2],
-  ['index.html', 'Or tell the kit what you need and get a recipe for one board.', 'Or give a board a job in the <a href="/wizard/">wizard</a>.', 1],
+  ['index.html', 'Or tell the kit what you need and get a recipe for one board.', 'Or give a board a job in <a href="/wizard/">Second Shift</a>.', 1],
   ['index.html', '<h3>What the boards are writing</h3>', '<h3>What the boards are writing</h3>\n    <p class="legend">Written by each board\'s Kiro agent in a real run.</p>', 1],
   ['index.html', "note: written by that board's agent for the next board. The agents think with Kiro; if a Kiro call fails, Claude writes that note, and when no model answers, as in a copy run offline, the hub uses a built-in line. ",
     "note: written by that board's Kiro agent for the next board. ", 1],
@@ -84,7 +84,7 @@ const mirrorEdits = (awake) => [
     '  .btn { min-height: 46px; padding: 9px 14px; font-size: 17px; }\n' +
     '  body { padding-bottom: 16px; }\n' +
     '}\n</style>', 1],  // owner, Dec 4: a "Give a board a job" button with the others, and no wizard block under them
-  ['index.html', '    <li><a class="btn" href="/build/">Build one</a></li>\n', '    <li><a class="btn" href="/wizard/">Give a board a job</a></li>\n    <li><a class="btn" href="/build/">Build one</a></li>\n', 1],
+  ['index.html', '    <li><a class="btn" href="/build/">Build one</a></li>\n', '    <li><a class="btn" href="/wizard/">Second Shift<small>Give a board a job</small></a></li>\n    <li><a class="btn" href="/build/">Build one</a></li>\n', 1],
   ['index.html', '<section class="svc" id="service">', '<section class="svc" id="service" hidden style="display:none">', 1],  ['index.html', '    <li><a class="btn" href="/build/">Build one</a></li>\n', '    <li><a class="btn" href="/kiro-concerto/">Kiro Concerto</a></li>\n    <li><a class="btn" href="/build/">Build one</a></li>\n', 1],
 ];
 // R15: words on copied pages (applied wherever they are; the forbidden-words check catches what is left)
@@ -109,14 +109,6 @@ const BOX_WORDS = /\bmusic box recording\b|\byour (?:music )?box\b|\byour record
 // R20: the copied /play/ pages read naturally without the box's tracks (real build; exact, or the build fails). The cards
 // that play an excluded file are dropped by dropBoxCards in every build.
 const BOX_EDITS = {
-  'play/index.html': [
-    ['<p class="s">The music box recording, then each board\'s part. MusicGen-Melody followed the box\'s melody; Kiro chose each board\'s voice.</p>',
-      '<p class="s">Our own A-minor waltz, on a music box made in code, with the seven boards humming along.</p>', 1],
-    ['<i>The same crew run on video 3\'s waltz (A minor):', '<i>A Kiro Crew run on video 3\'s waltz (A minor):', 1],
-    { span: ['<div id="parts"></div>', ".join('')</script>"], to: '</div>', what: 'nothing (the parts were made from the box recording)' },
-    // the concerts visitors made on /serenade/ (owner, Dec 4: "these get saved, and can be played from hear them")
-    ['with the seven boards humming along.</p>\n', 'with the seven boards humming along.</p>\n' + readFileSync(join(ROOT, 'deploy/pages/play/made.html'), 'utf8'), 1],
-  ],
   'play/concert/index.html': [
     ["get('c') || 'crew-concert'", "get('c') || 'crew-concert-waltz'", 1],
     ["stretches of the box's tune", 'stretches of the waltz', 1],
@@ -143,6 +135,10 @@ const PAGE_COPIES = [
   // the serenade: the concert as it plays now (owner, Dec 4). Live from the room when the concert gateway answers,
   // else a recorded run of the same engine (deploy/pages/serenade/runs/). It keeps the real page's look and its ids.
   { out: 'serenade/index.html', page: 'deploy/pages/serenade/index.html' },
+  // Hear them: a page of its own in the home page's look (deploy/pages/play/index.html). It lists the concerts visitors
+  // saved on /serenade/ (kept by the concert gateway) and the recorded runs; the older tracks of web/mystery/play/ are
+  // not on the mirror any more, except what the Kiro Crew concert page (play/concert/) loads.
+  { out: 'play/index.html', page: 'deploy/pages/play/index.html' },
   // the wizard: a step-by-step preview page of its own (deploy/pages/wizard/index.html), not a copy of the real one
   { out: 'wizard/index.html', page: 'deploy/pages/wizard/index.html' },
   // the film, both cuts (subtitles, voice), 720p copies under the 25 MiB limit (owner, Dec 4)
@@ -171,7 +167,7 @@ function applyEdits(file, text, list, log, from) {
 // Copied with every file they load or link (static references and the paths their scripts build). /kiro/ is not here: it
 // polls data.json and runs/ (written by tools/kiro-index.mjs, ignored by git), and every run it shows carries its start
 // date (R13). /kit/ needs the rack. Their buttons and nav entries are dropped from the copies.
-const COPY_PAGES = ['build', 'play'];
+const COPY_PAGES = ['build', 'play', 'play/concert'];   // play/concert: the Kiro Crew run with the lamps, linked from /play/ and /serenade/
 const REL_EXT = 'png|jpe?g|gif|svg|webp|ico|stl|mp3|wav|ogg|m4a|mp4|webm|json|jsonl|js|mjs|cjs|css|woff2?|ttf|txt|pdf|html?';
 // The paths the copied pages' scripts build at runtime, read from those scripts (design: "Runtime paths").
 // Each rule: the entry, the template text it stands for, and the paths (relative to the entry's folder).

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createGate, parseWav, wavBytes, halve, toSixteen, cleanFeel, ffmpegAudio, findFfmpeg, DEFAULT_FEEL, DEFAULT_WORDS, ROLES, INSTRUMENTS } from '../tools/concert-gate.mjs';
+import { createGate, parseWav, wavBytes, halve, toSixteen, wavHead, cleanFeel, ffmpegAudio, findFfmpeg, DEFAULT_FEEL, DEFAULT_WORDS, ROLES, INSTRUMENTS } from '../tools/concert-gate.mjs';
 
 const tick = (ms = 2) => new Promise((r) => setTimeout(r, ms));
 const ORIGIN = 'https://serenade-for-the-abandoned.pages.dev';
@@ -31,10 +31,87 @@ function fakeWorker(dirs, clock, o = {}) {
   // 32000 Hz stereo: left = the frame's place in the whole concert, right = minus that
   const pieceWav = (n, frames) => { if (st.corrupt) return Buffer.from('this is not a wav file: only words, long enough to be read as one'); const data = Buffer.alloc(frames * 4); for (let i = 0; i < frames; i++) { const v = n * st.frames + i; data.writeInt16LE(v, i * 4); data.writeInt16LE(-v, i * 4 + 2); } return wavBytes({ channels: 2, rate: 32000, data }); };
   const boards = Object.fromEntries(ROLES.map((r) => [String(r.board), { board: r.board, role: r.role, roles: [r.role], instrument: r.role === 'strings' ? 'haunt' : r.default, colour: '#ffd27a', state: 'silent', level: 0, section: 'tutti', last_render_ms: 806 }]));
-  const handle = async (p, { method = 'GET', body } = {}) => {
+  // ---- a fake LIVE engine, for real-time sessions (the shapes of the worker's /engine/start, feed, set, blocks, debug) ----
+  // The box "plays" while the fed samples are not zero. Beat and key come at 5 s and the loop at 10 s; from 5 s on every
+  // feed plans blocks of 2.5 s (with half a second of tail) until 5 s ahead. After 4 s of silence the box "stopped": the
+  // blocks are cut a quarter of a second after the last sound, and a last chord of 2 s starts there. A block's samples
+  // are 100 x its number (+7 when the strings are on "haunt"), left plus and right minus, so a test can read the mix.
+  const round2 = (x) => Math.round(x * 100) / 100;
+  const ev = (e, kind, data) => { e.events.push({ seq: ++e.seq, time: clock.t / 1000, st: round2(e.t), kind, ...data }); };
+  const playingNow = (e) => e.state === 'drone' || e.state === 'locked';
+  const blockOf = (e, start, dur, section) => {
+    const id = ++e.bid, v = 100 * id + (e.picks.strings === 'haunt' ? 7 : 0), frames = Math.round((dur + 0.5) * 16000), data = Buffer.alloc(frames * 4);
+    for (let i = 0; i < frames; i++) { data.writeInt16LE(v, i * 4); data.writeInt16LE(-v, i * 4 + 2); }
+    const file = path.join(dirs.labDir, `engine-${id % 40}.wav`), b = { id, kind: 'music', start, dur, section, roles: ['strings'], planned_at: e.t, render_ms: 400, notes: { strings: [] }, th: [0, 1], j: 0,
+      env: { 3: Array(Math.round((dur + 0.5) * 10)).fill(0.5) }, fps: 10, tracks: [{ board: 3, role: 'strings', instrument: 'violin', color: '#ff9f1c' }], seconds: dur + 0.5 };
+    e.blocks.push(b);
+    ev(e, 'plan', { block: id, section, roles: ['strings'], start: round2(start), dur: round2(dur), lead: round2(start - e.t), n_lines: 3, free: false });
+    const ready = () => { fs.writeFileSync(file, wavBytes({ channels: 2, rate: 16000, data })); b.path = file; ev(e, 'render', { block: id, ms: 400, n_lines: 3 }); };
+    if (st.slow && st.slow.includes(id)) b.finish = ready; else ready();
+    return b;
+  };
+  const stopBox = (e, T, why) => {
+    e.state = 'ended'; ev(e, 'state', { old: 'locked', new: 'ended' }); ev(e, 'log', { at: round2(T), msg: why }); ev(e, 'stop', { why, at: round2(T) });
+    for (const b of e.blocks) if (b.kind === 'music' && b.start + b.dur > T) b.cut = T;
+    e.blocks.push({ id: ++e.bid, kind: 'cancel', at: T });
+    const id = ++e.bid, v = 100 * id + (e.picks.strings === 'haunt' ? 7 : 0), frames = Math.round(2.5 * 16000), data = Buffer.alloc(frames * 4);
+    for (let i = 0; i < frames; i++) { data.writeInt16LE(v, i * 4); data.writeInt16LE(-v, i * 4 + 2); }
+    const file = path.join(dirs.labDir, `engine-${id % 40}.wav`); fs.writeFileSync(file, wavBytes({ channels: 2, rate: 16000, data }));
+    e.blocks.push({ id, kind: 'music', start: T, dur: 2, path: file, section: 'ending', env: { 3: Array(25).fill(0.8) }, fps: 10, tracks: [{ board: 3, role: 'strings', instrument: 'violin', color: '#ff9f1c' }] });
+    ev(e, 'plan', { block: id, section: 'ending', roles: ['strings'], start: round2(T), dur: 2, lead: 0, n_lines: 0, free: false });
+  };
+  const newEngine = (feel) => { const n = ++st.engines, e = { n, session: path.join(dirs.sessionsDir, `engine-2026010${n}-000000.jsonl`), feel: { form: ['soft', 'melody', 'counter'], genre: 'cinematic', ...feel }, seq: 0, events: [], blocks: [],
+    bid: 0, t: 0, state: 'listening', lastSound: null, planEnd: null, picks: {}, dropped: 0, feeds: [] }; ev(e, 'feel', { feel: e.feel }); return e; };
+  st.engines = 0; st.eng = null;
+  st.ownerStart = () => { st.eng = newEngine({ seed: 424242 }); ev(st.eng, 'feed', { chunk_t: 0, chunk_s: 2.5, heard: 3, new_notes: 3, notes_10s: 3 }); return st.eng; };   // the owner presses start on his own page
+  const liveBoards = (e) => Object.fromEntries(ROLES.map((r) => [String(r.board), { board: r.board, role: r.role, roles: [r.role], instrument: e.picks[r.role] || r.default, colour: '#ff9f1c', state: 'silent', level: 0 }]));
+  const handle = async (p, { method = 'GET', body, raw } = {}) => {
     st.calls.push(method + ' ' + p);
     if (st.down) throw new Error('down');
     const u = new URL(p, 'http://w'), id = u.searchParams.get('id');
+    if (u.pathname === '/engine/start') { st.eng = newEngine((body && body.feel) || {}); return { state: 'listening', now: 0, feel: st.eng.feel }; }
+    if (st.eng && !id) {
+      const e = st.eng;
+      if (u.pathname === '/engine/debug') { const after = +u.searchParams.get('after') || 0; return { engine: { state: e.state, now: e.t, session: e.session, feel: e.feel, dropped: e.dropped, queued_blocks: e.blocks.filter((b) => b.kind === 'music' && !b.dropped && !b.path).length },
+        events: e.events.filter((x) => x.seq > after), seq: e.seq, boards: liveBoards(e) }; }
+      if (u.pathname === '/engine/set') {
+        st.sets.push(body.instruments); e.sets = (e.sets || 0) + 1;
+        for (const [r, i] of Object.entries(body.instruments || {})) { if (i) e.picks[r] = i; else delete e.picks[r]; }
+        ev(e, 'steer', { set: body });
+        if (body.end && playingNow(e)) stopBox(e, e.t + 0.3, 'asked to end');
+        return { state: e.state };
+      }
+      if (u.pathname === '/engine/feed') {
+        const w = parseWav(raw), fb = w.channels * 2, frames = w.data.length / fb, t0 = +u.searchParams.get('t'), seconds = frames / w.rate;
+        e.feeds.push({ t: t0, seconds: round2(seconds), wall: clock.t, rate: w.rate });
+        for (let i = frames - 1; i >= 0; i--) if (w.data.readInt16LE(i * fb) !== 0) { e.lastSound = t0 + (i + 1) / w.rate; break; }
+        e.t = t0 + seconds;
+        ev(e, 'feed', { chunk_t: t0, chunk_s: round2(seconds), rms: 0.1, heard: 9, new_notes: 4, notes_10s: 8, detect_ms: 50 });
+        if (e.state === 'listening' && e.t >= 5 && e.lastSound !== null) { ev(e, 'key', { key: 'A minor', notes: 12 }); ev(e, 'beat', { bpm: 120, fit: 0.9, period: 0.5 }); e.state = 'drone'; ev(e, 'state', { old: 'listening', new: 'drone' }); ev(e, 'log', { at: round2(e.t), msg: 'beat and key found: the drone starts' }); }
+        if (e.state === 'drone' && e.t >= 10) { e.state = 'locked'; ev(e, 'state', { old: 'drone', new: 'locked' }); ev(e, 'log', { at: round2(e.t), msg: 'loop found: 5.00 s, 120 bpm, 3/4, A minor' }); }
+        if (playingNow(e)) {
+          const planAhead = () => { while (e.planEnd - e.t < 5) { blockOf(e, e.planEnd, 2.5, e.state === 'locked' ? 'tutti' : 'drone'); e.planEnd += 2.5; } };
+          if (e.planEnd === null) e.planEnd = e.t + 3.5;
+          planAhead();
+          if (st.dropAtFeed === e.feeds.length) {      // the clock moved: the last planned block (not due for 2.5 s) is dropped and planned again
+            const b = e.blocks.filter((x) => x.kind === 'music' && !x.dropped && x.start > e.t + 2.5).pop();
+            if (b) { b.dropped = true; e.dropped++; e.blocks.push({ id: ++e.bid, kind: 'cancel', drop: b.id }); ev(e, 'drop', { blocks: [b.id], first_start: round2(b.start), why: 'the clock moved more than 40 ms' }); e.planEnd = b.start; planAhead(); }
+          }
+          if (e.lastSound !== null && e.t - e.lastSound >= 4) stopBox(e, e.lastSound + 0.25, 'the box stopped');
+        }
+        return { state: e.state, now: e.t };
+      }
+      if (u.pathname === '/engine/blocks') {
+        const after = +u.searchParams.get('after') || 0, out = [];
+        for (const b of e.blocks) {
+          if (b.id <= after) continue;
+          if (b.dropped && b.kind === 'music') continue;
+          if (b.kind === 'music' && !b.path) break;
+          out.push(Object.fromEntries(Object.entries(b).filter(([k]) => !['notes', 'th', 'marks', 'j', 'finish'].includes(k))));
+        }
+        return out;
+      }
+    }
     if (u.pathname === '/engine/debug' && !id) return { engine: { state: st.live.state }, events: st.live.events, seq: st.live.events.length, boards: {} };
     if (u.pathname === '/engine/set') { st.sets.push(body.instruments); st.live.events.push({ seq: st.live.events.length + 1, time: clock.t / 1000, kind: 'steer', set: body }); return { state: 'listening' }; }
     if (u.pathname === '/engine/rehearse') {
@@ -86,7 +163,14 @@ function world(o = {}) {
   const gate = createGate({ ...dirs, tunesFile, picksFile, worker: w.handle, lab, lock, audio: o.audio === undefined ? fakeAudio() : o.audio, pollMs: 1, now: () => clock.t, log: (s) => logs.push(s), ...(o.cfg || {}) });
   const call = (method, url, { body, headers = {}, ip = '10.0.0.1' } = {}) => { const u = new URL(url, 'http://x'); return gate.route({ method, path: u.pathname, query: u.searchParams, headers, ip, body: body === undefined ? null : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)) }); };
   const finished = async (id, ms = 4000) => { const t0 = Date.now(); for (;;) { const r = await call('GET', '/api/concert/status?id=' + id); if (r.json.done) return r.json; if (Date.now() - t0 > ms) throw new Error('the concert did not finish'); await tick(); } };
-  const concert = async (body = {}, opt = {}) => { const r = await call('POST', '/api/concert/start', { body: { tune: 'waltz', ...body }, ...opt }); assert.equal(r.status, 200, JSON.stringify(r.json)); return finished(r.json.id); };
+  // one concert, start to finish; the visitor then saves it (opt.save === false: left unsaved), and the status is read again
+  const concert = async (body = {}, opt = {}) => {
+    const r = await call('POST', '/api/concert/start', { body: { tune: 'waltz', ...body }, ...opt }); assert.equal(r.status, 200, JSON.stringify(r.json));
+    const s = await finished(r.json.id);
+    if (opt.save === false || s.error) return s;
+    const k = await call('POST', '/api/concert/save', { body: { id: s.id }, ...opt }); assert.equal(k.status, 200, JSON.stringify(k.json));
+    return finished(r.json.id);
+  };
   return { root, dirs, clock, w, labCalls, labState, lockState, gate, call, finished, concert, logs, picksFile, tunesFile };
 }
 
@@ -266,7 +350,7 @@ test('start: every field is checked before anything reaches the worker', async (
   assert.equal(w.gate.state().runs.size, 0);
 });
 
-test('one concert, start to finish: instruments set and put back, pieces halved and encoded, events and lamps cleaned, kept on disk', async () => {
+test('one concert, start to finish: instruments set and put back, pieces halved and encoded, events and lamps cleaned; kept when the visitor saves it', async () => {
   const w = world();
   const r = await w.call('POST', '/api/concert/start', { body: { tune: 'waltz', instruments: { strings: 'haunt', flute: 'kazoo', drums: 'trumpet', bass: 'sax' }, feel: { genre: 'jazz', intensity: 99, junk: true }, words: 'a secret sentence from the visitor', nowait: true }, headers: { 'CF-Connecting-IP': '203.0.113.9', origin: ORIGIN } });
   assert.equal(r.status, 200); assert.equal(r.headers['access-control-allow-origin'], ORIGIN);
@@ -297,7 +381,20 @@ test('one concert, start to finish: instruments set and put back, pieces halved 
   assert.deepEqual(s.instruments, { trumpet: 'trumpet', bass: 'sax', strings: 'haunt', violin: 'violin', flute: 'flute', inner: 'flute2' });
   assert.equal(s.feel.genre, 'cinematic');                                         // the feel the engine says it used
   assert.deepEqual(s.render, { ms: 0, seconds: Math.round((32 + 32 + 27) / 16000 * 100) / 100 });
-  assert.deepEqual([s.n, s.audio], [1, `audio/${id}.mp3`]);
+  // not kept yet: no number, not in the list (the visitor has not pressed Save)
+  assert.deepEqual([s.n, s.audio], [undefined, undefined]);
+  assert.deepEqual((await w.call('GET', '/api/concert/list')).json.concerts, []);
+  assert.equal(fs.existsSync(path.join(w.dirs.dataDir, 'counter.json')), false);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(w.dirs.dataDir, id, 'run.json'), 'utf8')).n, undefined);
+  // Save: a number and a place in the list; saving again changes nothing; a wrong id is unknown
+  for (const bad of [{}, { id: 'bbbbbbbbbbbb' }, { id: '../x' }, { id: 7 }]) assert.equal((await w.call('POST', '/api/concert/save', { body: bad })).status, 404, JSON.stringify(bad));
+  assert.equal((await w.call('GET', '/api/concert/save')).status, 405);
+  const kept = await w.call('POST', '/api/concert/save', { body: { id }, headers: { 'CF-Connecting-IP': '203.0.113.9', origin: ORIGIN } });
+  assert.deepEqual([kept.status, kept.json, kept.headers['access-control-allow-origin']], [200, { id, n: 1, saved: true }, ORIGIN]);
+  assert.deepEqual((await w.call('POST', '/api/concert/save', { body: { id } })).json, { id, n: 1, saved: true });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(w.dirs.dataDir, 'counter.json'), 'utf8')), { n: 1 });
+  const after = (await w.call('GET', `/api/concert/status?id=${id}`)).json;
+  assert.deepEqual([after.n, after.audio], [1, `audio/${id}.mp3`]);
   // paging
   const page = (await w.call('GET', `/api/concert/status?id=${id}&have=2&after=6`)).json;
   assert.deepEqual([page.from, page.total, page.pieces, page.lamps.length], [2, 3, [`piece/${id}/2.flac`], 1]); assert.deepEqual(page.events.map((e) => e.seq), [7, 10, 11]);
@@ -326,7 +423,8 @@ test('one concert, start to finish: instruments set and put back, pieces halved 
   // the visitor's sentence and address are nowhere: not in an answer, not on disk, not in the log
   const everything = JSON.stringify([s, list, w.logs]) + fs.readFileSync(path.join(dir, 'run.json'), 'utf8');
   for (const secret of ['secret sentence', '203.0.113.9', w.root]) assert.ok(!everything.includes(secret), secret);
-  assert.equal(w.logs.length, 2); assert.match(w.logs[0], /^start id=[a-f0-9]{12} tune=waltz visitor=[a-f0-9]{8} .*words=34/); assert.match(w.logs[1], /^finish id=[a-f0-9]{12} tune=waltz ok pieces=3 .* n=1$/);
+  assert.equal(w.logs.length, 3); assert.match(w.logs[0], /^start id=[a-f0-9]{12} tune=waltz visitor=[a-f0-9]{8} .*words=34/); assert.match(w.logs[1], /^finish id=[a-f0-9]{12} tune=waltz ok pieces=3 /);
+  assert.match(w.logs[2], /^save id=[a-f0-9]{12} n=1 visitor=[a-f0-9]{8}$/);
 });
 
 test('events come whole from the engine\'s session log even when the polls saw only some', async () => {
@@ -353,6 +451,32 @@ test('a kept concert is still there after a restart: list, status, pieces, and t
   assert.deepEqual((await again.call('GET', '/api/concert/list')).json.concerts.map((c) => c.n), [2, 1]);
   assert.deepEqual((await again.call('GET', '/api/concert/list?limit=1')).json.concerts.map((c) => c.n), [2]);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(w.dirs.dataDir, 'counter.json'), 'utf8')), { n: 2 });
+});
+
+test('an unsaved concert: not listed, heard again for an hour, still there after a restart, then swept; 12 saves an hour for one visitor', async () => {
+  const w = world();
+  const a = await w.concert({}, { save: false });
+  assert.equal(a.n, undefined); assert.deepEqual((await w.call('GET', '/api/concert/list')).json.concerts, []);
+  // a restart: its status and pieces are still there, and it can still be saved
+  const again = world({ root: w.root });
+  const s = (await again.call('GET', '/api/concert/status?id=' + a.id)).json;
+  assert.deepEqual([s.done, s.n, s.pieces.length], [true, undefined, a.pieces.length]);
+  assert.equal((await again.call('GET', `/api/concert/piece/${a.id}/0.flac`)).status, 200);
+  // after an hour the next finished concert sweeps it away
+  again.clock.t += 61 * 60e3;
+  fs.utimesSync(path.join(again.dirs.dataDir, a.id), new Date(Date.now() - 62 * 60e3), new Date(Date.now() - 62 * 60e3));
+  const fresh = world({ root: w.root }); fresh.clock.t = again.clock.t;
+  const b = await fresh.concert({}, { save: false, ip: '10.0.2.1' });
+  assert.equal(fs.existsSync(path.join(fresh.dirs.dataDir, a.id)), false, 'the old unsaved concert is gone');
+  assert.equal((await fresh.call('GET', '/api/concert/status?id=' + a.id)).status, 404);
+  assert.equal((await fresh.call('POST', '/api/concert/save', { body: { id: a.id } })).status, 404);
+  assert.equal(fs.existsSync(path.join(fresh.dirs.dataDir, b.id, 'run.json')), true, 'the new one stays');
+  // the save limit
+  const lim = world();
+  const ids = []; for (let i = 0; i < 13; i++) { ids.push((await lim.concert({}, { save: false, ip: '10.0.3.' + i })).id); lim.clock.t += 1000; }
+  const codes = []; for (const id of ids) codes.push((await lim.call('POST', '/api/concert/save', { body: { id }, ip: '10.0.9.9' })).status);
+  assert.deepEqual(codes, [...Array(12).fill(200), 429]);
+  assert.equal((await lim.call('POST', '/api/concert/save', { body: { id: ids[12] }, ip: '10.0.9.8' })).status, 200, 'another visitor can save it');
 });
 
 test('only the newest concerts are kept', async () => {
@@ -383,7 +507,9 @@ test('one render at a time, two may wait, nowait never waits', async () => {
   assert.equal((await w.call('GET', '/api/concert/status?id=' + c.json.id)).json.started, false);
   w.w.st.hold = false;
   const done = [await w.finished(a.json.id), await w.finished(b.json.id), await w.finished(c.json.id)];
-  assert.deepEqual(done.map((s) => s.n), [1, 2, 3]); assert.equal(w.lockState.max, 1);
+  assert.deepEqual(done.map((s) => [s.done, s.error, s.n]), [[true, undefined, undefined], [true, undefined, undefined], [true, undefined, undefined]]); assert.equal(w.lockState.max, 1);
+  const numbers = []; for (const x of [a, b, c]) numbers.push((await w.call('POST', '/api/concert/save', { body: { id: x.json.id } })).json.n);
+  assert.deepEqual(numbers, [1, 2, 3]);
   assert.equal((await w.call('GET', '/api/concert/hello')).json.busy, 0);
   // each render set the instruments and put the owner's back
   assert.equal(w.w.st.sets.length, 6);
@@ -537,4 +663,272 @@ test('the real ffmpeg: a flac gives back the same samples, the whole concert bec
   assert.deepEqual([back.rate, back.channels], [16000, 2]); assert.ok(back.data.equals(data), 'sample for sample');
   assert.equal(await a.mp3(wav, mp3), true); assert.ok(fs.statSync(mp3).size > 1000);
   assert.equal(await a.flac(path.join(dir, 'missing.wav'), path.join(dir, 'b.flac')), false);
+});
+
+// ---- real-time sessions: a visitor's concert on the worker's live engine (owner, Dec 4: "changing the instrument mid
+// play should update the music played live") ----
+const LIVE_TUNE = { id: 'live', name: 'Live tune', by: 'a test', year: 2026, key: 'A minor', meter: 3, bpm: 120, bars: 8, loopSeconds: 5, seconds: 20, bodySeconds: 8, stopAt: 12.6,
+  speed: [[0, 1], [8, 1], [12, 0.75]], license: 'ours', stream: 'data/box-tunes/live/stream.wav' };
+// A world whose clock moves with the gate's own sleeps, and tunes that are wav files: `sound` seconds of a steady
+// level, then silence. 'live' can be a session; 'phrase' needs the phrase lock and 'mp3' is not a wav, so they cannot.
+function liveWorld(o = {}) {
+  const box = {};
+  const w = world({ ...o, cfg: { pollMs: 100, sleep: async (ms) => { box.w.clock.t += ms; await tick(0); }, ...(o.cfg || {}) } });
+  box.w = w;
+  const stream = (name, seconds, sound) => {
+    const dir = path.join(w.root, 'data/box-tunes', name); fs.mkdirSync(dir, { recursive: true });
+    const data = Buffer.alloc(Math.round(seconds * 32000) * 2); for (let i = 0; i < Math.round(sound * 32000); i++) data.writeInt16LE(8000, i * 2);
+    fs.writeFileSync(path.join(dir, 'stream.wav'), wavBytes({ channels: 1, rate: 32000, data }));
+    return `data/box-tunes/${name}/stream.wav`;
+  };
+  fs.writeFileSync(w.tunesFile, JSON.stringify([{ ...LIVE_TUNE, stream: stream('live', 20, 12) }, { ...LIVE_TUNE, id: 'phrase', noLoop: true }, { ...LIVE_TUNE, id: 'mp3', stream: 'web/mystery/play/waltz-steady.mp3' },
+    { ...LIVE_TUNE, id: 'early', stopAt: 10.9, stream: stream('early', 20, 10.3) }, { ...LIVE_TUNE, id: 'tight', seconds: 12.5, stream: stream('tight', 12.5, 12) }]));
+  const startLive = (body = {}, opt = {}) => w.call('POST', '/api/concert/start', { body: { tune: 'live', realtime: true, nowait: true, ...body }, ...opt });
+  const until = async (f, what, n = 50000) => { for (let i = 0; i < n; i++) { if (await f()) return; await tick(0); } throw new Error('never came: ' + what); };
+  const status = async (id) => (await w.call('GET', '/api/concert/status?id=' + id)).json;
+  // the two samples (left, right) of the concert at second t, read back from its piece ("flac" = four letters and the wav)
+  const sample = (id, t, pieceS = 2) => { const n = Math.floor(t / pieceS + 1e-9), pw = parseWav(fs.readFileSync(path.join(w.dirs.dataDir, id, n + '.flac')).subarray(4)), i = Math.round((t - n * pieceS) * 16000); return [pw.data.readInt16LE(i * 4), pw.data.readInt16LE(i * 4 + 2)]; };
+  return { ...w, startLive, until, status, sample };
+}
+const feedsOf = (e) => e.feeds.map((f) => [f.t, f.seconds, f.wall - e.feeds[0].wall]);
+// the feeds: each [stream second, length, due ms after the first]; a feed is sent within one poll (100 ms here) of its due time
+const assertFeeds = (e, want) => {
+  const got = feedsOf(e);
+  assert.deepEqual(got.map(([t, n]) => [t, n]), want.map(([t, n]) => [t, n]));
+  for (let i = 0; i < want.length; i++) assert.ok(got[i][2] >= want[i][2] && got[i][2] <= want[i][2] + 100, `feed ${i} at ${got[i][2]} ms, due at ${want[i][2]}`);
+};
+
+test('wavHead: only a 16-bit PCM wav at 16, 32 or 48 kHz can be the box of a real-time session', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'concert-gate-head-')), f = (name, buf) => { const p = path.join(dir, name); fs.writeFileSync(p, buf); return p; };
+  assert.deepEqual(wavHead(f('a.wav', wavBytes({ channels: 1, rate: 32000, data: Buffer.alloc(64) }))), { rate: 32000, channels: 1 });
+  assert.deepEqual(wavHead(f('b.wav', wavBytes({ channels: 2, rate: 16000, data: Buffer.alloc(64) }))), { rate: 16000, channels: 2 });
+  assert.equal(wavHead(f('c.wav', wavBytes({ channels: 1, rate: 44100, data: Buffer.alloc(64) }))), null);
+  assert.equal(wavHead(f('d.mp3', Buffer.from('the built-in tune, not a wav at all, only words that are long enough'))), null);
+  assert.equal(wavHead(path.join(dir, 'nothing.wav')), null);
+});
+
+test('a real-time session, start to finish: the box is fed in real time one chunk ahead, the pieces are the box and the engine\'s blocks, the stop lands exactly, and it ends as a concert like any other', async () => {
+  const w = liveWorld();
+  assert.deepEqual((await w.call('GET', '/api/concert/hello')).json.realtime, ['live', 'early', 'tight'], 'not the phrase-lock tune, not the mp3');
+  const r = await w.startLive({ instruments: { bass: 'sax', flute: 'kazoo' }, feel: { genre: 'jazz', seed: 77 }, words: 'a secret sentence' }, { headers: { 'CF-Connecting-IP': '203.0.113.9', origin: ORIGIN } });
+  assert.equal(r.status, 200); assert.deepEqual([r.json.realtime, r.json.pieceSeconds, r.json.seconds, r.json.ahead], [true, 2, 28, 0]);
+  const id = r.json.id;
+  // the page can start at once: two pieces are out when only the first chunk has been fed
+  await w.until(async () => (await w.status(id)).total >= 2, 'the first two pieces');
+  assert.equal(w.w.st.eng.feeds.length, 1);
+  let mid = await w.status(id);
+  assert.deepEqual([mid.realtime, mid.pieceSeconds, mid.done, mid.pieces[0], mid.lamps.length], [true, 2, false, `piece/${id}/0.flac`, mid.pieces.length]);
+  // one session at a time: it holds the engine and the GPU lock for the whole concert
+  assert.equal((await w.call('GET', '/api/concert/hello')).json.busy, 1);
+  const other = await w.startLive({}, { ip: '10.0.0.2' });
+  assert.equal(other.status, 429); assert.deepEqual(other.json, { busy: true, limited: true });
+  assert.equal(w.lockState.held, 1);
+  const s = await w.finished(id, 30000);
+  const e = w.w.st.eng;
+  // the worker: a fresh live engine with our feel, the visitor's instruments, the owner's picks back at the end
+  assert.equal(w.w.st.engines, 1); assert.deepEqual([e.feel.genre, e.feel.seed, e.feel.variety], ['jazz', 77, 0.5]);
+  assert.deepEqual(w.w.st.sets, [{ trumpet: null, bass: 'sax', strings: null, violin: null, flute: null, inner: null }, { trumpet: null, bass: null, strings: 'trumpet', violin: 'trumpet', flute: null, inner: null }]);
+  assert.equal(w.w.st.rehearsals.length, 0);
+  // the feed: 2.5 s chunks at the stream's own rate, the first at once, then each when its end is 2.5 s away; the chunk
+  // with the last note (12.0 s) ends half a second after it, and what follows is fed at once until the engine has stopped
+  assertFeeds(e, [[0, 2.5, 0], [2.5, 2.5, 2500], [5, 2.5, 5000], [7.5, 2.5, 7500], [10, 2.5, 10000], [12.5, 2.5, 10000], [15, 2.5, 10000]]);
+  assert.ok(e.feeds.every((f) => f.rate === 32000));
+  assert.equal(w.lockState.held, 0); assert.equal(w.lockState.max, 1);
+  // the answer: 14 pieces of 2 s, the kind of run, no error
+  assert.deepEqual([s.id, s.tune, s.seconds, s.pieceSeconds, s.realtime, s.from, s.total, s.done, s.error], [id, 'live', 28, 2, true, 0, 14, true, undefined]);
+  assert.deepEqual(s.pieces, Array.from({ length: 14 }, (_, n) => `piece/${id}/${n}.flac`));
+  // the sound: the box at the rehearsal's level (0.55), each block at its start with its tail; block 2 is cut where the
+  // box stopped (12.25 s) with half a second of fade, the last chord (block 8) starts there; blocks 3 to 6 never sound
+  assert.deepEqual(w.sample(id, 1.0), [18022, 18022]);                       // the box alone
+  assert.deepEqual(w.sample(id, 9.0), [18122, 17922]);                       // + block 1 (8.5 to 11.5 s)
+  assert.deepEqual(w.sample(id, 11.25), [18322, 17722]);                     // + block 1's tail + block 2
+  assert.deepEqual(w.sample(id, 12.1), [200, -200]);                         // the box is silent, block 2 plays on
+  assert.deepEqual(w.sample(id, 12.5), [900, -900]);                         // block 2 half faded + the last chord
+  assert.deepEqual(w.sample(id, 14.0), [800, -800]);                         // the last chord alone (block 3 would have been here)
+  assert.deepEqual(w.sample(id, 15.0), [0, 0]);
+  assert.deepEqual(w.sample(id, 27.9), [0, 0]);
+  // the lamps: ten a second, from the blocks' own levels
+  assert.equal(s.lamps.length, 14);
+  assert.deepEqual(s.lamps[0], { env: {}, fps: 10, tracks: [] });
+  assert.deepEqual(s.lamps[4], { env: { 3: [0, 0, 0, 0, 0, ...Array(15).fill(0.5)] }, fps: 10, tracks: [{ board: 3, color: '#ff9f1c' }] });
+  assert.deepEqual(s.lamps[6].env[3], [0.5, 0.5, 0.5, ...Array(17).fill(0.8)]);                                       // block 2 until its cut, then the last chord
+  assert.deepEqual(s.lamps[7].env[3], [...Array(8).fill(0.8), ...Array(12).fill(0)]);
+  // the events: the engine's own, the kinds a rehearsal run keeps, no clock time; our own instrument sets are not in it
+  assert.deepEqual([...new Set(s.events.map((x) => x.kind))].sort(), ['beat', 'feed', 'feel', 'key', 'log', 'plan', 'state', 'stop']);
+  assert.ok(s.events.every((x) => !('time' in x))); assert.ok(s.events.every((x, i) => i === 0 || x.seq > s.events[i - 1].seq));
+  assert.deepEqual(s.events.filter((x) => x.kind === 'log').map((x) => x.msg), ['beat and key found: the drone starts', 'loop found: 5.00 s, 120 bpm, 3/4, A minor', 'the box stopped']);
+  assert.deepEqual(s.events.filter((x) => x.kind === 'plan').map((x) => [x.block, x.section, x.start]), [[1, 'drone', 8.5], [2, 'drone', 11], [3, 'tutti', 13.5], [4, 'tutti', 16], [5, 'tutti', 18.5], [6, 'tutti', 21], [8, 'ending', 12.25]]);
+  assert.deepEqual(s.events.find((x) => x.kind === 'stop'), { seq: s.events.find((x) => x.kind === 'stop').seq, st: 17.5, kind: 'stop', why: 'the box stopped', at: 12.25 });
+  // the report: only what a session can measure
+  assert.deepEqual({ ...s.report, ms: 0 }, { seconds: 20, first_board_at: 8.5, first_block_by_role: { strings: 8.5 }, stopped_at: 12.25, late_blocks: 0, dropped_blocks: 0, ms: 0 });
+  assert.ok(s.report.ms >= 10000 && s.report.ms < 14000, 'the session took the concert\'s own time: ' + s.report.ms);
+  assert.equal(s.boards.length, 6); assert.deepEqual(s.instruments, { trumpet: 'trumpet', bass: 'sax', strings: 'violin', violin: 'violin', flute: 'flute', inner: 'flute2' });
+  assert.equal(s.feel.genre, 'jazz'); assert.deepEqual([s.render.seconds, s.render.ms === s.report.ms || s.render.ms >= 10000], [28, true]);
+  // on disk, kept and listed like any concert; a restart still knows its piece length
+  const dir = path.join(w.dirs.dataDir, id);
+  assert.deepEqual(fs.readdirSync(dir).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })), [...Array.from({ length: 14 }, (_, n) => n + '.flac'), 'full.mp3', 'run.json']);
+  assert.deepEqual([s.n, s.audio], [undefined, undefined]);
+  assert.deepEqual((await w.call('POST', '/api/concert/save', { body: { id } })).json, { id, n: 1, saved: true });
+  assert.deepEqual((await w.call('GET', '/api/concert/list')).json.concerts.map((c) => [c.id, c.n, c.tune, c.seconds, c.audio]), [[id, 1, 'live', 28, `audio/${id}.mp3`]]);
+  const again = world({ root: w.root }), back = (await again.call('GET', '/api/concert/status?id=' + id)).json;
+  assert.deepEqual([back.pieceSeconds, back.realtime, back.total, back.n, back.done], [2, true, 14, 1, true]);
+  // the visitor's sentence and address are nowhere
+  const everything = JSON.stringify([s, w.logs]) + fs.readFileSync(path.join(dir, 'run.json'), 'utf8');
+  for (const secret of ['secret sentence', '203.0.113.9', w.root]) assert.ok(!everything.includes(secret), secret);
+  assert.match(w.logs[0], /^start id=[a-f0-9]{12} tune=live .* nowait=true live$/); assert.match(w.logs[1], /^finish id=[a-f0-9]{12} tune=live ok pieces=14 audio=28\.0s render=\d+ms live$/);
+  // our own engine's fresh events are not the owner's concert: the next visitor is let in at once (here a rehearsal run)
+  assert.equal((await w.call('GET', '/api/concert/hello')).json.live, true);
+  const next = await w.call('POST', '/api/concert/start', { body: { tune: 'phrase', nowait: true }, ip: '10.0.0.7' });
+  assert.equal(next.status, 200); assert.equal(next.json.realtime, false);
+  assert.equal((await w.finished(next.json.id)).error, undefined);
+});
+
+test('set: an instrument is changed in the middle of a session: the engine gets it at once, the run notes it, the blocks made after it carry it', async () => {
+  const w = liveWorld();
+  const id = (await w.startLive()).json.id;
+  // when the engine has heard 7.5 s and the gate has seen its second block
+  await w.until(async () => (await w.status(id)).events.some((x) => x.kind === 'plan' && x.block === 2), 'block 2');
+  assert.equal(w.w.st.eng.feeds.length, 3);
+  for (const [body, code] of [[{ id, instruments: { flute: 'kazoo', drums: 'violin' } }, 400], [{ id, instruments: ['haunt'] }, 400], [{ id }, 400], [{ id: 'bbbbbbbbbbbb', instruments: { strings: 'haunt' } }, 404], [{ instruments: { strings: 'haunt' } }, 404]]) {
+    assert.equal((await w.call('POST', '/api/concert/set', { body })).status, code, JSON.stringify(body));
+  }
+  assert.equal((await w.call('GET', '/api/concert/set')).status, 405);
+  const before = w.w.st.sets.length;
+  const k = await w.call('POST', '/api/concert/set', { body: { id, instruments: { strings: 'haunt', flute: 'kazoo', drums: 'violin' } }, headers: { origin: ORIGIN } });
+  assert.deepEqual([k.status, k.json, k.headers['access-control-allow-origin']], [200, { ok: true, heardFrom: 13.5 }, ORIGIN]);   // block 3 is the first one not made yet
+  assert.deepEqual(w.w.st.sets.slice(before), [{ strings: 'haunt' }], 'only the known role and instrument reach the engine');
+  assert.equal(w.w.st.eng.picks.strings, 'haunt');
+  const s = await w.finished(id, 30000);
+  assert.equal(s.error, undefined);
+  // the run's note of it, at the second the engine had heard
+  const steer = s.events.filter((x) => x.kind === 'steer');
+  assert.deepEqual(steer.map(({ seq, ...x }) => x), [{ st: 7.5, kind: 'steer', instruments: { strings: 'haunt' } }]);
+  // the sound: block 2 was made before the change, the last chord (block 8) after it
+  assert.deepEqual(w.sample(id, 12.1), [200, -200]);
+  assert.deepEqual(w.sample(id, 14.0), [807, -807]);
+  // the finished run says the instruments it ended with; the owner's picks are back
+  assert.equal(s.instruments.strings, 'haunt'); assert.equal(s.boards.find((b) => b.role === 'strings').instrument, 'haunt');
+  assert.deepEqual(w.w.st.sets[w.w.st.sets.length - 1], { trumpet: null, bass: null, strings: 'trumpet', violin: 'trumpet', flute: null, inner: null });
+  assert.ok(w.logs.some((l) => /^set id=[a-f0-9]{12} roles=strings n=1 visitor=[a-f0-9]{8}$/.test(l)));
+  // a finished session takes no more changes; neither does a rehearsal run
+  assert.equal((await w.call('POST', '/api/concert/set', { body: { id, instruments: { strings: 'oo' } } })).status, 404);
+  w.w.st.hold = true;
+  const reh = (await w.call('POST', '/api/concert/start', { body: { tune: 'phrase', realtime: true }, ip: '10.0.0.3' })).json;
+  assert.equal(reh.realtime, false); await tick(20);
+  assert.equal((await w.call('POST', '/api/concert/set', { body: { id: reh.id, instruments: { strings: 'oo' } } })).status, 404);
+  w.w.st.hold = false; await w.finished(reh.id);
+});
+
+test('set: at most so many changes in one concert, and not faster than the gap', async () => {
+  const few = liveWorld({ cfg: { rt: { sets: 3, setGapMs: 0 } } });
+  let id = (await few.startLive()).json.id;
+  await few.until(async () => (await few.status(id)).total >= 2, 'the session');
+  const codes = []; for (const inst of ['haunt', 'oo', 'hum', 'synth']) codes.push((await few.call('POST', '/api/concert/set', { body: { id, instruments: { strings: inst } } })).status);
+  assert.deepEqual(codes, [200, 200, 200, 429]);
+  assert.equal((await few.finished(id, 30000)).events.filter((x) => x.kind === 'steer').length, 3);
+  const slow = liveWorld({ cfg: { rt: { setGapMs: 1e9 } } });
+  id = (await slow.startLive()).json.id;
+  await slow.until(async () => (await slow.status(id)).total >= 2, 'the session');
+  assert.equal((await slow.call('POST', '/api/concert/set', { body: { id, instruments: { strings: 'haunt' } } })).status, 200);
+  const fast = await slow.call('POST', '/api/concert/set', { body: { id, instruments: { strings: 'oo' } } });
+  assert.equal(fast.status, 429); assert.equal(fast.json.limited, true);
+  await slow.finished(id, 30000);
+  assert.equal(slow.w.st.eng.picks.strings, 'trumpet', 'the owner\'s own pick for the strings is back');
+});
+
+test('the owner comes first: when his own concert starts in the middle of a session, the session ends at once and nothing of it touches his engine', async () => {
+  const w = liveWorld();
+  const id = (await w.startLive()).json.id;
+  await w.until(() => w.w.st.eng && w.w.st.eng.feeds.length === 2, 'the second feed');
+  const ours = w.w.st.eng, sets = w.w.st.sets.length;
+  const his = w.w.st.ownerStart();                                         // the live engine is another one now
+  const s = await w.finished(id, 30000);
+  assert.deepEqual([s.done, s.error, s.report, s.n], [true, 'the room took the stage', undefined, undefined]);
+  assert.equal(his.feeds.length, 0, 'no sound of ours went into his engine'); assert.equal(ours.feeds.length, 2);
+  assert.equal(w.w.st.sets.length, sets, 'his engine and his picks were not touched');
+  assert.equal(his.sets, undefined);
+  // what was made stays to be heard out; it is not a kept concert
+  assert.ok(s.total >= 2); for (let n = 0; n < s.total; n++) assert.equal((await w.call('GET', `/api/concert/piece/${id}/${n}.flac`)).status, 200);
+  assert.equal((await w.call('POST', '/api/concert/save', { body: { id } })).status, 404);
+  assert.deepEqual((await w.call('GET', '/api/concert/list')).json.concerts, []);
+  assert.equal(w.lockState.held, 0);
+  assert.ok(w.logs.some((l) => /^finish id=[a-f0-9]{12} tune=live error="the room took the stage" /.test(l)));
+  // while his concert is on no visitor is let in; 30 s after his last event they are again
+  w.clock.t += 6000;
+  assert.equal((await w.call('GET', '/api/concert/hello')).json.live, false);
+  assert.equal((await w.startLive({}, { ip: '10.0.0.4' })).status, 503);
+  w.clock.t += 31000;
+  assert.equal((await w.call('GET', '/api/concert/hello')).json.live, true);
+});
+
+test('no session when the gate has them turned off, when the page did not ask, or when the tune cannot: then it is the rehearsal run', async () => {
+  const off = liveWorld({ cfg: { realtime: false } });
+  assert.deepEqual((await off.call('GET', '/api/concert/hello')).json.realtime, []);
+  let r = await off.startLive();
+  assert.deepEqual([r.status, r.json.realtime, r.json.pieceSeconds], [200, false, 4]);
+  let s = await off.finished(r.json.id);
+  assert.deepEqual([s.error, s.pieceSeconds, s.realtime, off.w.st.rehearsals.length, off.w.st.engines], [undefined, 4, undefined, 1, 0]);
+  process.env.GATE_REALTIME = '0';
+  let env; try { env = liveWorld(); } finally { delete process.env.GATE_REALTIME; }
+  assert.equal((await env.startLive()).json.realtime, false);
+  const w = liveWorld();
+  r = await w.call('POST', '/api/concert/start', { body: { tune: 'live', nowait: true } });                  // the page did not ask
+  assert.equal(r.json.realtime, false); await w.finished(r.json.id);
+  r = await w.startLive({ tune: 'phrase' }, { ip: '10.0.0.5' });                                               // the live engine has no phrase-lock switch
+  assert.equal(r.json.realtime, false); await w.finished(r.json.id);
+  assert.equal(w.w.st.rehearsals[1].no_loop, true);
+  r = await w.startLive({ tune: 'mp3' }, { ip: '10.0.0.6' });                                                  // not a wav: it cannot be fed and mixed exactly
+  assert.equal(r.json.realtime, false); await w.finished(r.json.id);
+  assert.equal(w.w.st.engines, 0); assert.equal(w.w.st.rehearsals.length, 3);
+  // a cap on sessions (each one leaves a live engine's idle threads in the worker): after it, rehearsal runs
+  const cap = liveWorld({ cfg: { rt: { cap: 1 } } });
+  r = await cap.startLive(); assert.equal(r.json.realtime, true); await cap.finished(r.json.id, 30000);
+  assert.deepEqual((await cap.call('GET', '/api/concert/hello')).json.realtime, []);
+  r = await cap.startLive({}, { ip: '10.0.0.9' }); assert.deepEqual([r.status, r.json.realtime, r.json.pieceSeconds], [200, false, 4]);
+  await cap.finished(r.json.id);
+});
+
+test('a session waits for a block that is still being made, and leaves out a block the engine dropped', async () => {
+  const w = liveWorld({ worker: { slow: [1], dropAtFeed: 3 } });
+  const id = (await w.startLive()).json.id;
+  await w.until(() => w.w.st.eng && w.w.st.eng.state === 'ended', 'the whole box fed, the engine stopped');
+  // block 1 (8.5 s) is not made yet: nothing from 8 s on has gone out, though the engine has heard it all
+  await tick(30);
+  assert.equal((await w.status(id)).total, 4);
+  w.w.st.eng.blocks.find((b) => b.id === 1).finish();
+  const s = await w.finished(id, 30000);
+  assert.equal(s.error, undefined); assert.equal(s.total, 14);
+  assert.deepEqual(w.sample(id, 9.0), [18122, 17922]);                       // block 1 is in its place
+  assert.deepEqual(w.sample(id, 12.1), [400, -400]);                         // block 2 was dropped; block 4 took its place
+  assert.deepEqual(w.sample(id, 14.0), [1000, -1000]);                       // the last chord (block 10), from the stop the engine found by itself
+  assert.deepEqual(s.events.filter((x) => x.kind === 'drop').map((x) => x.blocks), [[2]]);
+  assert.equal(s.report.dropped_blocks, 1);
+});
+
+test('a stop in the middle of the tune cannot be taken back from pieces that went out: the cut and the last chord come at the end of what went out', async () => {
+  const w = liveWorld();
+  const id = (await w.startLive()).json.id;
+  await w.until(async () => w.w.st.eng && w.w.st.eng.feeds.length === 4 && (await w.status(id)).total === 6, 'six pieces, 10 s heard');
+  await w.w.handle('/engine/set', { method: 'POST', body: { end: true } });   // the engine is asked to end at 10.3 s; 12 s have gone out
+  const s = await w.finished(id, 30000);
+  assert.equal(s.error, undefined); assert.equal(s.report.stopped_at, 10.3);
+  assert.deepEqual(w.sample(id, 11.9), [18222, 17822]);                      // went out before the stop: the box and block 2, as they were
+  assert.deepEqual(w.sample(id, 12.25), [600, -600]);                        // block 2 half faded from 12 s + the last chord (block 5) from 12 s
+  assert.deepEqual(w.sample(id, 13.0), [500, -500]);
+  assert.deepEqual(w.sample(id, 14.6), [0, 0]);
+  assert.deepEqual(feedsOf(w.w.st.eng).map((f) => f[0]), [0, 2.5, 5, 7.5, 10], 'the box plays on to its last note; what follows it is not fed to an engine that has stopped');
+});
+
+test('the feed plan: no sliver before the last note\'s chunk; when the stream ends with the box, silence is fed until the engine has heard it stop', async () => {
+  const w = liveWorld();
+  let id = (await w.startLive({ tune: 'early' })).json.id, s = await w.finished(id, 30000);
+  assert.equal(s.error, undefined);
+  assertFeeds(w.w.st.eng, [[0, 2.5, 0], [2.5, 2.5, 2500], [5, 2.5, 5000], [7.5, 3.3, 8300], [10.8, 2.5, 8300], [13.3, 2.5, 8300]]);   // the last note is at 10.3 s
+  assert.equal(s.report.stopped_at, 10.55);
+  id = (await w.startLive({ tune: 'tight' }, { ip: '10.0.0.8' })).json.id; s = await w.finished(id, 30000);
+  assert.equal(s.error, undefined);
+  assertFeeds(w.w.st.eng, [[0, 2.5, 0], [2.5, 2.5, 2500], [5, 2.5, 5000], [7.5, 2.5, 7500], [10, 2.5, 10000], [12.5, 2.5, 10000], [15, 2.5, 10000]]);
+  assert.deepEqual(w.w.st.eng.feeds.slice(5).map((f) => f.rate), [16000, 16000], 'the two last feeds are silence');
+  assert.deepEqual([s.seconds, s.total, s.report.stopped_at], [20.5, 11, 12.25]);
+  assert.deepEqual(w.sample(id, 14.0), [800, -800]);
 });

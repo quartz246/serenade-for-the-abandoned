@@ -28,6 +28,15 @@ canvas#c { width:100%; height:100%; display:block; position:absolute; inset:0; }
 .say { position:absolute; left:14px; right:14px; text-align:center; pointer-events:none; text-shadow:0 1px 8px #000, 0 0 2px #000; }
 .say b { display:block; font-weight:400; font-style:italic; font-size:clamp(15px, 1.9vw, 20px); line-height:1.25; color:var(--fg); }
 .say span { display:block; margin-top:5px; font-family:"Special Elite", "Courier New", monospace; font-size:12px; line-height:1.3; color:var(--dim); }
+.after { position:absolute; left:0; right:0; top:60%; transform:translateY(-50%); display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:12px 18px; padding:0 14px; text-align:center; }
+.after[hidden] { display:none; }
+.after .big { font:inherit; font-size:18px; padding:10px 22px; border-radius:40px; border:1px solid var(--gold); background:rgba(11,9,7,.82); color:var(--gold); cursor:pointer; }
+.after .big:hover:not(:disabled), .after .big:focus-visible { background:rgba(232,194,122,.22); }
+.after .big:disabled { opacity:.6; cursor:default; }
+.after p { flex-basis:100%; margin:0; font-style:italic; font-size:16px; color:var(--fg); text-shadow:0 1px 8px #000, 0 0 2px #000; }
+.after p a { color:var(--gold); }
+@keyframes fresh { from { background:rgba(232,194,122,.28); } to { background:transparent; } }
+#arr.fresh { animation:fresh 1.6s ease-out; border-radius:6px; }
 .controls { position:absolute; left:0; right:0; bottom:14px; display:flex; justify-content:center; gap:14px; align-items:center; flex-wrap:wrap; padding:0 12px; }
 #wind { font:inherit; font-size:20px; padding:12px 26px; border-radius:40px; border:1px solid var(--gold); background:rgba(232,194,122,.12); color:var(--gold); cursor:pointer; user-select:none; touch-action:manipulation; }
 #wind:active, #wind.on { background:rgba(232,194,122,.3); }
@@ -77,13 +86,18 @@ footer { color:var(--faint); font-size:12.5px; padding:4px 0 12px; line-height:1
   <h1><i>Serenade</i> for the Abandoned</h1>
   <span class="sub">seven computers Intel abandoned in 2017, and one old music box</span>
   <span class="sp"></span>
-  <a class="job" id="job" href="/wizard/">Give a board a job</a>
+  <a class="job" id="job" href="/wizard/" title="Give a board a job">Second Shift</a>
   <button id="sound" title="sound">♪ sound on</button>
 </header>
 <main>
   <section class="stage">
     <canvas id="c"></canvas>
     <div class="say" id="say" aria-live="polite"><b id="sayline"></b><span id="engline"></span></div>
+    <div class="after" id="after" hidden>
+      <button class="big" id="save">Save this concert</button>
+      <button class="big" id="again">Start over</button>
+      <p id="aftermsg"></p>
+    </div>
     <div class="controls">
       <button id="wind">⟳ Wind the key</button>
       <div><div class="gauge"><i id="g"></i></div></div>
@@ -133,7 +147,7 @@ footer { color:var(--faint); font-size:12.5px; padding:4px 0 12px; line-height:1
   const $ = (s) => document.querySelector(s);
   const cv = $('#c'), cx = cv.getContext('2d');
   const CALM = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const PS = 4;                                              // seconds in one piece of sound
+  const PS0 = 4;                                             // seconds in one piece of sound, unless the run says otherwise (r.ps)
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -156,7 +170,7 @@ footer { color:var(--faint); font-size:12.5px; padding:4px 0 12px; line-height:1
   const SETS = { orchestra: {}, choir: { strings: 'haunt', violin: 'oo', bass: 'hum', flute: 'haunt', trumpet: 'ghostbrass', inner: 'oo' } };
 
   // ---------- state ----------
-  const ST = { live: false, api: '', hello: null, index: null, tunes: [], instruments: [], roles: ROLES0, picks: {}, owner: {}, feel: null, words: '', tune: '', replay: null, useWav: false };
+  const ST = { live: false, reach: false, api: '', hello: null, index: null, tunes: [], instruments: [], roles: ROLES0, picks: {}, owner: {}, feel: null, words: '', tune: '', replay: null, useWav: false };
   let phase = 'idle';            // idle, winding, playing, sleeping
   let run = null, token = 0, windAt = 0, windEnd = 0, windFrom = 0, notice = null;
   const awake = {}, said = {};   // which boards are awake; how many notes each has shown
@@ -233,9 +247,11 @@ footer { color:var(--faint); font-size:12.5px; padding:4px 0 12px; line-height:1
 
   function newRun(o) {
     return Object.assign({ live: false, id: '', base: '', tune: null, seconds: 0, pieces: [], lamps: [], events: [], seq: 0, total: 0, done: false, report: null, boards: null, render: null, n: null,
-      instruments: null, feel: null, buffers: new Map(), loading: new Set(), sources: [], next: 0, t0: null, stalled: false, cancelled: false, err: null, over: false, notes: 0 }, o);
+      instruments: null, feel: null, ps: PS0, realtime: false, buffers: new Map(), loading: new Set(), sources: [], next: 0, t0: null, stalled: false, cancelled: false, err: null, over: false, notes: 0 }, o);
   }
   function absorb(r, s) {
+    if (s.pieceSeconds > 0 && r.t0 === null) r.ps = s.pieceSeconds;      // 2 s in a real-time concert, 4 s in the others
+    if (s.realtime === true) r.realtime = true;
     if (Array.isArray(s.pieces)) for (let k = 0; k < s.pieces.length; k++) { const i = (s.from || 0) + k; r.pieces[i] = s.pieces[k]; if (s.lamps && s.lamps[k]) r.lamps[i] = s.lamps[k]; }
     if (Array.isArray(s.events)) for (const e of s.events) if (e && e.seq > r.seq) { r.events.push(e); r.seq = e.seq; }
     if (typeof s.total === 'number') r.total = s.total;
@@ -260,13 +276,13 @@ footer { color:var(--faint); font-size:12.5px; padding:4px 0 12px; line-height:1
   // where the concert is now, in its own seconds
   function timeOf(r) {
     if (!r || r.t0 === null) return 0;
-    if (r.stalled) return r.next * PS;
-    return clamp(clock() - r.t0, 0, Math.max(r.pieces.length, 1) * PS);
+    if (r.stalled) return r.next * r.ps;
+    return clamp(clock() - r.t0, 0, Math.max(r.pieces.length, 1) * r.ps);
   }
   function pump() {
     const r = run; if (!r || r.cancelled || r.over) return;
-    const now = clock(), t = timeOf(r), cur = Math.floor(t / PS);
-    for (let i = Math.max(cur, r.next - 1); i < Math.min(r.pieces.length, cur + 6); i++) loadPiece(r, i);
+    const now = clock(), t = timeOf(r), PS = r.ps, cur = Math.floor(t / PS);
+    for (let i = Math.max(cur, r.next - 1); i < Math.min(r.pieces.length, cur + Math.ceil(24 / PS)); i++) loadPiece(r, i);
     if (r.t0 === null) {                                   // begin when the key is wound and the first sound is here
       const ready = r.buffers.has(0) && (r.buffers.has(1) || r.pieces.length < 2 && r.done);
       if (!ready && r.live && !r.late && performance.now() - windAt > 15000) {   // the room is slow to start: the recorded run instead
@@ -295,8 +311,23 @@ footer { color:var(--faint); font-size:12.5px; padding:4px 0 12px; line-height:1
     setTimeout(() => { for (const s of r.sources) { try { s.stop(); } catch (e) {} } }, 260);
     run = null;
   }
+  function afterShow(r) {
+    const live = !!(r && r.live && !r.err && ST.api);
+    $('#save').hidden = !live; $('#save').disabled = false; $('#save').textContent = 'Save this concert';
+    $('#aftermsg').textContent = r && r.err === 'the room took the stage' ? 'The room\'s own concert took the stage, so this one ended early.' : live ? 'Keep this concert on the Hear them page, or wind a new one.' : '';
+    $('#after').hidden = false;
+  }
+  async function saveRun() {
+    const r = run, b = $('#save'); if (!r || !r.live || !r.over || r.err) return;
+    b.disabled = true; b.textContent = 'Saving…';
+    try {
+      const k = await post(api('save'), { id: r.id }, 12000);
+      r.n = k.n; b.textContent = 'Saved';
+      $('#aftermsg').innerHTML = 'Saved as concert ' + esc(k.n) + '. <a href="/play/">Hear it on the Hear them page</a>.';
+    } catch (e) { b.disabled = false; b.textContent = 'Save this concert'; $('#aftermsg').textContent = e.status === 404 ? 'This concert was let go after an hour. Wind a new one.' : 'It did not save this time. Try once more.'; }
+  }
   function finish(r) {
-    if (r.over) return; r.over = true;
+    if (r.over) return; r.over = true; afterShow(r);
     if (!zeroSaid && LINES.zero) { zeroSaid = true; addEntry(LINES.zero.text, 'zero', 'heart'); }
     phase = 'sleeping'; madeNote(r); sleepChain();
   }
@@ -337,13 +368,13 @@ footer { color:var(--faint); font-size:12.5px; padding:4px 0 12px; line-height:1
   async function openRun() {
     const tune = tuneOf(ST.tune);
     if (ST.replay) { const r = ST.replay.kind === 'saved' ? await openSaved(ST.replay.id) : await openRecorded(tuneOf(ST.replay.id)); if (r) return r; ST.replay = null; }
-    if (ST.live && tune) {
+    if (ST.reach && tune) {                               // the gateway decides: it knows better than our last hello
       try {
         const feel = Object.assign({}, ST.feel || {}); delete feel.seed;      // no seed: the gateway draws one, so no two concerts are the same
-        const s = await post(api('start'), { tune: tune.id, instruments: ST.picks, feel, words: ST.words, nowait: true }, 9000);
-        const r = newRun({ live: true, id: s.id, base: api(''), tune, seconds: s.seconds || (tune.seconds + 8), instruments: Object.assign({}, ST.picks), feel: ST.feel });
+        const s = await post(api('start'), { tune: tune.id, instruments: ST.picks, feel, words: ST.words, nowait: true, realtime: true }, 9000);
+        const r = newRun({ live: true, id: s.id, base: api(''), tune, seconds: s.seconds || (tune.seconds + 8), instruments: Object.assign({}, ST.picks), feel: ST.feel, ps: s.pieceSeconds || PS0, realtime: !!s.realtime });
         follow(r); return r;
-      } catch (e) { const r = await openRecorded(tune, e.status === 429 ? 'busy' : 'quiet'); if (e.status !== 429) setTimeout(hello, 30000); return r; }
+      } catch (e) { const r = await openRecorded(tune, e.status === 429 ? 'busy' : e.status === 503 ? 'taken' : 'quiet'); if (e.status !== 429) setTimeout(hello, 20000); return r; }
     }
     return openRecorded(tune, '');
   }
@@ -352,7 +383,7 @@ footer { color:var(--faint); font-size:12.5px; padding:4px 0 12px; line-height:1
     if (phase === 'winding' || (run && !run.over && now - windAt < 3500)) return;
     audioInit(); windAt = now; const my = ++token;
     stopRun(); if (master && AC) setTimeout(() => { if (my === token) master.gain.setTargetAtTime(soundOn ? 1 : 0, AC.currentTime, .03); }, 300);
-    phase = 'winding'; windFrom = shown.spring; windEnd = now + (CALM ? 500 : 1700); lowSaid = false; zeroSaid = false; $('#made').textContent = '';
+    $('#after').hidden = true; phase = 'winding'; windFrom = shown.spring; windEnd = now + (CALM ? 500 : 1700); lowSaid = false; zeroSaid = false; $('#made').textContent = '';
     $('#wind').classList.add('on'); setTimeout(() => $('#wind').classList.remove('on'), 1700);
     const r = await openRun();
     if (my !== token) { if (r) r.cancelled = true; return; }
@@ -426,20 +457,21 @@ footer { color:var(--faint); font-size:12.5px; padding:4px 0 12px; line-height:1
     tuneLine();
     $('#inst').innerHTML = ST.roles.map((q) => {
       const o = organOf(q.board) || {};
-      return '<label><i style="background:' + esc(o.color || '#888') + '"></i>G' + q.board + '<select data-role="' + esc(q.role) + '" aria-label="instrument of board ' + q.board + ', ' + esc(PART[q.role] || q.role) + '"' + (ST.live ? '' : ' disabled') + '>' +
+      return '<label><i style="background:' + esc(o.color || '#888') + '"></i>G' + q.board + '<select data-role="' + esc(q.role) + '" aria-label="instrument of board ' + q.board + ', ' + esc(PART[q.role] || q.role) + '"' + (ST.reach ? '' : ' disabled') + '>' +
         ST.instruments.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === pickOf(q.role) ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>';
     }).join('');
-    for (const b of document.querySelectorAll('#setup [data-set]')) b.disabled = !ST.live;
-    $('#feel').disabled = !ST.live; $('#ask').disabled = !ST.live;
-    if (document.activeElement !== $('#feel')) $('#feel').value = ST.words || '';
+    for (const b of document.querySelectorAll('#setup [data-set]')) b.disabled = !ST.reach;
+    $('#feel').disabled = !ST.reach; if ($('#ask').textContent === 'Ask Kiro') $('#ask').disabled = !ST.reach;
+    if (document.activeElement !== $('#feel')) $('#feel').value = ST.draft != null ? ST.draft : (ST.words || '');   // what the visitor typed stays
     const fw = feelWords(ST.feel);
-    $('#arr').innerHTML = fw ? (ST.words ? '“' + esc(ST.words) + '” ' : '') + 'A Kiro agent read that sentence and wrote the arrangement: <b>' + esc(fw) + '</b>.' : '';
+    $('#arr').innerHTML = (fw ? (ST.words ? '“' + esc(ST.words) + '” ' : '') + 'A Kiro agent read that sentence and wrote the arrangement: <b>' + esc(fw) + '</b>.' : '') + (kiroSays ? ' <i>' + esc(kiroSays) + '</i>' : '');
     modeLine(); renderBoards(); void playing;
   }
   function tuneLine() {
     const t = tuneOf(ST.tune); if (!t) { $('#tuneby').textContent = ''; return; }
     const by = String(t.by || ''), who = by.charAt(0).toUpperCase() + by.slice(1);
-    $('#tuneby').textContent = (t.license === 'ours' ? 'Written for this project' : who + (t.year ? ' (' + t.year + '), public domain' : ', public domain')) + (t.key ? '. ' + keyName(t.key) : '') + '. Played by our own music-box synth. The engine is told nothing about the tune: it only hears it.';
+    $('#tuneby').textContent = (t.license === 'ours' ? 'Written for this project' : who + (t.year ? ' (' + t.year + '), public domain' : ', public domain')) + (t.key ? '. ' + keyName(t.key) : '') + '. Played by our own music-box synth. The engine is told nothing about the tune: it only hears it.' +
+      (ST.reach && ST.hello && Array.isArray(ST.hello.realtime) ? (ST.hello.realtime.indexOf(t.id) >= 0 ? ' On this tune a board changes instrument while it plays: pick another one mid-concert.' : ' On this tune a new instrument is heard from the next wind.') : '');
   }
   const FOOT = ' The music box on this page is our own synth: the engine hears it the way the microphone hears the real box in the owner\'s room. The boards\' notes were written by their Kiro agents in a real run.';
   function modeLine() {
@@ -447,15 +479,18 @@ footer { color:var(--faint); font-size:12.5px; padding:4px 0 12px; line-height:1
     $('#foot').textContent = (r && r.live ? 'This concert is being made as you listen, by the concert engine on an RTX 3060 in the owner\'s room: its sound, its lamp levels and its events are this run\'s own.'
       : r ? 'This concert is a kept run of the concert engine: its sound, its lamp levels and its events are that run\'s own.' : 'This music box plays in your browser.') + FOOT;
     if (ST.replay && (!r || r.saved || !r.live)) { m.innerHTML = 'You are hearing a saved concert again. <a href="./">Make a new one</a>.'; return; }
-    if (r && !r.live && r.why === 'busy') { m.textContent = 'The GPU is playing for another visitor, so this one is a recorded run of the same engine on this tune.'; return; }
+    if (r && !r.live && r.why === 'busy') { m.textContent = 'The GPU is playing for another visitor, so this one is a recorded run of the same engine on this tune. Wind again in a minute for your own.'; return; }
+    if (r && !r.live && r.why === 'taken') { m.textContent = 'The room\'s own concert has the stage, so this one is a recorded run of the same engine on this tune. Your instruments and feel play when the stage is free.'; return; }
+    if (ST.reach && !ST.live && (!r || r.over)) { m.textContent = 'The room\'s own concert has the stage for the moment. Wind the key and you hear a recorded run of the same engine; your instruments and feel play when the stage is free.'; return; }
     if (ST.live && (!r || r.live)) { m.innerHTML = '<b>● Live.</b> An RTX 3060 in the owner\'s room makes each concert as you listen: your tune, your instruments, your feel. No two are the same.'; return; }
     m.textContent = 'A recorded run of the concert engine on this tune. The sound, the lamps and the notes are that run\'s own.';
   }
   function madeNote(r) {
     const m = $('#made'); if (!r) { m.textContent = ''; return; }
     const bits = [];
-    if (r.render && r.render.ms && r.render.seconds) bits.push('The GPU made these ' + Math.round(r.render.seconds) + ' s of music in ' + Math.round(r.render.ms / 1000) + ' s.');
-    if (r.live && !r.err) bits.push('This concert is kept' + (r.n ? ' as number ' + r.n : '') + ': <a href="/play/">hear it again</a>.');
+    if (r.realtime) bits.push('The GPU made this concert while it played, a few seconds ahead of your ears.');
+    else if (r.render && r.render.ms && r.render.seconds) bits.push('The GPU made these ' + Math.round(r.render.seconds) + ' s of music in ' + Math.round(r.render.ms / 1000) + ' s.');
+
     m.innerHTML = bits.join(' ');
   }
   function renderBoards() {
@@ -469,19 +504,53 @@ footer { color:var(--faint); font-size:12.5px; padding:4px 0 12px; line-height:1
     $('#boards').innerHTML = rows.join('');
   }
   $('#tune').addEventListener('change', (e) => { ST.tune = e.target.value; if (ST.replay) { ST.replay = null; modeLine(); } tuneLine(); hint(); });
-  $('#inst').addEventListener('change', (e) => { const s = e.target; if (!s.dataset || !s.dataset.role) return; const q = ST.roles.find((x) => x.role === s.dataset.role); if (q && s.value === q.default) delete ST.picks[q.role]; else ST.picks[s.dataset.role] = s.value; renderBoards(); hint(); });
-  for (const b of document.querySelectorAll('#setup [data-set]')) b.addEventListener('click', () => { ST.picks = Object.assign({}, b.dataset.set === 'owner' ? ST.owner : SETS[b.dataset.set] || {}); renderSetup(); hint(); });
+  $('#inst').addEventListener('change', (e) => { const s = e.target; if (!s.dataset || !s.dataset.role) return; const q = ST.roles.find((x) => x.role === s.dataset.role); if (q && s.value === q.default) delete ST.picks[q.role]; else ST.picks[s.dataset.role] = s.value; renderBoards(); steer(); });
+  for (const b of document.querySelectorAll('#setup [data-set]')) b.addEventListener('click', () => { ST.picks = Object.assign({}, b.dataset.set === 'owner' ? ST.owner : SETS[b.dataset.set] || {}); renderSetup(); steer(); });
   function hint() { if (run && !run.over) $('#made').textContent = 'Wind the key again to hear it this way.'; }
-  async function askKiro() {
-    const text = $('#feel').value.trim().slice(0, 200); if (!text || !ST.live) return;
-    const b = $('#ask'); b.disabled = true; b.textContent = 'Kiro is writing…';
-    try {
-      const r = await post(api('feel'), { text }, 70000);
-      if (r && r.feel && Object.keys(r.feel).length) { ST.feel = r.feel; ST.words = text; hint(); }
-      else $('#arr').textContent = 'Kiro gave no arrangement for that sentence. The last one stays.';
-    } catch (e) { $('#arr').textContent = e.status === 429 ? 'Kiro has written its arrangements for now. The last one stays.' : 'No answer from Kiro this time. The last arrangement stays.'; b.disabled = false; b.textContent = 'Ask Kiro'; return; }
-    b.disabled = false; b.textContent = 'Ask Kiro'; renderSetup();
+  // In a real-time concert the room's engine reads the instruments at each block it makes: a change is heard a few seconds on.
+  let steerTimer = null, steerSaid = null;
+  function steer() {
+    const r = run;
+    if (!r || r.over || !r.live || !r.realtime || r.t0 === null) { hint(); return; }
+    clearTimeout(steerTimer);
+    steerTimer = setTimeout(async () => {
+      if (run !== r || r.over) return;
+      const six = {}; for (const q of ST.roles) six[q.role] = pickOf(q.role);
+      try {
+        let a = null;
+        try { a = await post(api('set'), { id: r.id, instruments: six }, 8000); }
+        catch (e) { if (e.status) throw e; await sleep(900); a = await post(api('set'), { id: r.id, instruments: six }, 8000); }   // a lost request: once more
+        r.instruments = six; renderBoards();
+        const wait = a && typeof a.heardFrom === 'number' ? Math.max(1, Math.round(a.heardFrom - timeOf(r))) : 0;
+        $('#made').textContent = 'The boards change instruments as they play: you hear it in ' + (wait ? 'about ' + wait + ' seconds.' : 'a few seconds.');
+        clearTimeout(steerSaid); steerSaid = setTimeout(() => { if (run === r && !r.over) $('#made').textContent = 'The new instruments are in the sound now. Change them again whenever you like.'; }, ((wait || 12) + 2) * 1000);
+      } catch (e) { hint(); }
+    }, 350);
   }
+  // Ask Kiro: the sentence goes to the concert-feel Kiro agent, the arrangement it writes comes back. Every press says what happened.
+  let kiroSays = '';
+  function kiroNote(text) { kiroSays = text; renderSetup(); const a = $('#arr'); a.classList.remove('fresh'); void a.offsetWidth; a.classList.add('fresh'); }
+  async function askKiro() {
+    const text = $('#feel').value.trim().slice(0, 200), b = $('#ask');
+    if (!ST.reach) return;
+    if (!text) { kiroNote('Write a sentence first: how should the concert feel?'); return; }
+    b.disabled = true; b.textContent = 'Kiro is writing…'; kiroSays = ''; $('#arr').textContent = 'Kiro is reading “' + text + '”…';
+    let said = '';
+    try {
+      let r = null;
+      try { r = await post(api('feel'), { text }, 70000); }
+      catch (e) { if (e.status) throw e; await sleep(1200); r = await post(api('feel'), { text }, 70000); }   // a lost request: once more (the answer is kept in the room)
+      if (r && r.feel && Object.keys(r.feel).length) {
+        const same = JSON.stringify(r.feel) === JSON.stringify(ST.feel || {});
+        ST.feel = r.feel; ST.words = text; ST.draft = null;
+        said = r.by === 'cache' ? (same ? 'Kiro has already written the arrangement for this sentence: it is the one above. Change the sentence for a new one.' : 'Kiro wrote this arrangement for that sentence before.')
+          : 'Kiro wrote this just now' + (r.ms ? ', in ' + Math.max(1, Math.round(r.ms / 1000)) + ' s.' : '.');
+        if (run && !run.over) said += ' Wind the key again to hear it.';
+      } else said = 'Kiro gave no arrangement for that sentence. The last one stays.';
+    } catch (e) { said = e.status === 429 ? 'Kiro has written its arrangements for now. The last one stays.' : 'No answer from Kiro this time. The last arrangement stays.'; }
+    b.disabled = false; b.textContent = 'Ask Kiro'; kiroNote(said);
+  }
+  $('#feel').addEventListener('input', (e) => { ST.draft = e.target.value; });
   $('#ask').addEventListener('click', askKiro);
   $('#feel').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); askKiro(); } });
 
@@ -497,10 +566,13 @@ footer { color:var(--faint); font-size:12.5px; padding:4px 0 12px; line-height:1
   }
   async function hello() {
     if (!ST.api) return;
-    const was = ST.live, first = !ST.hello;
-    try { const h = await getJson(api('hello'), 3500); if (h && h.ok) { ST.hello = h; ST.live = !!h.live; if (ST.live) adopt(h); } else ST.live = false; }
-    catch (e) { ST.live = false; }
-    if (was !== ST.live || first) renderSetup();
+    const was = ST.live + '|' + ST.reach, first = !ST.hello;
+    let h = null;
+    for (let tries = 0; tries < 3 && !h; tries++) {       // a slow first contact or one lost request must not grey the panel
+      try { h = await getJson(api('hello'), 7000); } catch (e) { h = null; await sleep(1500); }
+    }
+    if (h && h.ok) { ST.hello = h; ST.reach = true; ST.live = !!h.live; adopt(h); } else { ST.live = false; ST.reach = false; }
+    if (was !== ST.live + '|' + ST.reach || first) renderSetup();
   }
   // what each board's agent wrote in a Kiro Crew run on our waltz (the record the Hear them page plays)
   async function crew() {
@@ -523,13 +595,15 @@ footer { color:var(--faint); font-size:12.5px; padding:4px 0 12px; line-height:1
       else if (ST.api) ST.replay = { kind: 'saved', id: want };
       renderSetup();
     }
-    setInterval(() => { if (!run || run.over) hello(); }, 90000);
+    setInterval(() => { if (!run || run.over) hello(); }, 30000);
   }
 
   // ---------- winding ----------
   const W = $('#wind');
   W.addEventListener('pointerdown', (e) => { e.preventDefault(); wind(); });
   W.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); wind(); } });
+  $('#save').addEventListener('click', saveRun);
+  $('#again').addEventListener('click', () => wind());
   $('#sound').onclick = () => { soundOn = !soundOn; $('#sound').textContent = soundOn ? '♪ sound on' : '♪ sound muted'; audioInit(); if (master && AC) master.gain.setTargetAtTime(soundOn ? 1 : 0, AC.currentTime, .03); };
 
   // ---------- drawing: the boards in one straight row behind the box, their lamps at their real levels ----------
@@ -539,7 +613,7 @@ footer { color:var(--faint); font-size:12.5px; padding:4px 0 12px; line-height:1
   addEventListener('resize', resize); resize();
   function levelOf(r, t, board) {
     if (!r || r.t0 === null) return 0;
-    const i = Math.floor(t / PS), L = r.lamps[i]; if (!L || !L.env) return 0;
+    const PS = r.ps, i = Math.floor(t / PS), L = r.lamps[i]; if (!L || !L.env) return 0;
     const e = L.env[board]; if (!e || !e.length) return 0;
     return e[Math.min(e.length - 1, Math.floor((t - i * PS) * (L.fps || 10)))] || 0;
   }
@@ -633,7 +707,7 @@ footer { color:var(--faint); font-size:12.5px; padding:4px 0 12px; line-height:1
   function hexA(h, a) { const v = parseInt(h.slice(1), 16); return 'rgba(' + (v >> 16) + ',' + ((v >> 8) & 255) + ',' + (v & 255) + ',' + clamp(a, 0, 1).toFixed(3) + ')'; }
   setInterval(() => { if (document.hidden) pump(); }, 500);    // a hidden tab draws nothing: keep the sound fed
   renderSetup(); boot(); requestAnimationFrame(draw);
-  window.serenade = { state: () => ({ phase, live: ST.live, tune: ST.tune, t: timeOf(run), run: run && { live: run.live, pieces: run.pieces.length, next: run.next, done: run.done, err: run.err, over: run.over, events: run.events.length, t0: run.t0 !== null }, awake: Object.keys(awake).length, say: lastSay, eng: lastEng, rate: AC ? AC.sampleRate : 0 }) };
+  window.serenade = { state: () => ({ phase, live: ST.live, reach: ST.reach, tune: ST.tune, t: timeOf(run), run: run && { live: run.live, pieces: run.pieces.length, next: run.next, done: run.done, err: run.err, over: run.over, events: run.events.length, t0: run.t0 !== null }, awake: Object.keys(awake).length, say: lastSay, eng: lastEng, rate: AC ? AC.sampleRate : 0 }) };
 })();
 </script>
 </body>

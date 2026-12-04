@@ -233,3 +233,27 @@ R16 and R18 (the copy of the Dec 1 page with the waltz track); R19's link, R13, 
     - No other wording and no suggestion logic change.
     - A test in `test/pages.test.js`: every organ in the table has at least two tags, and the built `/wizard/` has the tag
       markup (each tile's pills, in order, in its colour; the task line's pills).
+
+## After the first live hours (the owner, Dec 4)
+
+"ask kiro dont change the describe it dont work"; "after the serenade plays, save button added on the box, or start
+over"; "clean up … /play/ design match home and remove older plays and test runs"; "changing the instrument mid play
+should update the music played live". R25 narrows R23 (a concert is kept only when saved); R26 replaces the copied
+`/play/` of R14 and R20 with a page of its own. Written directly by another AI coding assistant at the owner's word.
+
+25. **R25 Save or start over.** When a concert ends, two buttons come up on the box: "Save this concert" (only for a
+    concert made live) and "Start over". Save asks the gateway (`POST /api/concert/save {id}`) to keep it: it gets a
+    running number and joins the list. A concert that is not saved can be heard again for an hour and is then let go.
+    "Ask Kiro" always says what happened (the arrangement Kiro wrote and in how many seconds, the same sentence asked
+    again, no answer, the limit), and the feel box and the instrument menus work whenever the gateway answers, also
+    while the room's own concert has the stage; the page then says so and plays a recorded run.
+26. **R26 `/play/` is "Hear them", a page of its own** (`deploy/pages/play/index.html`) in the home page's look (its
+    fonts, colours, kicker and shared menu). It lists the concerts visitors saved, newest first, and the five recorded
+    runs, each with a player and a link that plays it on `/serenade/` with the lamps, and one line linking the Kiro
+    Crew run (`/play/concert/`). The older tracks of `web/mystery/play/` are not on the mirror any more, except the
+    three files the Crew concert page loads. Nothing on it speaks of the box recording (R20), and a visitor's
+    sentence is never shown.
+27. **R27 An instrument changed while a concert plays is heard in that concert.** A live concert runs on the worker's
+    live engine in real time (the gateway feeds it the tune and mixes its blocks into the pieces the page plays), so
+    `POST /api/concert/set {id, instruments}` reaches the blocks still to be made. The owner's own concert always comes
+    first: it ends a visitor's session at once.

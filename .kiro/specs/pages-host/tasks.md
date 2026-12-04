@@ -31,3 +31,6 @@
 - [x] 29. Concerts are kept (R23): the "Concerts made here" card on the copied `/play/` (`deploy/pages/play/made.html`)
 - [x] 30. Tests (R24) in `test/pages.test.js`; the page seen in headless Chrome at 1280 px and 390 px
 - [x] 27. Coloured tags on the wizard preview's board tiles (R21): `tags` in the `ORGAN` table, the pills on each tile and on the task's "Senses with" line, the top border in the board's colour, the `.tags .tag` style in `deploy/pages/wizard/index.html`; the test in `test/pages.test.js`; run it and `npm run pages:build` once
+- [x] 31. Save or start over (R25): the two buttons on the box, the gateway's `save` route (a concert is kept only when saved; unsaved ones go after an hour), Ask Kiro's words, the panel usable whenever the gateway answers
+- [x] 32. Hear them (R26): `deploy/pages/play/index.html` as a page of its own, `play/concert` copied with its files, the older tracks gone; tests
+- [x] 33. Instrument changes heard mid-concert (R27): real-time sessions in `tools/concert-gate.mjs` (32 tests), the page's `set` call; on our waltz, the Lullaby and the Danube (Greensleeves and Silent Night stay rehearsal runs: the live engine has no phrase-lock switch)

@@ -252,7 +252,7 @@ test('R12: the wizard preview makes no network call; the serenade names no rack 
     assert.ok(!ser.includes(bad), 'serenade/index.html contains ' + bad);
   }
   assert.deepEqual([...new Set([...ser.matchAll(/https?:\/\/[a-z0-9.-]+/gi)].map((m) => m[0]))], ['https://fonts.googleapis.com'], 'no other host is written into the page');
-  assert.ok(b.read('wizard/index.html').includes("Preview.</b> The real wizard runs on the seven boards in the owner's room."));
+  assert.ok(b.read('wizard/index.html').includes("Preview.</b> The real Second Shift runs on the seven boards in the owner's room."));
   assert.ok(ser.includes("Written by each board's Kiro agent in a real run. <a"), 'R13: the run is labelled without a date');
 });
 
@@ -314,7 +314,7 @@ test('R10: the built landing links /serenade/ and /wizard/ on the mirror; camera
   // R14 replaced "the other pages on the tunnel": /build/ and /play/ are copied, /kit/ and /kiro/ are dropped (tests below)
   for (const p of ['/build/', '/play/']) assert.ok(hrefs.includes(p), p + ' is on the mirror');
   assert.ok(!hrefs.some((h) => /viaboxwarehouse/.test(h)), 'no link to the tunnel');
-  assert.ok(html.includes('>Open the wizard preview</a>'));
+  assert.ok(html.includes('>Open the Second Shift preview</a>'));
   assert.ok(html.includes('On this copy the board row is a snapshot of the seven boards, not live.'));
   assert.ok(html.includes('<h3>Jobs (snapshot)</h3>'));
   const nav = b.read('nav.js');
@@ -632,14 +632,13 @@ test('R14: the copied /build/ page links and loads only files on the mirror, inc
 });
 
 // R20 changed what /play/ holds: only the tracks made from our own waltz (the box's tracks, its parts and its concert left).
-test('R14 R20: every track of the copied /play/ and its concert page is on the mirror', (t) => {
+test('R14 R20: /play/ is the mirror\'s own page; the Kiro Crew concert page it links, and that page\'s tracks, are on the mirror', (t) => {
   const b = realBuild(t);
   const html = b.read('play/index.html');
-  const srcs = [...html.matchAll(/\bsrc="([^"']+)"/g)].map((m) => m[1]).filter((s) => s !== '/nav.js');
-  assert.deepEqual(srcs.slice().sort(), OWN_TRACKS.filter((f) => f.endsWith('.mp3')).sort(), 'the tracks of our own waltz, each once');
-  for (const s of srcs) assert.ok(onMirror(b, target('play', s)), 'play/' + s);
-  const concerts = [...html.matchAll(/href="concert\/\?c=([a-z0-9-]+)"/g)].map((m) => m[1]);
-  assert.ok(concerts.length >= 1 && onMirror(b, 'play/concert/index.html'));
+  assert.equal(html, readFileSync(join(ROOT, 'deploy/pages/play/index.html'), 'utf8'), 'deploy/pages/play/index.html, as it is');
+  assert.deepEqual([...html.matchAll(/\bsrc="([^"']+)"/g)].map((m) => m[1]), ['/nav.js'], 'the players are built by the page from the lists it reads');
+  const concerts = [...html.matchAll(/href="\/play\/concert\/\?c=([a-z0-9-]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(concerts, ['crew-concert-waltz']); assert.ok(onMirror(b, 'play/concert/index.html'));
   const byDefault = /get\('c'\)\s*\|\|\s*'([a-z0-9-]+)'/.exec(b.read('play/concert/index.html'))[1];
   for (const c of concerts.concat(byDefault)) for (const f of [c + '.json', c + '-along.mp3', c + '-choir.mp3']) assert.ok(onMirror(b, 'play/' + f), 'play/' + f);
   for (const f of allFiles(join(b.out, 'play'))) assert.ok(statSync(join(b.out, 'play', f)).size <= 25 * 1024 * 1024, f);
@@ -803,7 +802,7 @@ test('R15: the landing copy says what the boards do, labels the notes, keeps onl
   assert.ok(html.includes("note: written by that board's Kiro agent for the next board. fixed line: the same words every time, from the steering file. spoken: "));
   assert.ok(html.includes('<p class="legend">On this copy the board row is a snapshot of the seven boards, not live. real: the board answered on the network when the snapshot was taken.</p>'));
   for (const gone of ['sim: a simulated board', 'not answering:', 'not known: nobody could check', 'Claude writes that note', 'built-in line', 'get a recipe for one board', 'right now']) assert.ok(!html.includes(gone), 'index.html still says ' + gone);
-  assert.ok(html.includes('Or give a board a job in the <a href="/wizard/">wizard</a>.'));
+  assert.ok(html.includes('Or give a board a job in <a href="/wizard/">Second Shift</a>.'));
 });
 
 test('R15: no forbidden word is left in anything a visitor reads on the mirror, and the build says so', (t) => {
@@ -917,11 +916,11 @@ test('serenade: the built /serenade/ is deploy/pages/serenade/index.html with th
   assert.ok(html.includes('go back to sleep'));
 });
 
-test('R19: /serenade/ has a "Give a board a job" link to /wizard/ in its header, next to the sound button, in its pill style', (t) => {
+test('R19: /serenade/ has a "Second Shift" link to /wizard/ in its header, next to the sound button, in its pill style', (t) => {
   const b = realBuild(t);
   const html = b.read('serenade/index.html');
   const header = /<header>([\s\S]*?)<\/header>/.exec(html)[1];
-  assert.ok(header.includes('<a class="job" id="job" href="/wizard/">Give a board a job</a>\n  <button id="sound"'));
+  assert.ok(header.includes('<a class="job" id="job" href="/wizard/" title="Give a board a job">Second Shift</a>\n  <button id="sound"'));   // owner, Dec 4: the wizard is named Second Shift
   assert.match(html, /header a\.job \{ border:1px solid var\(--gold\); color:var\(--gold\); border-radius:20px; padding:4px 12px;/);
   assert.ok(existsSync(join(b.out, 'wizard/index.html')));
   assert.ok(!existsSync(join(ROOT, 'deploy/pages/site')), 'R18 R19: the hand-written previews are gone');
@@ -930,7 +929,7 @@ test('R19: /serenade/ has a "Give a board a job" link to /wizard/ in its header,
 test('wizard: the built /wizard/ is the step-by-step preview page, with no network call in its text', (t) => {
   const html = realBuild(t).read('wizard/index.html');
   for (const bad of ['fetch(', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'sendBeacon', 'SpeechRecognition', '/ears/', '/heart/']) assert.ok(!html.includes(bad), 'the page has ' + bad);
-  assert.ok(html.includes("<b>Preview.</b> The real wizard runs on the seven boards in the owner's room."));
+  assert.ok(html.includes("<b>Preview.</b> The real Second Shift runs on the seven boards in the owner's room."));
   assert.ok(html.includes('Pick the boards') && html.includes('Start with the task'));
 });
 
@@ -963,28 +962,33 @@ test('R20: the real build has no file made from the box recording and names none
     for (const n of BOX_FILES) if (BOX_NAME(n).test(text)) hits.push(f + ': ' + n);
   }
   assert.deepEqual(hits, [], 'no written file names an excluded file');
-  for (const n of OWN_TRACKS) assert.deepEqual(readFileSync(join(b.out, 'play', n)), readFileSync(join(ROOT, 'web/mystery/play', n)), 'play/' + n);
-  assert.deepEqual(allFiles(join(b.out, 'play')).sort(), OWN_TRACKS.concat('index.html', 'concert/index.html').sort(), '/play/ holds our waltz and its two pages, nothing else');
+  // owner, Dec 4: the older tracks left /play/; what stays is what the Kiro Crew concert page loads, all of it our own waltz
+  const crew = OWN_TRACKS.filter((n) => n.startsWith('crew-concert-waltz'));
+  assert.equal(crew.length, 3);
+  for (const n of crew) assert.deepEqual(readFileSync(join(b.out, 'play', n)), readFileSync(join(ROOT, 'web/mystery/play', n)), 'play/' + n);
+  assert.deepEqual(allFiles(join(b.out, 'play')).sort(), crew.concat('index.html', 'concert/index.html').sort(), '/play/ holds its two pages and the Crew concert\'s files, nothing else');
   assert.match(b.r.stdout, /box recordings left \(R20\): none/);
   assert.match(b.r.stdout, /broken links: none/);
 });
 
-test('R20: the copied /play/ reads naturally with what is left: our waltz cards only, no word about the box recording', (t) => {
+test('Hear them: the home page\'s look, the concerts visitors saved and the five recorded runs, no older track and no word about the box recording', (t) => {
   const b = realBuild(t);
   const html = b.read('play/index.html');
-  assert.deepEqual([...html.matchAll(/<div class="c"><b>([^<]+)<\/b>/g)].map((m) => m[1]),
-    ['The boards, dreaming', 'The Kiro Crew concert — on the music box waltz', 'The boards hum together', 'The waltz, steady']);
-  assert.ok(html.includes('<p class="s">Our own A-minor waltz, on a music box made in code, with the seven boards humming along.</p>'));
-  assert.ok(html.includes("<i>A Kiro Crew run on video 3's waltz (A minor):"), 'no "the same crew run" pointing at a dropped card');
+  // the look of the home page: its fonts, its colours, the kicker back home, the shared menu
+  for (const part of ["font-family: 'VT323'; src: url(/fonts/vt323.woff2)", "font-family: 'IBM Plex Sans'; font-weight: 400; src: url(/fonts/plex400.woff2)", '--bg:#0b0907; --fg:#efe6d8; --dim:#9c8f7c; --line:#2a231b; --gold:#e8c27a; --teal:#4fd1b8; --panel:#13110d;',
+    '<p class="kicker"><a href="/">Serenade for the Abandoned</a></p>', '<h1>Hear them</h1>', '<script src="/nav.js" defer></script>', 'main { max-width: 760px; margin: 0 auto; }']) assert.ok(html.includes(part), part);
+  assert.deepEqual([...html.matchAll(/<h2>([^<]+)<\/h2>/g)].map((m) => m[1]), ['Saved by visitors', 'The five tunes']);
+  assert.ok(html.includes('href="/serenade/"') && html.includes("'../serenade/runs/index.json'") && html.includes("'../serenade/live.json'") && html.includes("'list?limit=40'"));
+  assert.equal((html.match(/<script>/g) || []).length, 1, 'one inline script: the two lists');
+  // the older plays are gone from the page, and nothing speaks of the box recording
+  for (const gone of ['dreaming', 'hum together', 'boards-hum', 'waltz-steady', 'hum-along', 'concert-3min', '.wav', 'id="parts"', 'id="made"']) assert.ok(!html.includes(gone), gone);
   const text = visibleStrings('play/index.html', html).join('\n');
-  for (const w of [/recording(?! of)/i, /your (music )?box/i, /your recording/i, /MusicGen/i, /box's (tune|melody)/i, /\.wav\b/]) assert.ok(!w.test(text) && !w.test(html), String(w));
-  assert.ok(!html.includes('id="parts"') && !html.includes('.wav'), 'the parts list and its script are gone');
-  // owner, Dec 4: the concerts visitors make on /serenade/ are listed here; that list is the page's one inline script
-  assert.equal((html.match(/<script>/g) || []).length, 1);
-  assert.ok(html.includes('<div class="c" id="made"><b>Concerts made here</b>') && html.includes(readFileSync(join(ROOT, 'deploy/pages/play/made.html'), 'utf8')));
+  for (const w of [/recording/i, /your (music )?box/i, /MusicGen/i, /box's (tune|melody)/i]) assert.ok(!w.test(text), String(w));
+  // a visitor's sentence is never shown: the list's fields the page reads are the tune, the instruments and the arrangement
+  assert.ok(!/\.words\b/.test(html));
   assert.equal((html.match(/<div\b/g) || []).length, (html.match(/<\/div>/g) || []).length, 'the markup stays balanced');
   const src = readFileSync(join(ROOT, 'web/mystery/play/index.html'), 'utf8');
-  assert.ok(src.includes('box.wav') && src.includes('The music box recording'), 'the source keeps them (copies only)');
+  assert.ok(src.includes('The music box recording'), 'the rack\'s own /play/ page is not edited');
 });
 
 test('R20: the copied concert page plays our waltz concert by default, and its words name the waltz, not the box', async (t) => {

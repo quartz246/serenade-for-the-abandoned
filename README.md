@@ -15,7 +15,7 @@ Kiroween 2026 entry, category **Resurrection**.
 | Page | What it does |
 |---|---|
 | [Wind the box](https://serenade-for-the-abandoned.pages.dev/serenade/) | The concert: pick a music-box tune and hear the boards play along. |
-| [Give a board a job](https://serenade-for-the-abandoned.pages.dev/wizard/) | A step-by-step preview of the wizard: say what you need, pick boards by what they sense, read the tasks. It ends with a real job Kiro built and ran on the boards. |
+| [Second Shift](https://serenade-for-the-abandoned.pages.dev/wizard/) | Old boards put back to work with Kiro agents. A step-by-step preview: say what you need, pick boards by what they sense, read the tasks. It ends with a real job Kiro built and ran on the boards. |
 | [Kiro Concerto](https://serenade-for-the-abandoned.pages.dev/kiro-concerto/) | The film, with subtitles and with a voice. |
 | [Build one](https://serenade-for-the-abandoned.pages.dev/build/) | Every build step, the wiring, the printable cases and the parts list. |
 | [Hear them](https://serenade-for-the-abandoned.pages.dev/play/) | Recordings of the boards. |

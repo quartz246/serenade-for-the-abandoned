@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Give a board a job · Serenade for the Abandoned</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Second Shift · Serenade for the Abandoned</title>
 <link rel="icon" href="data:,">
 <style>
 @font-face { font-family: 'VT323'; src: url(/fonts/vt323.woff2) format('woff2'); font-display: swap; }
@@ -81,9 +81,9 @@ pre.log { font: 400 20px/1.25 'VT323', ui-monospace, monospace; color: var(--tea
 <script src="/nav.js" defer></script>
 </head><body><main>
 <p class="kicker"><a href="/">Serenade for the Abandoned</a></p>
-<h1>Give a board a job</h1>
-<p class="tag">Seven old boards, a Kiro agent in each. Say what you need, and Kiro writes each board its task.</p>
-<p class="note"><b>Preview.</b> The real wizard runs on the seven boards in the owner's room. This page runs in your browser only: your words are not sent anywhere, and no board runs your job. At the end it shows a real job Kiro built and ran on the boards.</p>
+<h1>Second Shift</h1>
+<p class="tag">Second Shift puts old boards back to work with Kiro agents. Say what you need, and Kiro writes each board its task.</p>
+<p class="note"><b>Preview.</b> The real Second Shift runs on the seven boards in the owner's room. This page runs in your browser only: your words are not sent anywhere, and no board runs your job. At the end it shows a real job Kiro built and ran on the boards.</p>
 
 <ol class="steps" id="steps" aria-label="Steps">
   <li data-s="1">1 Begin</li>
@@ -235,7 +235,7 @@ pre.log { font: 400 20px/1.25 'VT323', ui-monospace, monospace; color: var(--tea
     $('s2msg').textContent = !picked.length ? 'Pick at least one board.' : !needText() ? 'Say what you need.' : '';
   }
 
-  // the page's suggestion: the boards whose senses match the words of the need (the real wizard asks Kiro)
+  // the page's suggestion: the boards whose senses match the words of the need (the real Second Shift asks Kiro)
   function suggest() {
     var need = ' ' + $('need1').value.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ') + ' ';
     why = {}; picked = [];
