@@ -270,6 +270,7 @@ footer { color:var(--faint); font-size:12.5px; padding:4px 0 12px; line-height:1
       try { buf = await decode(await grab(url)); }
       catch (e) { if (!/\.flac$/.test(url)) throw e; buf = await decode(await grab(url.replace(/\.flac$/, '.wav'))); ST.useWav = true; }
       if (!r.cancelled) r.buffers.set(i, buf);
+      r.bad = 0;                                           // only losses in a row count: a few lost requests must not end a concert
     } catch (e) { r.bad = (r.bad || 0) + 1; if (r.bad > 8) r.err = r.err || 'sound'; }
     finally { r.loading.delete(i); }
   }
@@ -314,7 +315,7 @@ footer { color:var(--faint); font-size:12.5px; padding:4px 0 12px; line-height:1
   function afterShow(r) {
     const live = !!(r && r.live && !r.err && ST.api);
     $('#save').hidden = !live; $('#save').disabled = false; $('#save').textContent = 'Save this concert';
-    $('#aftermsg').textContent = r && r.err === 'the room took the stage' ? 'The room\'s own concert took the stage, so this one ended early.' : live ? 'Keep this concert on the Hear them page, or wind a new one.' : '';
+    $('#aftermsg').textContent = r && r.err === 'the room took the stage' ? 'The room\'s own concert took the stage, so this one ended early.' : r && r.err === 'sound' ? 'The sound stopped arriving on the way to you, so this concert ended early. Wind the key for a new one.' : live ? 'Keep this concert on the Hear them page, or wind a new one.' : '';
     $('#after').hidden = false;
   }
   async function saveRun() {
