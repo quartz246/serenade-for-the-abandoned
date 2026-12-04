@@ -9,7 +9,7 @@ Intel promised 50,000 of these boards to universities in 2013, then stopped maki
 Kiroween 2026 entry, category **Resurrection**.
 
 - **Site:** https://serenade-for-the-abandoned.pages.dev
-- **Film (3 minutes):** https://youtu.be/NaiLgnlj2S4
+- **Film (3 minutes):** https://youtu.be/nQ4aYdPNnnI
 - **How we used Kiro:** [KIRO.md](KIRO.md)
 
 ## What is on the site
