@@ -10,14 +10,9 @@ const PORT = +(process.argv[2] || 8193), B1 = process.argv[3] || '192.168.2.25';
 const ROOT = path.join(__dirname, '..');
 const MAP = path.join(ROOT, 'data', 'lamp-map.json'), LOCK = path.join(ROOT, 'data', 'kit-strip.lock');
 const PAGE = path.join(__dirname, 'strip-mapper.html'), SHOW = path.join(__dirname, 'show.html');
-const DEFAULT = {
-  leds: 150, board1: B1,
-  rack: { top: ['G1'], middle: ['G3', 'G2'], bottom: ['G6', 'G5', 'G4'] },   // left -> right as you face the rack
-  order: ['G1', 'G2', 'G3', 'G6', 'G5', 'G4'],                                // the strip's path
-  lamps: { G1: { start: 1, count: 10 }, G2: { start: 45, count: 10 }, G3: { start: 70, count: 10 }, G6: { start: 95, count: 10 }, G5: { start: 115, count: 10 }, G4: { start: 135, count: 10 } },
-  measured: { G1: 'Dec 2: owner saw LEDs 1-10 in G1 lamp' },
-};
-const readMap = () => { try { const m = JSON.parse(fs.readFileSync(MAP, 'utf8')); return m.order ? m : { ...DEFAULT, measured: m.measured || DEFAULT.measured }; } catch (e) { return DEFAULT; } };
+const { makeDefault, resolveMap, clampLamps } = require('./strip-map.cjs');
+const DEFAULT = makeDefault(B1);
+const readMap = () => { try { return resolveMap(JSON.parse(fs.readFileSync(MAP, 'utf8')), DEFAULT); } catch (e) { return DEFAULT; } };
 const hold = () => fs.writeFileSync(LOCK, String(Date.now() + 2 * 60000));   // hub stays off board1 for 2 min after the last lamp change
 function post(body) {
   return new Promise(ok => {
@@ -108,8 +103,7 @@ http.createServer((req, res) => {
         hold(); const r = await post({ pixels: m.pixels, hold: 3600 }); return json(res, r.ok ? 200 : 502, r);
       }
       if (url === '/api/map') {
-        const cur = readMap(), lamps = {};
-        for (const g of cur.order) { const l = (m.lamps || {})[g]; if (!l) continue; lamps[g] = { start: Math.max(1, Math.min(cur.leds, l.start | 0)), count: Math.max(0, Math.min(cur.leds, l.count | 0)) }; }
+        const cur = readMap(), lamps = clampLamps(cur, m.lamps);
         const out = { ...cur, lamps: { ...cur.lamps, ...lamps }, savedAt: new Date().toISOString() };
         fs.writeFileSync(MAP + '.tmp', JSON.stringify(out, null, 1)); fs.renameSync(MAP + '.tmp', MAP);
         return json(res, 200, out);

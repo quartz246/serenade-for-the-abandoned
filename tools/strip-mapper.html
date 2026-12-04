@@ -78,8 +78,8 @@ async function api(path, opt = {}) {   // relative: works at localhost:8193/ and
   }
   return r;
 }
-const COLORS = { G1: '#ffcc00', G2: '#ff0030', G3: '#ff7a00', G4: '#00ff40', G5: '#0080ff', G6: '#ff40c0' };
-const NAMES = { G1: 'lights', G2: 'heart', G3: 'light', G4: 'voice', G5: 'eyes', G6: 'ears' };
+const COLORS = { G1: '#ffcc00', G2: '#ff0030', G3: '#ff7a00', G4: '#00ff40', G5: '#0080ff', G6: '#ff40c0', G7: '#c45bff' };
+const NAMES = { G1: 'lights', G2: 'heart', G3: 'light', G4: 'voice', G5: 'eyes', G6: 'ears', G7: 'memory' };
 const RAINBOW = ['#ff0000', '#ff8000', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#8000ff', '#ff00ff', '#ffffff', '#ff4060'];
 let map = null, mode = 'all', sel = 'G2', single = null, timer = null;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
