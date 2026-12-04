@@ -5,6 +5,9 @@ import { checkRecipe, runScenario, Recipe, scenarioClock } from '../kit/host/rec
 import { examples, prove, makeRecipe } from '../kit/host/maker.js';
 import { Fleet } from '../kit/host/fleet.js';
 import { Runner } from '../kit/host/runner.js';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 test('every built-in example recipe is valid and passes all its scenarios', () => {
   const ex = examples();
@@ -64,7 +67,9 @@ test('the runner lights the real strip program and speaks once when a recipe tur
   try {
     const said = [];
     let t = 0;
-    const run = new Runner(f, { say: (x) => said.push(x), log: () => {}, now: () => t });
+    const dir = mkdtempSync(join(tmpdir(), 'strip-test-'));
+    const lock = join(dir, 'hold.lock');
+    const run = new Runner(f, { say: (x) => said.push(x), log: () => {}, now: () => t, stripLock: lock });
     run.add(examples().find((e) => e.recipe.name === 'fridge-door').recipe);
     await f.setSense(2, 40); await run.tick();
     await f.setSense(2, 400);
@@ -73,8 +78,19 @@ test('the runner lights the real strip program and speaks once when a recipe tur
     for (; t <= 62000; t += 1000) await run.tick();
     assert.equal(run.items[0].on, true);
     assert.deepEqual(said, ['The fridge door is open.']);
+    assert.equal(readFileSync(lock, 'utf8'), '62000', 'the strip hold went to the temp lock');
+    rmSync(dir, { recursive: true, force: true });
     await new Promise((r) => setTimeout(r, 120));
     const px = (await f.pixels(1)).pixels;
     assert.ok(px[0][0] > 50 && px[0][2] === 0, `strip shows red: ${px[0]}`);
   } finally { f.close(); }
+});
+
+test('no test refers to the real strip lock, so the suite cannot write it', async () => {
+  const { readdirSync } = await import('node:fs');
+  const dir = new URL('./', import.meta.url);
+  const needle = new RegExp(['kit-strip', '\\.lock|STRIP', '_LOCK'].join(''));   // built in pieces so this file does not match itself
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.js'))) {
+    assert.ok(!needle.test(readFileSync(new URL(f, dir), 'utf8')), `${f} refers to the real strip lock`);
+  }
 });

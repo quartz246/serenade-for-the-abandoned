@@ -3,6 +3,7 @@
 //   KIT_SIM=1 node kit/host/runner.js kit/recipes/fridge-door.json
 //   KIT_BOARDS=boards/boards.json KIT_RELAY=http://10.77.0.11:8399 node kit/host/runner.js data/recipes/*.json
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Recipe, checkRecipe, lightsFor } from './recipe.js';
 import { Fleet } from './fleet.js';
@@ -11,8 +12,9 @@ import { Fleet } from './fleet.js';
 export const STRIP_LOCK = fileURLToPath(new URL('../../data/kit-strip.lock', import.meta.url));
 
 export class Runner {
-  constructor(fleet, { say = (text, r) => console.log(`[${r.name}] says: ${text}`), log = console.log, now = Date.now } = {}) {
+  constructor(fleet, { say = (text, r) => console.log(`[${r.name}] says: ${text}`), log = console.log, now = Date.now, stripLock = STRIP_LOCK } = {}) {
     this.fleet = fleet; this.say = say; this.log = log; this.now = now;
+    this.stripLock = stripLock;                            // where to write the strip hold; the default is the real lock
     this.items = [];                                       // {recipe, engine, on}
   }
   add(recipe) {
@@ -47,7 +49,7 @@ export class Runner {
       if (x.on && l) holding = true;
       if (l && t - x.lastLights > 2000) { x.lastLights = t; await this.fleet.lights(l.board, l.body); }
     }
-    try { if (holding) { mkdirSync(fileURLToPath(new URL('../../data/', import.meta.url)), { recursive: true }); writeFileSync(STRIP_LOCK, String(t)); } } catch {}
+    try { if (holding) { mkdirSync(dirname(this.stripLock), { recursive: true }); writeFileSync(this.stripLock, String(t)); } } catch {}
     return this.items.map((x) => ({ name: x.recipe.name, on: x.on }));
   }
   start(ms = 1000) { this.timer = setInterval(() => this.tick().catch((e) => this.log('tick: ' + e.message)), ms); return this; }
