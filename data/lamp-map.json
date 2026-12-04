@@ -1,0 +1,54 @@
+{
+ "leds": 150,
+ "board1": "192.168.2.25",
+ "rack": {
+  "top": [
+   "G1"
+  ],
+  "middle": [
+   "G3",
+   "G2"
+  ],
+  "bottom": [
+   "G6",
+   "G5",
+   "G4"
+  ]
+ },
+ "order": [
+  "G1",
+  "G2",
+  "G3",
+  "G6",
+  "G5",
+  "G4"
+ ],
+ "lamps": {
+  "G1": {
+   "start": 1,
+   "count": 10
+  },
+  "G2": {
+   "start": 45,
+   "count": 10
+  },
+  "G3": {
+   "start": 70,
+   "count": 10
+  },
+  "G6": {
+   "start": 95,
+   "count": 10
+  },
+  "G5": {
+   "start": 115,
+   "count": 10
+  },
+  "G4": {
+   "start": 135,
+   "count": 10
+  }
+ },
+ "measured": "Dec 2 owner saw LEDs 1-10 in G1 lamp",
+ "savedAt": "2026-12-03T02:49:18.714Z"
+}

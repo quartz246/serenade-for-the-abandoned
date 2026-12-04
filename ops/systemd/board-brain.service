@@ -1,0 +1,42 @@
+# Board minds pipe (Node): the agents on the Galileo boards POST /think to 192.168.2.21:8302 (LAN) and get the
+# model's next reply, from Kiro (kiro-cli with the no-tools agent .kiro/agents/board-brain.json) or from Claude,
+# as chosen on the /minds/ page. Control API on 127.0.0.1:8303 (the hub proxies /minds/ there).
+# It runs no board commands: for each /think it spawns kiro-cli (or claude) for one reply (kit/host/brain.cjs:33);
+# the agent loop lives on the boards. Its kiro-cli children hit the old 2G cap at 00:31 Dec 3 (memcg OOM, kernel
+# log); the unit file was rewritten at 00:34 and the cap is 5G now.
+#
+# Replaces: ~/.config/systemd/user/board-brain.service (a plain file, enabled in default.target).
+# Copied from it (systemctl --user cat, Dec 3 2026): Description, WorkingDirectory, BIND, PORT, CTL_PORT,
+# CLAUDE_BIN, KIRO_BIN, ExecStart, Restart=always, RestartSec=3, MemoryMax=5G. Home paths are written as %h
+# (they resolve to the same paths).
+# Changed: StartLimitIntervalSec 10s -> 0; part of serenade-rack.target; dropped After=network-online.target,
+# because the user manager has no such unit (LoadState=not-found, measured), so it never ordered anything.
+# If 192.168.2.21 is not up yet at boot, listen() fails, the process exits, and this unit retries every 3 s
+# until it binds (inferred from kit/host/brain.cjs:98, which has no error handler; not tested). 192.168.2.21 is
+# not in NetworkManager's profile for eno1, so whether it comes back after a reboot is not checked (README,
+# "Hard-coded addresses").
+
+[Unit]
+Description=Board minds pipe: lends Kiro (or Claude, by the /minds/ switch) to the agents on the Galileo boards
+PartOf=serenade-rack.target
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/kaggle/kiroween/daemon
+Environment=BIND=192.168.2.21
+Environment=PORT=8302
+Environment=CTL_PORT=8303
+Environment=CLAUDE_BIN=%h/.local/bin/claude
+Environment=KIRO_BIN=%h/.local/bin/kiro-cli
+# Clock: review-critic.md point 2 advises this line. It stays off until the owner or the lead decides for every
+# unit at once (README, "Clock").
+# Measured Dec 3: Node already reads UTC-8 here; the system clock, systemd and Python read UTC-7.
+# For this Node unit, uncommenting changes nothing measured today.
+#Environment=TZ=America/Los_Angeles
+ExecStart=/usr/bin/env node kit/host/brain.cjs
+Restart=always
+RestartSec=3
+MemoryMax=5G
+
+[Install]
+WantedBy=serenade-rack.target

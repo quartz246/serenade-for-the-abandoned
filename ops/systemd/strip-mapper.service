@@ -1,0 +1,31 @@
+# Strip mapper and senses relay (Node). It does two jobs:
+#  - The lamp-map page on 0.0.0.0:8193 (the hub proxies /strip/ here). It lights board1's strip (192.168.2.25)
+#    while a lamp range is nudged, and saves data/lamp-map.json.
+#  - Every 200 ms it turns web/mystery/live/g2.json (winding) and g3.json (candle) into
+#    web/mystery/live/senses.json, which the hub reads. Without this unit the hub never feels the key turn.
+#
+# Replaces: the transient strip-mapper.service (started with systemd-run, running since Dec 3 13:50 MST,
+# Restart=no).
+# Copied from it (systemctl --user cat, Dec 3 2026): WorkingDirectory, ExecStart (port 8193, board1 at
+# 192.168.2.25), MemoryMax=200M.
+# Changed: Restart no -> always, RestartSec=3, StartLimitIntervalSec=0; part of serenade-rack.target.
+
+[Unit]
+Description=Serenade strip mapper (:8193) and senses relay (live/g2.json + g3.json -> senses.json)
+PartOf=serenade-rack.target
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/kaggle/kiroween/daemon
+# Clock: review-critic.md point 2 advises this line. It stays off until the owner or the lead decides for every
+# unit at once (README, "Clock").
+# Measured Dec 3: Node already reads UTC-8 here; the system clock, systemd and Python read UTC-7.
+# For this Node unit, uncommenting changes nothing measured today.
+#Environment=TZ=America/Los_Angeles
+ExecStart=/usr/bin/node tools/strip-mapper.cjs 8193 192.168.2.25
+Restart=always
+RestartSec=3
+MemoryMax=200M
+
+[Install]
+WantedBy=serenade-rack.target

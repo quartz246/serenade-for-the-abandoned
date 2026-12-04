@@ -1,0 +1,21 @@
+# The Serenade rack: every user service the live app needs, as one switch.
+# Enable this target and its twelve user services should start at boot (inferred; no reboot test yet). Linger is
+# on for this user, so the user manager starts at boot with no login.
+#   systemctl --user start serenade-rack.target     starts any unit below that is not running
+#   systemctl --user stop serenade-rack.target      stops all twelve (each unit has PartOf= this target), the
+#                                                   public hub included: not a quiet-hours switch (README.md)
+#   systemctl --user restart serenade-rack.target   restarts all twelve, the public hub included
+# Not part of it, on purpose (see README.md): the boards and the phone themselves, the system cloudflared tunnel
+# (a system unit, already enabled), the Kiro Crew gateway (the crew scripts start it when they need it), and the
+# boards' own services.
+# The Wants= list below is the master list. To take a unit out for good, remove it here and disable it.
+
+[Unit]
+Description=Serenade for the Abandoned: the live rig (hub, board minds, organs, senses, ears, music workers, phone)
+Wants=daemon-solo.service board-brain.service organsd.service
+Wants=strip-mapper.service g2-sensor-live.service fleet-live.service
+Wants=ears-worker.service notes-worker.service violin-worker.service tune-lab.service
+Wants=kiro-index.service phone-awake.service
+
+[Install]
+WantedBy=default.target

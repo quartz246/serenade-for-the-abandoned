@@ -35,13 +35,13 @@ const server = http.createServer(async (req, res) => {
   try {
     const body = await readFile(p), ct = types[extname(p)] || 'application/octet-stream';
     const rg = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
-    if (rg && ct.startsWith('video/')) {   // phones (Safari) only play video served in ranges
+    if (rg && (ct.startsWith('video/') || ct.startsWith('audio/'))) {   // phones (Safari) only play video/long audio served in ranges; without them long mp3s stop early
       const a = rg[1] ? +rg[1] : Math.max(0, body.length - +rg[2]), b = rg[1] && rg[2] ? Math.min(+rg[2], body.length - 1) : body.length - 1;
       if (a > b || a >= body.length) { res.writeHead(416, { 'content-range': `bytes */${body.length}` }); return res.end(); }
       res.writeHead(206, { 'content-type': ct, 'accept-ranges': 'bytes', 'content-range': `bytes ${a}-${b}/${body.length}`, 'content-length': b - a + 1, 'cache-control': 'no-store, max-age=0' });
       return res.end(body.subarray(a, b + 1));
     }
-    res.writeHead(200, { 'content-type': ct.startsWith('video/') ? ct : ct + '; charset=utf-8', 'accept-ranges': 'bytes', 'cache-control': 'no-store, max-age=0' }); res.end(body);
+    res.writeHead(200, { 'content-type': ct.startsWith('video/') || ct.startsWith('audio/') ? ct : ct + '; charset=utf-8', 'accept-ranges': 'bytes', 'content-length': body.length, 'cache-control': 'no-store, max-age=0' }); res.end(body);
   }
   catch { if (!extname(url.pathname) && !url.pathname.endsWith('/')) { res.writeHead(301, { location: url.pathname + '/' }); return res.end(); } res.writeHead(404); res.end('not found'); }
 });

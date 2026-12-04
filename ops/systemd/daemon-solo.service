@@ -1,0 +1,41 @@
+# Serenade hub (Node): the public pages (among them /serenade/, /kit/, /build/, /play/, /live/, /fleet/, /kiro/,
+# /heart/), the heart (spring, wake chain, scene) and the kit (recipes), on 127.0.0.1:8190. The system cloudflared
+# tunnel sends the public hostname here. It proxies /minds/ to board-brain (:8303), /strip/ to strip-mapper (:8193)
+# and /ears/ to tune-lab (:8197), posts phone clips to ears-worker (:8194), and reads the senses from
+# web/mystery/live/senses.json (written by strip-mapper).
+#
+# Replaces: ~/.config/systemd/user/daemon-solo.service (a plain file, enabled in default.target).
+# Copied from it (systemctl --user cat, Dec 3 2026): WorkingDirectory, EnvironmentFile, PORT, MAX_GAMES, PATH,
+# ExecStart, Restart=always, MemoryMax=5G.
+# Changed: Description (it still said "DAEMON single-player prototype"); RestartSec 2 -> 3;
+# StartLimitIntervalSec 10s -> 0 (never stop retrying); part of serenade-rack.target.
+# Kiro's steering forbids Kiro to restart this unit (.kiro/steering/build-with-kiro.md:12). To restart the hub, use
+# tools/safe-restart.sh, which refuses while GET /status shows connected players (--force overrides). That count is
+# the old DAEMON game's players only (server/mystery-server.js:74), not /serenade/ viewers: check "viewers" in
+# GET /heart/api/state first.
+
+[Unit]
+Description=Serenade hub: pages, heart and kit on 127.0.0.1:8190 (public through the cloudflared tunnel)
+PartOf=serenade-rack.target
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/kaggle/kiroween/daemon
+# Secrets (OPENAI_API_KEY for the voice, server/tts.js) come only from this file, as today.
+# Never copy a value into a unit file.
+EnvironmentFile=%h/kaggle/.env
+Environment=PORT=8190
+Environment=MAX_GAMES=3
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+# Clock: review-critic.md point 2 advises this line. It stays off until the owner or the lead decides for every
+# unit at once (README, "Clock").
+# Measured Dec 3: Node already reads UTC-8 here; the system clock, systemd and Python read UTC-7.
+# For this Node unit, uncommenting changes nothing measured today.
+#Environment=TZ=America/Los_Angeles
+ExecStart=/usr/bin/node server/mystery-server.js
+Restart=always
+RestartSec=3
+MemoryMax=5G
+
+[Install]
+WantedBy=serenade-rack.target

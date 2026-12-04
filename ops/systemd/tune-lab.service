@@ -1,0 +1,30 @@
+# Tune lab (Node), on 127.0.0.1:8197 (the hub proxies /ears/ here). It runs the ML tune detection
+# (notes-worker), the violin and concert jobs (violin-worker), and the concert "feel" (kiro-cli with
+# .kiro/agents/concert-feel.json; KIRO_BIN defaults to $HOME/.local/bin/kiro-cli).
+#
+# Replaces: the transient tune-lab.service (started with systemd-run; Restart=no). It restarts often: 22 starts
+# on Dec 3 by 16:40, the latest at 15:44, 15:52 and 16:17 MST (user journal).
+# Copied from it (systemctl --user cat, Dec 3 2026): WorkingDirectory, HOME, ExecStart, MemoryMax=1G.
+# Changed: Restart no -> always, RestartSec=3, StartLimitIntervalSec=0; part of serenade-rack.target.
+# Kiro's builder agent may restart this unit to check its own work (.kiro/steering/build-with-kiro.md).
+
+[Unit]
+Description=Serenade tune lab: tune detection, violin and concert jobs on 127.0.0.1:8197 (/ears/)
+PartOf=serenade-rack.target
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/kaggle/kiroween/daemon
+Environment=HOME=%h
+# Clock: review-critic.md point 2 advises this line. It stays off until the owner or the lead decides for every
+# unit at once (README, "Clock").
+# Measured Dec 3: Node already reads UTC-8 here; the system clock, systemd and Python read UTC-7.
+# For this Node unit, uncommenting changes nothing measured today.
+#Environment=TZ=America/Los_Angeles
+ExecStart=/usr/bin/node tools/tune-lab.mjs
+Restart=always
+RestartSec=3
+MemoryMax=1G
+
+[Install]
+WantedBy=serenade-rack.target

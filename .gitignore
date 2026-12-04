@@ -1,9 +1,47 @@
+# --- dependencies ---
 node_modules/
+
+# --- local config and secrets: never publish ---
 boards/boards.json
-media/node_modules/
-media/build/
-media/*.mp4
-data/tts_cache/
-tools/sd1bit
 data/kit-ear.code
-data/ears/
+.env
+.env.*
+
+# --- film production: the films go on YouTube; frames and renders are GBs ---
+media/
+web/mystery/*.mp4
+
+# --- downloaded models: fetch with the commands in README "Models" ---
+tts/.venv/
+tts/*.onnx
+tts/*.onnx.json
+
+# --- runtime data: room audio and photos, logs, caches, models ---
+data/*
+!data/crew-runs/
+!data/play/
+data/play/**/*.wav
+!data/tunes.json
+!data/lamp-map.json
+!data/senses-config.json
+!data/agent_calls.jsonl
+
+# --- live state rewritten by the services every few seconds ---
+web/mystery/live/*.json
+web/mystery/fleet/status.json
+web/mystery/kiro/data.json
+web/mystery/kiro/runs/
+
+# --- room photos and leftovers from earlier builds ---
+web/mystery/g2-heart.png
+web/mystery/g4-voice-chain.png
+web/mystery/hookup.png
+web/mystery/jumpers.png
+RULES_murder.json
+
+# --- junk ---
+*.bak
+*.bak-*
+__pycache__/
+*.pyc
+tools/sd1bit

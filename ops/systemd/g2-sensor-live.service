@@ -1,0 +1,30 @@
+# G2 heart relay (Node): streams board2's VL53L0X (the sensor on the winding arm) over SSH from 192.168.2.24
+# and keeps the last 40 s in web/mystery/live/g2.json, rewritten every 150 ms. strip-mapper turns it into the
+# winding sense, and the /live/ page shows it. It reconnects by itself when the board drops, and re-copies its
+# board-side files on every connect. It needs ~/.ssh/galileo_ed25519 (HOME comes from the user manager).
+#
+# Replaces: the transient g2-sensor-live.service (started with systemd-run, running since Dec 2 19:44 MST,
+# Restart=no).
+# Copied from it (systemctl --user cat, Dec 3 2026): WorkingDirectory, ExecStart (board2 at 192.168.2.24),
+# MemoryMax=300M.
+# Changed: Restart no -> always, RestartSec=3, StartLimitIntervalSec=0; part of serenade-rack.target.
+
+[Unit]
+Description=Serenade G2 heart relay: board2 VL53L0X over SSH -> web/mystery/live/g2.json
+PartOf=serenade-rack.target
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/kaggle/kiroween/daemon
+# Clock: review-critic.md point 2 advises this line. It stays off until the owner or the lead decides for every
+# unit at once (README, "Clock").
+# Measured Dec 3: Node already reads UTC-8 here; the system clock, systemd and Python read UTC-7.
+# For this Node unit, uncommenting changes nothing measured today.
+#Environment=TZ=America/Los_Angeles
+ExecStart=/usr/bin/node tools/sensor-live.cjs 192.168.2.24
+Restart=always
+RestartSec=3
+MemoryMax=300M
+
+[Install]
+WantedBy=serenade-rack.target

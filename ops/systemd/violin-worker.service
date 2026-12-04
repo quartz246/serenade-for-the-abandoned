@@ -1,0 +1,31 @@
+# Violin worker and concert engine (Python), on 127.0.0.1:8198, on GPU 1 (the RTX 3060, the VIOLIN_GPU
+# default). DDSP's "solo violin" model plays a given melody. The same process serves the concert engine
+# (tools/concert_engine.py) that tune-lab and kit/host/mcp.js call (CONCERT_URL /engine/...).
+#
+# Replaces: the transient violin-worker.service (started with systemd-run; Restart=no). It restarts often: 43
+# starts on Dec 3 by 16:40, the latest at 15:52, 16:12, 16:14 and 16:17 MST (user journal).
+# Copied from it (systemctl --user cat, Dec 3 2026): WorkingDirectory, HOME, ExecStart (venv ~/venvs/ddsp),
+# MemoryMax=6G. Home paths are written as %h (they resolve to the same paths).
+# Changed: Restart no -> always, RestartSec=3, StartLimitIntervalSec=0; part of serenade-rack.target.
+# Kiro's builder agent may restart this unit to check its own work (.kiro/steering/build-with-kiro.md).
+
+[Unit]
+Description=Serenade violin worker and concert engine on 127.0.0.1:8198 (DDSP, GPU 1)
+PartOf=serenade-rack.target
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/kaggle/kiroween/daemon
+Environment=HOME=%h
+# Clock: review-critic.md point 2 advises this line. It stays off until the owner or the lead decides for every
+# unit at once (README, "Clock").
+# Measured Dec 3: Node already reads UTC-8 here; the system clock, systemd and Python read UTC-7.
+# For this Python unit, uncommenting moves its clock from UTC-7 to UTC-8.
+#Environment=TZ=America/Los_Angeles
+ExecStart=%h/venvs/ddsp/bin/python -u tools/violin-worker.py
+Restart=always
+RestartSec=3
+MemoryMax=6G
+
+[Install]
+WantedBy=serenade-rack.target
