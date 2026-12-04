@@ -7,6 +7,15 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
 const index = read('web/mystery/index.html');
+// the film card's own markup, from its opening tag to its closing tag (task 16)
+const filmCard = () => {
+  const at = index.indexOf('<div class="film" id="film">');
+  assert.ok(at >= 0, 'the film card');
+  const end = index.indexOf('</div>', at);
+  assert.ok(end > at, 'the film card closes');
+  return index.slice(at, end + '</div>'.length);
+};
+const imgTags = () => index.match(/<img\b[^>]*>/gi) || [];
 
 test('front page has the six buttons in order and no DAEMON', () => {
   const hrefs = ['/serenade/', '/kit/', '/build/', '/play/', '/kiro/'];
@@ -60,7 +69,10 @@ test('with an empty film, the front page loads no poster and links no film', () 
   const c = JSON.parse(read('web/mystery/front.json'));
   if (c.film === '') {
     assert.equal(c.poster, '');
-    assert.ok(!/<img\b/i.test(index), 'index.html has an img tag');
+    // task 16 (R17 changed): the page now shows pictures; the film card itself still holds none,
+    // and every picture on the page loads from /build/img/
+    assert.ok(!/<img\b/i.test(filmCard()), 'the film card has an img tag');
+    assert.ok(imgTags().every((t) => /\ssrc="\/build\/img\//.test(t)), 'an img tag loads from outside /build/img/');
     assert.ok(!/poster/i.test(index.replace(/c\.poster|typeof c\.poster|\/\/[^\n]*/g, '')), 'index.html names a poster file');
     assert.ok(!index.includes('/serenade-film-5/'), 'index.html links /serenade-film-5/');
     assert.ok(!/href="\/serenade-film/.test(index));
@@ -1016,7 +1028,10 @@ test('front page has the camera block, hidden, inside #work, with its words and 
   assert.ok(box.includes('<div id="cam"></div>'));
   assert.ok(box.includes('<p id="camMsg" role="status" aria-live="polite"></p>'));
   assert.ok(box.indexOf('</div>', box.indexOf('id="camMsg"')) > 0, '#camMsg inside #camBox');
-  assert.ok(!/<img\b/i.test(index));
+  // task 16 (R17 changed): the page now shows pictures; the camera's own block and #work still hold none,
+  // and every picture on the page loads from /build/img/
+  assert.ok(!/<img\b/i.test(work), '#work has an img tag');
+  assert.ok(imgTags().every((t) => /\ssrc="\/build\/img\//.test(t)), 'an img tag loads from outside /build/img/');
   assert.match(index, /aspect-ratio: 4 \/ 3/);
   assert.match(index, /button:focus-visible/);
 });
@@ -1236,4 +1251,173 @@ test('front page: the service paragraphs say the workshop starts the job and G1 
   assert.equal(index.split(SVC_P2).length - 1, 1, 'the second paragraph once');
   assert.ok(!index.includes("Then Kiro builds and tests the program and starts it as that board's job."), 'the old first sentence is gone');
   assert.ok(!index.includes('The concert is one such job.'), 'the old concert sentence is gone');
+});
+
+// ---- Task 16: how it is built (R17, R7) ----
+import { statSync } from 'node:fs';
+
+const BUILT_LINES = [
+  'G1 lights: a 150-LED strip.',
+  'G2 heart: a motion sensor at the winding key (a VL53L0X distance sensor).',
+  'G3 light: a light sensor by the candle (a second VL53L0X, read for its light).',
+  'G4 voice: a speaker on its serial jack.',
+  'G5 eyes: a camera in the room.',
+  'G6 ears: a microphone in the room.',
+  'G7 memory: its memory of past plays, and a webcam.',
+];
+const BUILT_WIRED = 'The strip, the two sensors, the speaker and the webcam are wired to their boards. The camera and the microphone are not: they reach their boards through the hub.';
+const BUILT_KIRO = "How it connects to Kiro: each board has its own Kiro agent (g1 to g7). Through the organs MCP server an agent can use its own board's organ and no other board's, and Kiro Crew conducts the agents.";
+const BUILT_PICS = [
+  { src: '/build/img/3d-row.png', cap: 'Design render: the seven cases in a row behind the music box.' },
+  { src: '/build/img/small/g1-lights-board-pins.jpg', cap: "A Galileo with the LED strip's wires marked: pin 11 is data, pin 13 is clock, and ground.", full: '/build/img/g1-lights-board-pins.png', png: 'web/mystery/build/img/g1-lights-board-pins.png' },
+  { src: '/build/img/small/g2-heart.jpg', cap: "G2's motion sensor: a VL53L0X distance sensor at the winding key, on four wires.", full: '/build/img/g2-heart.png', png: 'web/mystery/build/img/g2-heart.png' },
+];
+const builtSection = () => {
+  const at = index.indexOf('<section class="svc" id="built">');
+  assert.ok(at >= 0, 'the #built section');
+  const end = index.indexOf('</section>', at);
+  assert.ok(end > at, '#built closes');
+  return index.slice(at, end);
+};
+const attr = (tag, name) => { const m = new RegExp(`\\s${name}="([^"]*)"`).exec(tag); return m ? m[1] : null; };
+const onDisk = (src) => join(ROOT, 'web/mystery', src);
+// a JPEG's width and height, from the first start-of-frame marker in its bytes
+function jpegSize(buf) {
+  assert.ok(buf[0] === 0xff && buf[1] === 0xd8, 'JPEG bytes FF D8');
+  let i = 2;
+  while (i + 9 < buf.length) {
+    assert.equal(buf[i], 0xff, 'a JPEG marker at ' + i);
+    const m = buf[i + 1];
+    if (m === 0xff) { i++; continue; }
+    if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { i += 2; continue; }
+    const len = buf.readUInt16BE(i + 2);
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
+      return { height: buf.readUInt16BE(i + 5), width: buf.readUInt16BE(i + 7) };
+    }
+    i += 2 + len;
+  }
+  assert.fail('no start-of-frame marker');
+}
+// a PNG's width and height, from its IHDR chunk
+const pngSize = (buf) => ({ width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) });
+
+test('#built sits after #service ends and before #work starts, with its heading', () => {
+  const svc = index.indexOf('<section class="svc" id="service">');
+  const svcEnd = index.indexOf('</section>', svc);
+  const built = index.indexOf('<section class="svc" id="built">');
+  const work = index.indexOf('<section class="svc" id="work">');
+  assert.ok(svc >= 0 && svcEnd > svc && built >= 0 && work >= 0);
+  assert.ok(built > svcEnd, '#built starts after #service ends');
+  assert.ok(index.indexOf('</section>', built) < work, '#built ends before #work starts');
+  assert.equal(index.split('id="built"').length - 1, 1);
+  assert.match(builtSection(), /<h2>How it is built<\/h2>/);
+});
+
+test('#built: the seven lines in order, the two paragraphs and the three captions, word for word', () => {
+  const b = builtSection();
+  let at = -1;
+  for (const line of BUILT_LINES) {
+    const i = b.indexOf('<li>' + line + '</li>');
+    assert.ok(i > at, 'list line missing or out of order: ' + line);
+    at = i;
+  }
+  const ul = /<ul[^>]*>([\s\S]*?)<\/ul>/.exec(b);
+  assert.ok(ul, 'a list');
+  assert.equal((ul[1].match(/<li>/g) || []).length, 7, 'seven lines in the list');
+  assert.ok(b.includes('<p>' + BUILT_WIRED + '</p>'), 'the wired paragraph');
+  assert.ok(b.includes('<p>' + BUILT_KIRO + '</p>'), 'the Kiro paragraph');
+  for (const p of BUILT_PICS) assert.ok(b.includes('<figcaption>' + p.cap + '</figcaption>'), 'caption: ' + p.cap);
+  assert.equal((b.match(/<figure>/g) || []).length, 3, 'three figures');
+  assert.equal((b.match(/<figcaption>/g) || []).length, 3, 'three captions');
+});
+
+test('#built: one link to /build/, styled as a button, after the six buttons; the in-page link to #built', () => {
+  const b = builtSection();
+  assert.equal(b.split('href="/build/"').length - 1, 1, 'exactly one href="/build/" in #built');
+  assert.ok(b.includes('<a class="btn" href="/build/">All the build steps, wiring and parts</a>'));
+  assert.ok(index.indexOf('href="/build/"', index.indexOf('<section class="svc" id="built">')) > index.indexOf('id="src"'));
+  const jump = /<p class="jump">([\s\S]*?)<\/p>/.exec(index)[1];
+  assert.ok(jump.includes('<a href="#built">How it is built</a>'));
+  const w = jump.indexOf('href="#work"'), bu = jump.indexOf('href="#built"'), s = jump.indexOf('href="#service"');
+  assert.ok(w >= 0 && w < bu && bu < s, 'the new link sits between the two that were there');
+  // the two wiring pictures link to their full PNG
+  for (const p of BUILT_PICS.slice(1)) {
+    const re = new RegExp(`<a href="${p.full.replace(/[.\/]/g, '\\$&')}"><img[^>]*src="${p.src.replace(/[.\/]/g, '\\$&')}"`);
+    assert.match(b, re, p.full);
+  }
+  // the focus ring covers the new links
+  assert.match(index, /a:focus-visible, button:focus-visible \{ outline: 3px solid var\(--gold\)/);
+});
+
+test('#built: three img tags, lazy, with numeric width and height and an alt; the copies match their files', () => {
+  const tags = builtSection().match(/<img\b[^>]*>/gi) || [];
+  assert.deepEqual(tags.map((t) => attr(t, 'src')), BUILT_PICS.map((p) => p.src));
+  for (const [i, t] of tags.entries()) {
+    assert.equal(attr(t, 'loading'), 'lazy', t);
+    assert.equal(attr(t, 'decoding'), 'async', t);
+    assert.match(attr(t, 'width') || '', /^\d+$/, 'width ' + t);
+    assert.match(attr(t, 'height') || '', /^\d+$/, 'height ' + t);
+    assert.ok((attr(t, 'alt') || '').trim().length > 0, 'alt ' + t);
+    const p = BUILT_PICS[i];
+    const buf = readFileSync(onDisk(p.src));
+    const size = p.png ? jpegSize(buf) : pngSize(buf);
+    assert.equal(Number(attr(t, 'width')), size.width, 'width matches the file ' + p.src);
+    assert.equal(Number(attr(t, 'height')), size.height, 'height matches the file ' + p.src);
+    if (p.png) {
+      const big = pngSize(readFileSync(join(ROOT, p.png)));
+      const r = (size.width / size.height) / (big.width / big.height);
+      assert.ok(Math.abs(r - 1) < 0.01, 'same proportions as its PNG within 1 %: ' + p.src);
+    }
+  }
+});
+
+test('the two copies are JPEGs under 400 000 bytes, and no img on the page loads a PNG over 500 000 bytes', () => {
+  for (const p of BUILT_PICS.slice(1)) {
+    const f = onDisk(p.src);
+    assert.ok(existsSync(f), p.src);
+    const buf = readFileSync(f);
+    assert.ok(buf[0] === 0xff && buf[1] === 0xd8, 'starts with FF D8: ' + p.src);
+    assert.ok(buf.length < 400000, p.src + ' is ' + buf.length + ' bytes');
+  }
+  for (const t of imgTags()) {
+    const src = attr(t, 'src');
+    assert.ok(src && src.startsWith('/build/img/'), 'img loads from /build/img/: ' + t);
+    const f = onDisk(src);
+    assert.ok(existsSync(f), 'the picture is there: ' + src);
+    if (/\.png$/i.test(src)) assert.ok(statSync(f).size <= 500000, src + ' is ' + statSync(f).size + ' bytes');
+  }
+});
+
+test('R17 outside the film test: the film card holds no img, and every img loads from /build/img/', () => {
+  assert.ok(!/<img\b/i.test(filmCard()), 'the film card has an img tag');
+  assert.ok(imgTags().length >= 3, 'the pictures of #built');
+  assert.ok(imgTags().every((t) => /\ssrc="\/build\/img\//.test(t)), 'an img tag loads from outside /build/img/');
+});
+
+test('index.html does not use the word "phone", in any letter case', () => {
+  // "microphone" is the owner's word and stays; the word "phone" on its own (or "phones") must not appear
+  assert.ok(!/\bphones?\b/i.test(index), 'the page says phone');
+});
+
+test('#built: pictures never wider than the column, and the two wiring pictures side by side from 560 px', () => {
+  assert.match(index, /\.svc figure img \{[^}]*width: 100%;[^}]*max-width: 100%;[^}]*height: auto;/);
+  assert.match(index, /\.svc figure \{[^}]*margin: 0 0 14px;[^}]*min-width: 0;/);
+  assert.match(index, /\.pics \{ display: grid; grid-template-columns: minmax\(0, 1fr\);/);
+  assert.match(index, /@media \(min-width: 560px\) \{ \.pics \{ grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\); \} \}/);
+  const b = builtSection();
+  const pics = b.slice(b.indexOf('<div class="pics">'));
+  assert.ok(pics.indexOf(BUILT_PICS[1].src) > 0 && pics.indexOf(BUILT_PICS[2].src) > 0, 'both wiring pictures in .pics');
+  assert.ok(b.indexOf(BUILT_PICS[0].src) < b.indexOf('<div class="pics">'), 'the render goes across, above them');
+  // captions in the legend's dim small type, with at least 4.5:1 on the page and the panel
+  assert.match(index, /\.svc figcaption \{ color: var\(--dim\); font-size: 14px;/);
+  const hex = (n) => /--(\w+):(#[0-9a-f]{6})/g;
+  const vars = Object.fromEntries([...index.matchAll(hex())].map((m) => [m[1], m[2]]));
+  const lum = (c) => {
+    const ch = [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  for (const fg of ['dim', 'fg', 'teal', 'gold']) for (const bg of ['bg', 'panel']) {
+    assert.ok(ratio(vars[fg], vars[bg]) >= 4.5, `${fg} on ${bg}: ${ratio(vars[fg], vars[bg]).toFixed(2)}`);
+  }
 });

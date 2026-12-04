@@ -72,6 +72,15 @@ button.btn { text-align: left; cursor: pointer; }
 #cam img { display: block; width: 100%; height: 100%; object-fit: contain; }
 #camMsg { color: var(--dim); font-size: 15px; min-height: 1.55em; }
 #camMsg:empty { min-height: 0; margin: 0; }
+.svc figure { margin: 0 0 14px; min-width: 0; }
+.svc figure a { display: block; }
+.svc figure img { display: block; width: 100%; max-width: 100%; height: auto; background: var(--panel); border: 1px solid var(--line); }
+.svc figcaption { color: var(--dim); font-size: 14px; margin: 6px 0 0; }
+.pics { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 12px; }
+@media (min-width: 560px) { .pics { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.has { margin: 4px 0 12px; padding: 0 0 0 1.2em; }
+.has li { margin: 0 0 4px; }
+.svc .more { margin: 12px 0 0; }
 </style>
 </head>
 <body>
@@ -82,7 +91,7 @@ button.btn { text-align: left; cursor: pointer; }
   <p class="why" id="why">In 2013 Intel pledged 50,000 Galileos to 1,000 universities; it ended the board in 2017. Intel's firmware link now answers 403; the kit fetches the Internet Archive copy and checks its md5. In 2022 the world produced 62 million tonnes of e-waste; 22.3% was documented as recycled. Galileo first: the kit revived board 7 from factory firmware in 12 minutes (measured; SD card ready, one step by hand). The kit is for anyone with an old board in a drawer (labs, schools, makers) and the person they look after.</p>
 
   <p class="live" id="live" role="status" aria-live="polite">Checking the rack…</p>
-  <p class="jump"><a href="#work">What the boards are doing right now</a> · <a href="#service">Give a board a job</a></p>
+  <p class="jump"><a href="#work">What the boards are doing right now</a> · <a href="#built">How it is built</a> · <a href="#service">Give a board a job</a></p>
 
   <div class="film" id="film">
     <span class="card">The film arrives Dec 4</span>
@@ -105,6 +114,27 @@ button.btn { text-align: left; cursor: pointer; }
     <div class="row" id="boards" role="group" aria-label="The seven boards, G1 to G7"></div>
     <p class="legend">real: the board answers on the network. sim: a simulated board on this computer, running the real board program. not answering: it is quiet right now. not known: nobody could check.</p>
     <p class="wizline" aria-live="polite"><a class="btn" id="wiz" href="/wizard">Open the wizard</a></p>
+  </section>
+
+  <section class="svc" id="built">
+    <h2>How it is built</h2>
+    <figure><img src="/build/img/3d-row.png" width="1700" height="570" loading="lazy" decoding="async" alt="Seven coloured cases in a row behind a wooden music box, a design render"><figcaption>Design render: the seven cases in a row behind the music box.</figcaption></figure>
+    <div class="pics">
+      <figure><a href="/build/img/g1-lights-board-pins.png"><img src="/build/img/small/g1-lights-board-pins.jpg" width="1200" height="854" loading="lazy" decoding="async" alt="An Intel Galileo board with three wires marked: D11 data, D13 clock, GND"></a><figcaption>A Galileo with the LED strip's wires marked: pin 11 is data, pin 13 is clock, and ground.</figcaption></figure>
+      <figure><a href="/build/img/g2-heart.png"><img src="/build/img/small/g2-heart.jpg" width="1400" height="809" loading="lazy" decoding="async" alt="Wiring diagram: the four wires of a VL53L0X sensor to the Galileo's 3.3 V, ground, SCL and SDA"></a><figcaption>G2's motion sensor: a VL53L0X distance sensor at the winding key, on four wires.</figcaption></figure>
+    </div>
+    <ul class="has">
+      <li>G1 lights: a 150-LED strip.</li>
+      <li>G2 heart: a motion sensor at the winding key (a VL53L0X distance sensor).</li>
+      <li>G3 light: a light sensor by the candle (a second VL53L0X, read for its light).</li>
+      <li>G4 voice: a speaker on its serial jack.</li>
+      <li>G5 eyes: a camera in the room.</li>
+      <li>G6 ears: a microphone in the room.</li>
+      <li>G7 memory: its memory of past plays, and a webcam.</li>
+    </ul>
+    <p>The strip, the two sensors, the speaker and the webcam are wired to their boards. The camera and the microphone are not: they reach their boards through the hub.</p>
+    <p>How it connects to Kiro: each board has its own Kiro agent (g1 to g7). Through the organs MCP server an agent can use its own board's organ and no other board's, and Kiro Crew conducts the agents.</p>
+    <p class="more"><a class="btn" href="/build/">All the build steps, wiring and parts</a></p>
   </section>
 
   <section class="svc" id="work">
