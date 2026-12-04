@@ -1,0 +1,58 @@
+{
+  "1": {
+    "name": "board1",
+    "ip": "192.0.2.11",
+    "mac": "02:00:00:00:00:01",
+    "jump": null,
+    "firmware": "1.1.0",
+    "os": "iot-devkit 3.5 (SD)"
+  },
+  "2": {
+    "name": "board2",
+    "ip": "192.0.2.12",
+    "mac": "02:00:00:00:00:02",
+    "jump": null,
+    "firmware": "1.1.0",
+    "os": "iot-devkit 3.5 (SD)"
+  },
+  "3": {
+    "name": "board3",
+    "ip": "192.0.2.13",
+    "mac": "02:00:00:00:00:03",
+    "jump": null,
+    "firmware": "1.1.0",
+    "os": "iot-devkit 3.5 (SD)"
+  },
+  "4": {
+    "name": "board4",
+    "ip": "192.0.2.14",
+    "mac": "02:00:00:00:00:04",
+    "jump": null,
+    "firmware": "1.1.0",
+    "os": "iot-devkit 3.5 (SD)"
+  },
+  "5": {
+    "name": "board5",
+    "ip": "192.0.2.15",
+    "mac": "02:00:00:00:00:05",
+    "jump": null,
+    "firmware": "1.1.0",
+    "os": "iot-devkit 3.5 (SD)"
+  },
+  "6": {
+    "name": "board6",
+    "ip": "192.0.2.16",
+    "mac": "02:00:00:00:00:06",
+    "jump": null,
+    "firmware": "1.1.0",
+    "os": "iot-devkit 3.5 (SD)"
+  },
+  "7": {
+    "name": "board7",
+    "ip": "192.0.2.17",
+    "mac": "02:00:00:00:00:07",
+    "jump": null,
+    "firmware": "1.1.0",
+    "os": "iot-devkit 3.5 (SD)"
+  }
+}

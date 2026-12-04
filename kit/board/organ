@@ -1,0 +1,48 @@
+#!/usr/bin/env node
+// organ: this board's organs, as a command. Node 4 (ES5), no dependencies.
+//   organ me | lamp <mood> [seconds] | say "<text>" | note <organ> "<text>" | hum [hum|ah] [seconds]
+//   organ lamps | feel | see | sing "<text>" | look | listen | recall      (only the one that is YOUR organ works)
+//   organ tools                                                          (what you may call)
+// Prints the answer as JSON. Exit 0 on success, 1 on any refusal or error.
+// The organ service knows who you are from your IP. env: ORGANS_URL (default http://192.168.2.21:8195)
+'use strict';
+var http = require('http');
+var url = require('url');
+
+var BASE = process.env.ORGANS_URL || 'http://192.168.2.21:8195';
+var args = process.argv.slice(2);
+var tool = args.shift();
+
+function usage() {
+  console.error('usage: organ me | tools | lamp <mood> [seconds] | say "<text>" | note <organ> "<text>" | hum [hum|ah] [seconds]');
+  console.error('       organ lamps | feel | see | sing "<text>" | look | listen | recall   (your own organ only)');
+  process.exit(1);
+}
+if (!tool) usage();
+
+var body = {};
+if (tool === 'lamp') { if (!args[0]) usage(); body.mood = args[0]; if (args[1]) body.seconds = +args[1]; }
+else if (tool === 'say' || tool === 'sing') { if (!args.length) usage(); body.text = args.join(' '); }
+else if (tool === 'hum') {
+  while (args.length) { var a = args.shift(); if (a === 'hum' || a === 'ah') body.kind = a; else if (/^[0-9]+$/.test(a)) body.seconds = +a; else usage(); }
+}
+else if (tool === 'note') { if (args.length < 2) usage(); body.organ = args[0]; body.text = args.slice(1).join(' '); }
+else if (args.length) usage();
+
+var u = url.parse(BASE.replace(/\/$/, '') + '/' + encodeURIComponent(tool));
+var payload = JSON.stringify(body);
+var req = http.request({
+  host: u.hostname, port: u.port, path: u.path, method: 'POST',
+  headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) }
+}, function (res) {
+  var s = '';
+  res.setEncoding('utf8');
+  res.on('data', function (d) { s += d; });
+  res.on('end', function () {
+    console.log(s);
+    process.exit(res.statusCode >= 200 && res.statusCode < 300 ? 0 : 1);
+  });
+});
+req.setTimeout(150000, function () { req.abort(); });
+req.on('error', function (e) { console.log(JSON.stringify({ error: 'organ service not reachable: ' + e.message })); process.exit(1); });
+req.end(payload);
