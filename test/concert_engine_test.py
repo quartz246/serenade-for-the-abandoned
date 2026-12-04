@@ -223,4 +223,46 @@ with tempfile.TemporaryDirectory() as tmp:
     el.session_f.close(); assert any(json.loads(x).get('path') == h['path'] for x in open(os.path.join(tmp, 'e.jsonl')) if '"heard_saved"' in x)
     el.feed((rd.standard_normal(int(2.5 * CE.SR)) * 0.05).astype(np.float32), 15.0); assert el.state != 'idle', el.state      # sound again: it carries on
 print('live idle: idle after %.1f s without sound, no new blocks, no ending; heard() wrote %.0f s of audio' % (t_idle, h['seconds']))
+
+# 21. phrase lock never ends while the box plays (owner's run, Dec 3 19:04: "ended" at 97.9 s while notes kept coming). A tune that never repeats,
+#     heard thinly like the phone mic (60% of the beats, gaps up to 3.5 s), at a steady level for 120 s: never "ended", the blocks cover every moment
+#     from the first phrase block to 120 s (no gap > 1 s); then the box stops (silence): it ends within QUIET_S + a piece. A stop while notes keep
+#     coming comes back by itself to the phrase; "asked to end" stays ended.
+rng5 = np.random.default_rng(5)
+thin = [{'t': 0.5 * i + 0.1, 'end': 0.5 * i + 0.45, 'midi': int(rng5.choice(SC)), 'amp': 0.9 if i % 3 == 0 else 0.55} for i in range(240) if rng5.random() < 0.6]
+assert max(b['t'] - a['t'] for a, b in zip(thin, thin[1:])) >= 3.0          # the test has real holes in what is heard
+def mk_thin():
+    box = {}
+    def det(seg):
+        e = box['e']; t_end = e.t_now; w0 = t_end - len(seg) / CE.SR
+        return [{'t': n['t'] - w0, 'end': n['end'] - w0, 'midi': n['midi'], 'amp': n['amp']} for n in thin if w0 <= n['t'] < t_end]
+    box['e'] = CE.Engine(det, render, lambda p, a: None, lambda i: 'x', live=False); return box['e']
+rd5 = np.random.default_rng(6); noise = lambda: (rd5.standard_normal(int(2.5 * CE.SR)) * 0.05).astype(np.float32)
+e5 = mk_thin(); t = 0.0; seen5 = []
+while t + 2.5 <= 120: st = e5.feed(noise(), t); t += 2.5; seen5.append(st['state'])
+assert 'ended' not in seen5 and seen5[-1] == 'phrase', (seen5, st['log'])
+mb5 = sorted([b for b in e5.blocks if b.get('kind') == 'music' and not b.get('dropped')], key=lambda b: b['start'])
+p0 = min(b['start'] for b in mb5 if b.get('phrase')); covered = p0; worst5 = 0.0
+for b in mb5:
+    if b['start'] + b['dur'] <= p0: continue
+    worst5 = max(worst5, b['start'] - covered); covered = max(covered, b['start'] + b['dur'])
+worst5 = max(worst5, 120.0 - covered)
+assert worst5 <= 1.0, (worst5, covered)
+last_note = thin[-1]['t']
+while t + 2.5 <= 140 and e5.state != 'ended': e5.feed(np.zeros(int(2.5 * CE.SR), np.float32), t); t += 2.5
+end5 = t - last_note
+assert e5.state == 'ended' and end5 <= CE.QUIET_S + 2.5 + 0.5, (e5.state, t, last_note)
+assert any(b.get('section') == 'ending' for b in e5.blocks)
+e6 = mk_thin(); t = 0.0
+while t + 2.5 <= 60: e6.feed(noise(), t); t += 2.5
+assert e6.state == 'phrase'
+e6.stop(e6.t_now - 1.0, 'the box stopped'); n6 = len(e6.blocks); seen6 = []
+for _ in range(4): st = e6.feed(noise(), t); t += 2.5; seen6.append(st['state'])
+assert seen6[-1] == 'phrase' and seen6.index('phrase') <= 1 and e6.stopped_at is None and e6.resumed_n == 1, (seen6, st['log'])
+assert any(b.get('kind') == 'music' and b.get('phrase') for b in e6.blocks[n6:]), 'no new blocks after coming back'
+e6.set({'end': True}); assert e6.state == 'ended'
+for _ in range(3): e6.feed(noise(), t); t += 2.5
+assert e6.state == 'ended', 'asked to end must stay ended'
+print(f"phrase, heard thinly for 120 s: never ended, longest gap {worst5:.2f} s, phrase at {e5.phrase_at:.1f} s; ended {end5:.1f} s after the last note when the box stopped; "
+      f"a false stop came back after {seen6.index('phrase') + 1} piece(s)")
 print('ok')

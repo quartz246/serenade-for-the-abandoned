@@ -43,3 +43,9 @@ Each requirement names the test or measurement that holds it.
     (heart-server.js, kit/host/brain.cjs, server/scene.js), not only boards 1–6.
 22. WHEN the box is wound for the first time after 10 minutes of rest, THE heart SHALL say "Is anyone there?" (a new
     steering line).
+
+## The ears at the real key (real-key test, Dec 4)
+23. WHILE the spring is above the ears' run-down point (dieAt 0.75), THE ears SHALL stay awake, whatever the room's
+    sound does (no hearing check puts a board to sleep; only the spring does). THE "full" line SHALL be said once per
+    wind: a board that dips below its run-down point and comes back SHALL NOT repeat it; it is said again only after
+    the spring ran down to "low" or zero. *(e2e: test/hub-ears.e2e.test.mjs)*

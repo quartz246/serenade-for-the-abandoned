@@ -1,0 +1,71 @@
+<title>Concert speaker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg: #0e0f13; --fg: #ecebe6; --dim: #9a978e; --acc: #e0464e; }
+  body { background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; padding: 24px 16px; max-width: 640px; margin: 0 auto; }
+  button { font: inherit; font-size: 20px; padding: 14px 22px; border-radius: 10px; border: 0; background: var(--acc); color: #fff; cursor: pointer; }
+  .k { color: var(--dim); font-size: 14px; } #st { margin: 14px 0; } input[type=range] { width: 200px; vertical-align: middle; }
+</style>
+<h1>Concert speaker</h1>
+<p class="k">Plays the boards' music on this device while the phone listens to the music box (on the phone: tick <b>mic only</b>, then Live concert).</p>
+<button id="go">▶ Play the boards here</button>
+<p id="st" class="k">not playing</p>
+<label class="k">sync <input type="range" id="sync" min="-600" max="600" step="10" value="0"> <span id="sv">0 ms</span></label>
+<p class="k" id="info"></p>
+<h2 style="font-size:18px;margin-top:28px">Style and instruments <span class="k">(change any time; the next blocks follow)</span></h2>
+<style> .row { display: flex; flex-wrap: wrap; gap: 10px 18px; margin: 10px 0; } .row label { display: flex; flex-direction: column; font-size: 14px; color: var(--dim); }
+  select { font: inherit; font-size: 16px; padding: 6px 8px; border-radius: 8px; background: #1b1d24; color: var(--fg); border: 1px solid #333; } </style>
+<div class="row"><label>Style <select id="genre"><option value="">(as set)</option><option>classical</option><option>jazz</option><option>pop</option><option>ambient</option><option>cinematic</option></select></label></div>
+<div class="row" id="boards"></div>
+<p class="k" id="setmsg"></p>
+<script>
+const $ = (id) => document.getElementById(id);
+try { $('sync').value = localStorage.getItem('playSync') || 0; } catch (e) {}
+const syncMs = () => +$('sync').value; $('sv').textContent = syncMs() + ' ms';
+$('sync').oninput = () => { $('sv').textContent = syncMs() + ' ms'; try { localStorage.setItem('playSync', syncMs()); } catch (e) {} };
+let P = null;
+const BOARDS = [[1, 'trumpet', 'trumpet'], [2, 'bass', 'sax'], [3, 'strings', 'violin'], [4, 'violin', 'violin (the tune)'], [5, 'flute', 'flute'], [6, 'inner', 'flute2']];
+const INST = ['violin', 'flute', 'flute2', 'trumpet', 'sax', 'synth', 'musicbox', 'hum', 'oo'];
+$('boards').innerHTML = BOARDS.map(([b, role, def]) => `<label>Board ${b} · ${role === 'violin' ? 'tune' : role}<select data-role="${role}"><option value="">${def} (default)</option>${INST.map((i) => `<option>${i}</option>`).join('')}</select></label>`).join('');
+const send = async (o) => { try { const r = await fetch('api/engine/set', { method: 'POST', body: JSON.stringify(o) }); const s = await r.json(); $('setmsg').textContent = r.ok ? 'set: ' + JSON.stringify(o) : 'error: ' + JSON.stringify(s); } catch (e) { $('setmsg').textContent = 'error: ' + e.message; } };
+$('genre').onchange = () => $('genre').value && send({ genre: $('genre').value });
+fetch('api/picks').then((r) => r.json()).then((pk) => document.querySelectorAll('#boards select').forEach((s) => { s.value = pk[s.dataset.role] || ''; })).catch(() => {});
+document.querySelectorAll('#boards select').forEach((s) => s.onchange = () => send({ instruments: { [s.dataset.role]: s.value || null } }));
+$('go').onclick = async () => {
+  if (P) { P.stop(); return; }
+  const ctx = new AudioContext({ latencyHint: 'playback' }); await ctx.resume();
+  const out = ctx.createGain(); out.connect(ctx.destination);
+  let alive = true, busy = false, last = 0, played = 0, late = 0; const playing = [], dropped = new Set();
+  try { const bs = await (await fetch('api/engine/blocks?after=0')).json(); for (const b of bs) last = Math.max(last, b.id); } catch (e) {}   // start from now, not the backlog
+  // phone audio time T  ->  wall ms  ->  this device's audio time
+  let clock = null, offs = 0;
+  const getClock = async () => { try { const s = performance.now(); const c = await (await fetch('api/clock?' + Date.now())).json(); const rtt = performance.now() - s;
+      offs = c.now + rtt / 2 - Date.now();   // server wall clock minus ours
+      if (c.ct != null) clock = c; } catch (e) {} };
+  await getClock(); const ck = setInterval(getClock, 5000);
+  const at = (T) => { const wall = clock.w + (T - clock.ct) * 1000 - offs; return ctx.currentTime + (wall - Date.now()) / 1000 - (ctx.outputLatency || ctx.baseLatency || 0.05) + syncMs() / 1000; };
+  const poll = setInterval(async () => {
+    if (!alive || busy) return; busy = true;
+    try {
+      if (!clock) { $('st').textContent = 'waiting for the phone (mic only, Live concert)…'; busy = false; return; }
+      const bs = await (await fetch('api/engine/blocks?after=' + last)).json();
+      for (const b of bs) { last = Math.max(last, b.id);
+        if (b.kind === 'cancel' && b.drop !== undefined) { dropped.add(b.drop); const i = playing.findIndex((p) => p.b.id === b.drop); if (i >= 0) { const p = playing[i]; if (p.start > ctx.currentTime) { try { p.src.stop(); } catch (e) {} } playing.splice(i, 1); } continue; }
+        if (b.kind === 'cancel') { const t = at(b.at); for (const p of playing) { if (p.start >= t) { try { p.src.stop(); } catch (e) {} } else if (p.start + p.dur > t) { const x = Math.max(ctx.currentTime, t); p.g.gain.setValueAtTime(1, x); p.g.gain.linearRampToValueAtTime(0, x + 0.5); } } continue; }
+        if (!b.url || dropped.has(b.id)) continue;
+        const buffer = await ctx.decodeAudioData(await (await fetch(b.url)).arrayBuffer());
+        const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = buffer; src.connect(g).connect(out);
+        const t = at(b.start), off = Math.max(0, ctx.currentTime + 0.02 - t);
+        if (off < buffer.duration - 0.2) { src.start(t + off, off); playing.push({ start: t, dur: buffer.duration, src, g, b }); played++; if (off > 0.05) late++;
+          setTimeout(() => dropped.has(b.id) || fetch('api/live/playing', { method: 'POST', body: JSON.stringify({ block: { tracks: b.tracks, env: b.env, fps: b.fps, seconds: b.seconds } }) }), Math.max(0, (t - ctx.currentTime) * 1000)); }
+      }
+      for (let i = playing.length - 1; i >= 0; i--) if (playing[i].start + playing[i].dur < ctx.currentTime - 1) playing.splice(i, 1);
+      $('st').textContent = `playing: ${played} blocks${late ? `, ${late} started late` : ''}`;
+      $('info').textContent = `phone clock heard ${((Date.now() + offs - clock.at) / 1000).toFixed(1)} s ago · server clock offset ${Math.round(offs)} ms`;
+    } catch (e) { $('st').textContent = 'error: ' + e.message; }
+    busy = false;
+  }, 400);
+  P = { stop: () => { alive = false; clearInterval(poll); clearInterval(ck); ctx.close(); P = null; $('go').textContent = '▶ Play the boards here'; $('st').textContent = 'stopped'; } };
+  $('go').textContent = '■ Stop';
+};
+</script>

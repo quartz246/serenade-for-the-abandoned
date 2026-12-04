@@ -118,3 +118,13 @@ Status note: tasks 1–8 were written by hand (another AI coding assistant) on D
   (free mode stays as a fallback if the phrase cannot be built). Test: rehearsal with no_loop: the full concert (all
   roles) starts by about 30 s, gap 0, late 0; the normal rehearsal locks the real loop and plays the melody as before
   (in step ≥ 80%); unit test with a stub engine: a long non-repeating tune triggers phrase lock at ~25 s. _R2, R5_
+- [x] 21. (built by Kiro; unit test + rehearsals through the restarted worker on Dec 3; not tried on the real box) **No false stop under phrase lock; ended comes back (R5).** Measured on the owner's real-box run (Dec 3,
+  19:03–19:06, phone mic): phrase lock at 33.6 s, no real loop; at 97.9 s the state became "ended" while the box played
+  (heard notes kept rising 409 → 494 over 30 s) and stayed silent until a new page press. Cause: the stop rule "template
+  notes were due and none came" uses the provisional 25 s phrase, which is not the box's tune, so a gap in what the phone
+  hears looks like a stop. Fix in `tools/concert_engine.py` (per design "stop" / "come back"): (1) under phrase lock the
+  stop comes only from what is heard (no note for 4 s and a low level, or no note for 8 s); (2) when ended and notes keep
+  coming, the engine plays along again by itself (phrase or real loop). Test (`test/concert_engine_test.py`): a no-loop
+  tune heard thinly (gaps up to 3.5 s) for 120 s: never "ended", no gap longer than 1 s between blocks from the first
+  phrase block to 120 s; the same engine, once the tune stops, ends; a forced stop followed by more notes plays again.
+  Normal rehearsal unchanged (loop at about 15 s, in step ≥ 80%, late 0, gap 0). _R5_

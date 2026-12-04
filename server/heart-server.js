@@ -68,6 +68,7 @@ export function attachHeart() {
   const log = [];                                  // the boards' own journal, newest last
   let senses = { heart: null, light: null, ears: null };
   let plays = 0, waking = false, lastNote = '', lastPush = 0, lastSig = '', lastWindAt = 0;   // lastWindAt 0: a hub that just started has been resting
+  let fullSaid = false;                             // "full" once per wind (R23): re-armed only when the spring ran down to "low" or zero
 
   const organ = (name) => heart.organs.find((o) => o.organ === name);
   const say = (text, kind, from, speak = true) => {
@@ -162,7 +163,7 @@ export function attachHeart() {
       lastNote = note;
       say(note, 'note', next, !quiet());
       broadcast(view());
-      if (chain.every((n) => awake[n])) say(rules.lines.full, 'full');               // the 7th board just woke
+      if (chain.every((n) => awake[n]) && !fullSaid) { fullSaid = true; say(rules.lines.full, 'full'); }   // the 7th board woke; a re-wake after a dip does not repeat it
       const after = chain[i + 1];
       if (after) prefetch = { organ: after, prev: note, promise: compose(after, note) };
       const gap = (rules.wakeGapSeconds || 3) * 1000 + Math.min(4000, note.length * 35);   // time to read/hear the note
@@ -222,7 +223,7 @@ export function attachHeart() {
         lastWindAt = now;
       }
       else if (e.type === 'sleep') { if (awake[e.organ]) { delete awake[e.organ]; say(e.line, 'sleep', e.organ, !quiet()); } }
-      else if (e.type === 'low' || e.type === 'zero') say(e.line, e.type, e.type === 'zero' ? 'heart' : null, !quiet());
+      else if (e.type === 'low' || e.type === 'zero') { fullSaid = false; say(e.line, e.type, e.type === 'zero' ? 'heart' : null, !quiet()); }
     }
     wakeNext();
     pushLights();

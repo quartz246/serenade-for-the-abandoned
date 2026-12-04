@@ -31,6 +31,7 @@ FORM, AFTER = ['soft', 'melody', 'counter', 'tutti', 'breath', 'grand'], ['tutti
 KEEP_S = 120            # the engine keeps this many seconds of what it was fed (and the notes heard in them), for /engine/heard
 PHRASE_S = 25.0         # task 20: this many seconds of music, then the first window becomes a provisional loop ("phrase lock")
 IDLE_S = 4.0            # no piece of sound for this long (wall time): the live engine stops planning and goes idle
+QUIET_S, QUIET_MAX_S = 4.0, 8.0   # task 21, phrase lock: the box stopped = no note for QUIET_S and a low level, or no note for QUIET_MAX_S
 PREROLL = 0.03          # a bowed/blown note speaks a little after it starts: start the boards' notes this much early
 def pre(role): return 0.0 if role == 'perc' else PREROLL      # a drum hit speaks at once
 
@@ -47,7 +48,10 @@ GENRES = {
 ROLES['perc'] = ('perc', 1, '#ffd27a', 0.0, 0.7)       # synthesized in code (no instrument model); its lamp is board 1
 LEAD_INST = {'jazz': 'sax'}                              # the tune's instrument by genre (the sax leads in jazz)
 
+LEAD_PICK = {}                                           # the owner's pick of instrument per role (= per board), Engine.set instruments; wins over the genre's
+INSTRUMENTS = ('violin', 'flute', 'flute2', 'trumpet', 'sax', 'synth', 'musicbox', 'hum', 'oo')
 def role_instrument(role, genre='classical'):
+    if LEAD_PICK.get(role) in INSTRUMENTS: return LEAD_PICK[role]
     return LEAD_INST.get(genre, ROLES[role][0]) if role == 'violin' else ROLES[role][0]
 
 def make_ir(sec, rt, smooth, rng, sr=SR):
@@ -573,6 +577,7 @@ class Engine:
             self.ending = None; self.stopped_at = None; self.last_note_t = None; self.log = _Log(self); self.t_now = 0.0; self.rendering = False
             self.s_hist = []; self.feed_wall = None; self.idle_from = None; self.dropped_n = 0; self.drone_at = None; self.fb = 0
             self.first_t = None; self.phrase_at = None; self.j_start = None
+            self.note_rms = []; self.stop_why = None; self.resumed_n = 0      # task 21: the level of pieces that brought notes; why it ended; times it came back
 
     # ---- render time estimate: per number of lines (a line = one list of notes; strings count 3) ----
     @staticmethod
@@ -636,6 +641,7 @@ class Engine:
                 self.last_note_t = max(n['t'] for n in new)
                 if self.first_t is None: self.first_t = min(n['t'] for n in new)
             self.mic_rms = rms; self.detect_ms = det_ms
+            if new: self.note_rms = (self.note_rms + [rms])[-20:]
             self.ev('feed', chunk_t=round(float(t_start), 2), chunk_s=round(len(pcm) / SR, 2), rms=round(rms, 4), heard=len(heard), new_notes=len(new),
                     notes_10s=sum(1 for n in self.notes if n['t'] > t_end - 10), detect_ms=det_ms)
             self.update(new, t_end)
@@ -657,6 +663,9 @@ class Engine:
 
     def update(self, new, t_end):
         recent = [n for n in self.notes if n['t'] > t_end - 16]
+        if self.state == 'ended' and self.stop_why == 'the box stopped' and self.loop is not None and self.stopped_at is not None:
+            back = [n['t'] for n in self.notes if n['t'] > max(self.stopped_at + 1.0, t_end - 6.0)]
+            if len(back) >= 3 and max(back) - min(back) >= 1.5: self.come_back(t_end, len(back))      # task 21: the box plays on
         if self.state in ('listening', 'drone', 'free', 'phrase'):
             quiet = self.last_note_t is None or t_end - self.last_note_t > 6
             if quiet and self.state != 'phrase':
@@ -844,16 +853,34 @@ class Engine:
                 self.fit = float(fit); self.trace.append((round(ta, 1), round(s_new, 4), round(ds_trend, 4), round(float(fit), 2), len(pairs), round(th_new - tha, 3)))
                 self.ev('clock', speed=round(1 / s_new, 4), trend=round(ds_trend, 4), fit=round(float(fit), 2), matched=len(pairs), notes=len(rec), moved=True)
             else: self.ev('clock', speed=round(1 / sc, 4), trend=round(self.clock.get('ds', 0), 4), fit=round(float(fit), 2), matched=0, notes=len(rec), moved=False)
+        if self.loop.get('phrase'):
+            # task 21: a provisional loop is not the box's tune, so its notes being due says nothing: the box stopped only when nothing is heard
+            q = t_end - self.last_note_t if self.last_note_t is not None else 0.0
+            if q >= QUIET_S and (q >= QUIET_MAX_S or self.level_low()): self.stop(self.last_note_t + 0.5 * self.A['beat'] * self.clock['s'], 'the box stopped')
         # the box stopped: template notes were due and none came
-        if self.last_note_t is not None and t_end - self.last_note_t > max(1.6, 3.5 * self.A['beat'] * self.clock['s']):
+        elif self.last_note_t is not None and t_end - self.last_note_t > max(1.6, 3.5 * self.A['beat'] * self.clock['s']):
             due = 0; th1 = self.th_of(t_end - 0.4); th0 = self.th_of(self.last_note_t + 0.2)
             for k in range(math.floor(th0 / L), math.floor(th1 / L) + 1):
                 due += sum(1 for m in self.tmpl if th0 < k * L + m['t'] < th1)
             if due >= 2: self.stop(self.last_note_t + 0.5 * self.A['beat'] * self.clock['s'], 'the box stopped')
 
+    def level_low(self):
+        """the last 2 s fed are under a quarter of the level of the pieces that brought notes (False when no such level is known)"""
+        seg = self.audio[-int(2.0 * SR):]
+        if not len(seg) or not self.note_rms: return False
+        return float(np.sqrt(np.mean(np.square(seg.astype(np.float64))))) < 0.25 * float(np.median(self.note_rms))
+
+    def come_back(self, t_end, n):
+        """task 21: ended, but notes keep coming: play along again at once (the phrase or the real loop), the clock re-found, the form goes on"""
+        was = self.stopped_at; self.state = 'phrase' if self.loop.get('phrase') else 'locked'
+        self.stopped_at = None; self.stop_why = None; self.plan_end = None; self.next_th = None; self.fit = None; self.matches = []
+        self.j_start = self.j; self.resumed_n += 1
+        self.log.append((t_end, f'notes keep coming ({n} in the last 6 s): the box plays on, the boards come back'))
+        self.ev('resume', stopped_at=round(float(was), 2), notes=n, state=self.state)
+
     def stop(self, t_stop, why):
         if self.state == 'ended': return
-        self.state = 'ended'; self.stopped_at = t_stop; self.log.append((t_stop, why)); self.ev('stop', why=why, at=round(float(t_stop), 2))
+        self.state = 'ended'; self.stopped_at = t_stop; self.stop_why = why; self.log.append((t_stop, why)); self.ev('stop', why=why, at=round(float(t_stop), 2))
         for b in self.blocks:
             if b.get('kind') == 'music' and b['start'] + b['dur'] > t_stop: b['cut'] = t_stop
         self.blocks.append({'id': self.next_id(), 'kind': 'cancel', 'at': t_stop})
@@ -1098,6 +1125,11 @@ class Engine:
                 if k == 'end' and v and self.state in ('locked', 'drone', 'free', 'phrase'): self.stop(self.t_now + 0.3, 'asked to end')
                 elif v is None: self.overrides.pop(k, None)
                 elif k in ('section', 'style', 'intensity', 'intensity_offset', 'mute'): self.overrides[k] = v
+                elif k == 'instruments' and isinstance(v, dict):
+                    for r, inst in v.items():
+                        if r in ROLES and inst in INSTRUMENTS: LEAD_PICK[r] = inst
+                        elif r in ROLES: LEAD_PICK.pop(r, None)
+                elif k == 'genre' and v in GENRES: self.set_feel({**(self.feel or {}), 'genre': v, 'form': GENRES[v]['form'], 'reverb': GENRES[v]['reverb'], 'motion': GENRES[v]['motion']})
             self.ev('steer', set=o)
             return self.status()
 

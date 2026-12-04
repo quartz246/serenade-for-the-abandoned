@@ -31,6 +31,8 @@ canvas{display:block}
 <div class="bar" style="background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px">
   <button class="go" id="live" style="background:#e0464e;border-color:#e0464e">● Live concert: listen to the music box</button>
   <span id="lstatus">Open this on the phone next to the box, press, then wind the box. The boards find its beat and its tune, then play along in step, building up each time round.</span>
+  <div id="binst" style="display:flex;flex-wrap:wrap;gap:8px 14px;margin:8px 0;font-size:13px;color:var(--dim)"></div>
+  <label style="color:var(--dim);font-size:13px"><input type="checkbox" id="miconly"> mic only (the music plays on another device: open <b>ears/play.html</b> there)</label>
   <label style="color:var(--dim);font-size:13px">sync <input type="range" id="sync" min="-300" max="300" value="0" step="10" style="vertical-align:middle;width:110px"> <span id="syncv">0 ms</span></label>
 </div>
 <div class="lamps" id="llamps"></div>
@@ -263,6 +265,13 @@ function wav16(f32, rate) { const sr = 16000, k = rate / sr, n = Math.floor(f32.
   w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
   for (let i = 0; i < n; i++) { let s = 0, a = Math.floor(i * k), z = Math.floor((i + 1) * k); for (let j = a; j < z; j++) s += f32[j]; s /= (z - a); v.setInt16(44 + i * 2, Math.max(-32768, Math.min(32767, s * 32767)), true); } return b; }
 function lamp(b, color, v) { const el = document.querySelector('#ll' + b + ' .o'); if (!el) return; const [r, g, bl] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)); el.style.background = `rgba(${r},${g},${bl},${0.1 + 0.9 * v})`; el.style.boxShadow = `0 0 ${6 + 30 * v}px ${2 + 10 * v}px rgba(${r},${g},${bl},${0.7 * v})`; }
+const BINST = [[1, 'trumpet', 'trumpet'], [2, 'bass', 'sax'], [3, 'strings', 'violin'], [4, 'violin', 'violin'], [5, 'flute', 'flute'], [6, 'inner', 'flute2']];
+$('binst').innerHTML = BINST.map(([b, role, def]) => `<label>Board ${b} (${role === 'violin' ? 'tune' : role}) <select data-role="${role}" style="font-size:13px"><option value="">${def}</option>${['violin', 'flute', 'flute2', 'trumpet', 'sax', 'synth', 'musicbox', 'hum', 'oo'].map((i) => `<option>${i}</option>`).join('')}</select></label>`).join('');
+const instPicks = () => Object.fromEntries([...document.querySelectorAll('#binst select')].map((s) => [s.dataset.role, s.value || null]));
+fetch('api/picks').then((r) => r.json()).then((pk) => document.querySelectorAll('#binst select').forEach((s) => { s.value = pk[s.dataset.role] || ''; })).catch(() => {});
+document.querySelectorAll('#binst select').forEach((s) => s.onchange = () => fetch('api/engine/set', { method: 'POST', body: JSON.stringify({ instruments: instPicks() }) }).catch(() => {}));
+const micOnly = () => $('miconly').checked;
+try { $('miconly').checked = localStorage.getItem('micOnly') === '1'; $('miconly').onchange = () => { try { localStorage.setItem('micOnly', micOnly() ? '1' : '0'); } catch (e) {} }; } catch (e) {}
 $('live').onclick = async () => {
   if (L) { L.stop(); return; }
   try {
@@ -273,13 +282,14 @@ $('live').onclick = async () => {
     srcN.connect(an); srcN.connect(proc);
     let buf = [], n = 0, last = 0, alive = true, playing = [], busy = false; const dropped = new Set();
     await fetch('api/engine/start', { method: 'POST', body: JSON.stringify({ feel: { variety: 0.5, ...feelNow(), seed: Math.floor(Math.random() * 1e9) } }) });
+    await fetch('api/engine/set', { method: 'POST', body: JSON.stringify({ instruments: instPicks() }) }).catch(() => {});
     dbgStart(null);
     const lat = () => (ctx.outputLatency || ctx.baseLatency || 0.08) + 0.04 - (+$('sync').value) / 1000;   // speaker + mic delay, plus your sync
     proc.onaudioprocess = (e) => { const d = e.inputBuffer.getChannelData(0); buf.push(new Float32Array(d)); n += d.length;
       if (n >= ctx.sampleRate * 2.5) { const all = new Float32Array(n); let o = 0; for (const x of buf) { all.set(x, o); o += x.length; } buf = []; const t0 = ctx.currentTime - n / ctx.sampleRate; n = 0;
-        fetch('api/engine/feed?t=' + t0.toFixed(3), { method: 'POST', body: wav16(all, ctx.sampleRate) }).then((r) => r.json()).then((s) => {
+        fetch('api/engine/feed?t=' + t0.toFixed(3) + '&ct=' + ctx.currentTime.toFixed(3) + '&w=' + Date.now(), { method: 'POST', body: wav16(all, ctx.sampleRate) }).then((r) => r.json()).then((s) => {
           $('lstatus').textContent = s.state === 'listening' ? 'listening… wind the music box' : s.state === 'drone' ? `heard the beat (${s.beat.bpm} bpm, ${s.key}): the strings hold a soft chord while the boards learn the tune` : s.state === 'locked' ? `playing along: ${s.section} · the tune repeats every ${s.loop.seconds} s · speed ${s.tempo}×` : s.state === 'ended' ? 'the box stopped: final chord' : s.state; }).catch(() => {}); } };
-    const poll = setInterval(async () => { if (!alive || busy) return; busy = true;
+    const poll = setInterval(async () => { if (!alive || busy || micOnly()) return; busy = true;
       try { const bs = await (await fetch('api/engine/blocks?after=' + last)).json();
         for (const b of bs) { last = Math.max(last, b.id);
           if (b.kind === 'cancel' && b.drop !== undefined) { dropped.add(b.drop); const i = playing.findIndex((p) => p.b.id === b.drop); if (i >= 0) { const p = playing[i]; if (p.start > ctx.currentTime) { try { p.src.stop(); } catch {} } playing.splice(i, 1); } continue; }

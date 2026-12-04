@@ -330,14 +330,67 @@ def controls2(notes, seconds):
     loud = np.convolve(np.pad(loud, (3, 3), mode='edge'), np.ones(7) / 7, mode='valid')
     return f0.astype(np.float32), loud.astype(np.float32)
 
+def synth_lead(notes, seconds):
+    """'synth': an analog-style lead made in code (two detuned saws, a soft low-pass that opens with each note, vibrato, ADSR)"""
+    y = np.zeros(int((seconds + 0.5) * SR), np.float32)
+    for n in notes:
+        a = int(n['t'] * SR); e = int(min(n.get('end', n['t'] + 0.4), seconds) * SR)
+        if e <= a: continue
+        L = e - a + int(0.35 * SR); t = np.arange(L) / SR; f = 440 * 2 ** ((n['midi'] - 69) / 12) * (1 + 0.004 * np.sin(2 * np.pi * 5.2 * t) * np.minimum(1, t / 0.4))
+        ph1 = np.cumsum(f) / SR; ph2 = np.cumsum(f * 1.006) / SR
+        x = (2 * (ph1 % 1) - 1) + (2 * (ph2 % 1) - 1)
+        from scipy.signal import lfilter                                                  # two low-passes: a bright attack fading into a soft body
+        dark = lfilter([0.08], [1, -0.92], x); bright = lfilter([0.3], [1, -0.7], x); k = np.exp(-t / 0.3)
+        out = (dark * (1 - k) + bright * k).astype(np.float32)
+        dur = (e - a) / SR; env = np.minimum(1, t / 0.02) * np.where(t < dur, 0.8 + 0.2 * np.exp(-t / 0.2), 0.8 * np.exp(-(t - dur) / 0.12))
+        sig = out * env * n.get('amp', 0.6)
+        if a < 0: sig = sig[-a:]; a = 0                      # a note that started before this block
+        m = min(len(sig), len(y) - a)
+        if m > 0: y[a:a + m] += sig[:m]
+    return y
+
+TINE = [(1, 1, 1.7), (2.0, 0.22, 0.6), (5.4, 0.1, 0.16), (8.9, 0.04, 0.07)]     # the music box tine of the waltz demo (tools/choir-synth.mjs)
+def musicbox(notes, seconds):
+    y = np.zeros(int((seconds + 0.5) * SR), np.float32); L = int(2.4 * SR); t = np.arange(L) / SR
+    for n in notes:
+        f = 440 * 2 ** ((n['midi'] - 69) / 12); a = int(n['t'] * SR)
+        sig = sum(am * np.sin(2 * np.pi * f * r * t) * np.exp(-t / d) for r, am, d in TINE if f * r < SR / 2) * np.minimum(1, t / 0.003) * (0.4 + 0.6 * n.get('amp', 0.6))
+        if a < 0: sig = sig[-a:]; a = 0
+        m = min(len(sig), len(y) - a)
+        if m > 0: y[a:a + m] += sig[:m].astype(np.float32)
+    return y
+
+VOWELS = {'hum': [(300, 1, 90), (870, 0.35, 120), (2250, 0.08, 200)], 'oo': [(330, 1, 80), (620, 0.45, 100), (2400, 0.05, 200)]}   # the demo's choir vowels
+def voice(notes, seconds, vowel):
+    """the waltz demo's humming / 'oo' voices: a soft buzz with vibrato through three vowel resonances"""
+    from scipy.signal import lfilter
+    y = np.zeros(int((seconds + 0.5) * SR), np.float32)
+    for n in notes:
+        a = int(n['t'] * SR); dur = max(0.15, min(n.get('end', n['t'] + 0.5), seconds) - n['t']); L = int((dur + 0.3) * SR); t = np.arange(L) / SR
+        f = 440 * 2 ** ((n['midi'] - 69) / 12) * (1 + 0.005 * np.sin(2 * np.pi * 5 * t) * np.minimum(1, t / 0.5))
+        ph = np.cumsum(f) / SR; src = (2 * (ph % 1) - 1) * 0.5
+        out = np.zeros(L)
+        for fc, am, bw in VOWELS[vowel]:
+            r = np.exp(-np.pi * bw / SR); w = 2 * np.pi * fc / SR
+            out += am * lfilter([1 - r], [1, -2 * r * np.cos(w), r * r], src)
+        env = np.minimum(1, t / 0.12) * np.where(t < dur, 1.0, np.exp(-(t - dur) / 0.12))
+        sig = (out * env * n.get('amp', 0.6)).astype(np.float32)
+        if a < 0: sig = sig[-a:]; a = 0
+        m = min(len(sig), len(y) - a)
+        if m > 0: y[a:a + m] += sig[:m]
+    return y
+
 def play2(notes, seconds, instrument):
+    if instrument == 'synth': return synth_lead(notes, seconds)
+    if instrument == 'musicbox': return musicbox(notes, seconds)
+    if instrument in VOWELS: return voice(notes, seconds, instrument)
     f0, ld = controls2(notes, seconds)
     return synth({'f0_hz': f0[None, :], 'loudness_db': ld[None, :], 'f0_confidence': np.ones_like(f0)[None, :]}, instrument)
 
 CAL = {}
 def calibrate():
-    for inst, m in (('violin', 72), ('flute', 79), ('flute2', 74), ('trumpet', 67), ('sax', 50)):
-        if inst in MODELS:
+    for inst, m in (('violin', 72), ('flute', 79), ('flute2', 74), ('trumpet', 67), ('sax', 50), ('synth', 72), ('musicbox', 79), ('hum', 60), ('oo', 64)):
+        if inst in MODELS or inst in ('synth', 'musicbox', 'hum', 'oo'):
             y = play2([{'t': 0.1, 'end': 2.4, 'midi': m, 'amp': 0.6, 'legato': False}], 2.6, inst)
             CAL[inst] = 0.05 / (np.sqrt((y[int(0.3 * SR):int(2.3 * SR)] ** 2).mean()) + 1e-9)
 

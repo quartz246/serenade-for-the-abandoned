@@ -12,6 +12,11 @@ const PY = process.env.HUM_PY || process.env.HOME + '/venvs/musicgen/bin/python'
 const NOTES_URL = process.env.NOTES_WORKER || 'http://127.0.0.1:8196';
 const WORK = ROOT + 'data/ears/lab/';
 const VIOLIN_URL = process.env.VIOLIN_WORKER || 'http://127.0.0.1:8198';   // tools/violin-worker.py: DDSP solo violin on the GPU
+const PICKS_FILE = ROOT + 'data/ears/instrument-picks.json';   // the owner's instrument per board, kept across restarts
+let INST_PICKS = {}; try { INST_PICKS = JSON.parse(fs.readFileSync(PICKS_FILE, 'utf8')); } catch (e) {}
+const pushPicks = () => fetch(VIOLIN_URL + '/engine/set', { method: 'POST', body: JSON.stringify({ instruments: INST_PICKS }) }).catch(() => {});   // the worker forgets them when it restarts
+setTimeout(pushPicks, 3000);
+let PHONE_CLOCK = {};   // {ct, w, at}: the listening phone's AudioContext time ct was wall time w (ms) — set by each live feed
 const LAST = {};
 // ---------- rehearsal: a recording fed through the exact live process (8 s windows), so the concert can be tested without the box ----------
 function melodyOf(notesIn) {
@@ -189,10 +194,23 @@ function kiroFeel(text) {
 }
 
 const PAGE = fs.readFileSync(ROOT + 'web/ears/index.html', 'utf8');
-// Board 7 job wizard (web/ears/board7.html): a passthrough to the workshop (tools/workshop.mjs), these routes only, always board 7.
-// The build runs for minutes, longer than the hub's proxy waits, so /api/job/build answers at once and the page polls /api/job/status.
+// Job wizard for any board (web/ears/wizard.html, read from disk on each request at /ears/wizard and /ears/board7, each with or
+// without .html, so the hub's /wizard/ redirect to /ears/board7.html keeps working): a passthrough to the workshop (tools/workshop.mjs), these routes only.
+// The board comes from the POST body (draft, build, stop) or ?board= (status): missing (absent, null or empty) -> 7; anything
+// that is not an integer 1..7 -> 400 {"error":"board: 1..7"} without calling the workshop. /api/job/boards is the workshop's
+// /boards; /api/job/log passes kind=job (the default) or build, any other kind -> 400. The helpers (say, lamp, look, organ,
+// frames) are never passed through. The build runs for minutes, longer than the hub's proxy waits, so /api/job/build
+// answers at once and the page polls /api/job/status.
+const WIZARD_PATHS = new Set(['/wizard', '/wizard.html', '/board7', '/board7.html']);
 const WORKSHOP = (process.env.WORKSHOP_URL || 'http://127.0.0.1:8310').replace(/\/$/, '');
-const JOB_GET = { '/api/job/status': () => '/job/status?board=7', '/api/job/frame': () => '/frame' };
+const BAD_BOARD = { error: 'board: 1..7' };
+function jobBoard(v) {
+  if (v === undefined || v === null || v === '') return 7;
+  const s = typeof v === 'number' ? String(v) : typeof v === 'string' ? v.trim() : '';
+  return /^[1-7]$/.test(s) ? +s : null;
+}
+const JOB_GET = { '/api/job/frame': () => '/frame', '/api/job/boards': () => '/boards',
+  '/api/job/status': (q) => { const n = jobBoard(q.get('board')); return n ? '/job/status?board=' + n : null; } };
 // GET /api/job/stream: board 7's camera live, as multipart/x-mixed-replace with a Content-Length per JPEG. One shared
 // poller asks the workshop for its latest frame every 30 ms while someone watches and sends each new frame once.
 // A viewer whose connection is still busy skips frames instead of queueing them.
@@ -223,19 +241,23 @@ async function jobPass(req, res, p, q, json) {
   const call = (path, o, ms) => fetch(WORKSHOP + path, { ...o, signal: AbortSignal.timeout(ms) });
   try {
     if (req.method === 'GET' && JOB_GET[p]) {
-      const r = await call(JOB_GET[p](), {}, 8000);
+      const to = JOB_GET[p](q); if (!to) return json(400, BAD_BOARD);
+      const r = await call(to, {}, 8000);
       res.writeHead(r.status, { 'content-type': r.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' }); return res.end(Buffer.from(await r.arrayBuffer()));
     }
     if (req.method === 'GET' && p === '/api/job/log') {
-      const id = q.get('id') || '', r = await call('/job/log?id=' + encodeURIComponent(id), {}, 8000);
+      const kind = q.get('kind') || 'job'; if (kind !== 'job' && kind !== 'build') return json(400, { error: 'kind: job or build' });
+      const id = q.get('id') || '', r = await call('/job/log?id=' + encodeURIComponent(id) + '&kind=' + kind, {}, 8000);
       res.writeHead(r.status, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); return res.end(Buffer.from(await r.arrayBuffer()));
     }
     if (req.method !== 'POST') return json(404, { error: 'not found' });
-    const d = await read(); if (!d) return json(400, { error: 'json' });
-    if (p === '/api/job/draft') { const r = await call('/job/draft', { method: 'POST', body: JSON.stringify({ board: 7, need: d.need }) }, 120000); return json(r.status, await r.json()); }
-    if (p === '/api/job/stop') { const r = await call('/job/stop', { method: 'POST', body: JSON.stringify({ board: 7 }) }, 20000); return json(r.status, await r.json()); }
+    if (p !== '/api/job/draft' && p !== '/api/job/stop' && p !== '/api/job/build') return json(404, { error: 'not found' });
+    const d = await read(); if (!d || typeof d !== 'object') return json(400, { error: 'json' });
+    const board = jobBoard(d.board); if (!board) return json(400, BAD_BOARD);
+    if (p === '/api/job/draft') { const r = await call('/job/draft', { method: 'POST', body: JSON.stringify({ board, need: d.need }) }, 120000); return json(r.status, await r.json()); }
+    if (p === '/api/job/stop') { const r = await call('/job/stop', { method: 'POST', body: JSON.stringify({ board }) }, 20000); return json(r.status, await r.json()); }
     if (p === '/api/job/build') {
-      call('/job/build', { method: 'POST', body: JSON.stringify({ board: 7, need: d.need, task: d.task }) }, 700000).then((r) => r.text()).catch(() => {});
+      call('/job/build', { method: 'POST', body: JSON.stringify({ board, need: d.need, task: d.task }) }, 700000).then((r) => r.text()).catch(() => {});
       return json(202, { started: true });
     }
     return json(404, { error: 'not found' });
@@ -245,8 +267,9 @@ http.createServer(async (req, res) => {
   const p = new URL(req.url, 'http://x').pathname.replace(/^\/ears/, '') || '/';
   const json = (code, o) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
   try {
+    if (p === '/play' || p === '/play.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(fs.readFileSync(ROOT + 'web/ears/play.html', 'utf8')); }   // the concert speaker: plays the boards on another device while the phone only listens
     if (p === '/' || p === '/index.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(process.env.LAB_DEV ? fs.readFileSync(ROOT + 'web/ears/index.html', 'utf8') : PAGE); }
-    if (p === '/board7' || p === '/board7.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(fs.readFileSync(ROOT + 'web/ears/board7.html', 'utf8')); }
+    if (WIZARD_PATHS.has(p)) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(fs.readFileSync(ROOT + 'web/ears/wizard.html', 'utf8')); }
     if (p.startsWith('/api/job/')) return jobPass(req, res, p, new URL(req.url, 'http://x').searchParams, json);
     if (p === '/api/violin' && req.method === 'POST') { let b = ''; for await (const c of req) b += c;
       const key = JSON.parse(b || '{}').source, d = LAST[key] || await detect(key);
@@ -268,8 +291,13 @@ http.createServer(async (req, res) => {
       const r = await (await fetch(VIOLIN_URL + '/engine/rehearse', { method: 'POST', body: JSON.stringify({ box: src.path, out: WORK + q.source + '-rehearse.wav', seconds: q.seconds || 80, rundown: q.rundown !== false, feel, stream }), signal: AbortSignal.timeout(170000) })).json();
       if (stream) return json(r.error ? 500 : 200, { ...r, feel, seed });
       return json(r.error ? 500 : 200, { ...r, feel, seed, url: 'api/audio/' + q.source + '-rehearse.wav' }); }
+    if (p === '/api/picks') return json(200, INST_PICKS);   // the instrument picked per role (= per board), as last set from any page
+    if (p === '/api/clock') return json(200, { ...PHONE_CLOCK, now: Date.now() });   // the listening phone's audio clock <-> wall clock, for a player on another device (play.html)
     if (p.startsWith('/api/engine/')) {        // the concert engine (tools/concert_engine.py in the instruments worker): feed, blocks, status, set
       const ch = []; for await (const c of req) ch.push(c); const q = new URL(req.url, 'http://x').search;
+      if (p === '/api/engine/feed') { const sp = new URL(req.url, 'http://x').searchParams; if (sp.get('ct') && sp.get('w')) PHONE_CLOCK = { ct: +sp.get('ct'), w: +sp.get('w'), at: Date.now() }; }
+      if (p === '/api/engine/start') { PHONE_CLOCK = {}; setTimeout(pushPicks, 200); }
+      if (p === '/api/engine/set') { try { const o = JSON.parse(Buffer.concat(ch).toString() || '{}'); for (const [r, i] of Object.entries(o.instruments || {})) { if (i) INST_PICKS[r] = i; else delete INST_PICKS[r]; } if (o.instruments) fs.writeFileSync(PICKS_FILE, JSON.stringify(INST_PICKS, null, 1)); } catch (e) {} }
       const r = await fetch(VIOLIN_URL + '/engine/' + p.slice('/api/engine/'.length) + q, req.method === 'POST' ? { method: 'POST', body: Buffer.concat(ch) } : {});
       let v = await r.json();
       if (v && Array.isArray(v.pieces)) v = { ...v, pieces: v.pieces.map((f) => 'api/audio/' + f), lamps: v.lamps, url: v.full ? 'api/audio/' + v.full : undefined, full: undefined };   // rehearse-status

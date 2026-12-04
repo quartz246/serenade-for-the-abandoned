@@ -30,3 +30,6 @@
   journal during a hush or talk; the run-down holds while an eligible board waits; the lamp blinks while Kiro composes;
   scene.js music-stopped fix; board 7 and the eyes in the lists (heart-server.js, brain.cjs, scene.js); "Is anyone
   there?" on the first wind after 10 min of rest; e2e test `test/hub.e2e.test.mjs` with a fake 15.6 s Kiro. _R19–R22_
+- [x] 24. Ears flicker at the real key (R23): measured in data/serenade_log.jsonl, every ears sleep came at spring
+  0.75 (their dieAt), not from hearing; "full" repeated on each ears re-wake. heart-server.js says "full" once per wind
+  (re-armed by "low"/zero); e2e `test/hub-ears.e2e.test.mjs` replays spring 0.75–0.93 with flickering sound. _R23_

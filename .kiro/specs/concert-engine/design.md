@@ -15,7 +15,12 @@
   - planner: drone blocks (strings on tonic + fifth) on the beat until the loop is found, then blocks of half a loop
     (cut on a bar) while steady, 2 s blocks (cut on a beat) while the speed changes; a render queue (one thread).
   - arranger `arrange(A, section, style, intensity, mute, th0, th1)` → lines of notes per role.
-  - stop: template notes were due and none came → cancel later blocks, emit the pre-rendered final chord.
+  - stop: template notes were due and none came → cancel later blocks, emit the pre-rendered final chord. Under phrase
+    lock (no real loop, task 21) the template is not the box's tune, so the stop comes only from what is heard: no note
+    for 4 s and the last 2 s at under a quarter of the level heard while notes came, or no note for 8 s at any level.
+  - come back (task 21): when ended, notes that keep coming after the stop (≥ 3 notes, onsets spread over ≥ 1.5 s, from
+    1 s after the stop, in the last 6 s; the final chord's own onsets come all at once) start the play-along again at
+    once: the phrase or the real loop, the clock re-found, no new page press. Idle already carries on when sound returns.
 - `tools/violin-worker.py` (:8198) — DDSP instruments on the RTX 3060 (violin, flute, flute2, trumpet, tenor sax):
   `controls2`/`play2` (explicit note ends, rests, swell, slide, vibrato), per-instrument level calibration, `render_block`
   (stems → pan → hall reverb → soft limiter; lamp envelopes per board), HTTP `/engine/{start,feed,set,rehearse}` (POST),
