@@ -1,7 +1,7 @@
 # Concert engine — tasks
 
 Status note: tasks 1–8 were written by hand (another AI coding assistant) on Dec 3 before the "every change through Kiro" rule
-(commit cdffd56). From task 9 on, Kiro builds; Claude writes the spec, reviews the diff and runs the tests.
+(commit cdffd56). From task 9 on, Kiro builds; another AI coding assistant writes the spec, reviews the diff and runs the tests.
 
 - [x] 1. `tools/concert_engine.py`: ears, beat, loop, analyse, clock/follow, planner, arranger, stop, rehearse. _R1–R5, R9_ (by hand)
 - [x] 2. `tools/violin-worker.py`: controls2/play2, calibration, render_block, engine HTTP API. _R4_ (by hand)
@@ -23,7 +23,7 @@ Status note: tasks 1–8 were written by hand (another AI coding assistant) on D
 - [x] 11. (built by Kiro; all five tests pass first run, no bug found in the engine) **Unit tests** `test/concert_engine_test.py` (plain asserts, runnable with the ddsp venv python): find_beat on a
   synthetic 0.5 s grid (±2 ms), find_loop on a repeated random note pattern (±10 ms), analyse picks I–IV–V–I on a
   synthetic cadence, voicing moves the least, the clock follows a synthetic 10% slow-down within 1%. _R2, R3, R4_
-- [x] 12. **Feel + variety in the engine (R10, R11).** (built by Kiro; rehearsal checks run by Claude: dark+no trumpet+variety 1 → late 0, gap 0, no trumpet, minor-leaning chords) Per design "Feel": `tools/concert_engine.py` (feel in Engine,
+- [x] 12. **Feel + variety in the engine (R10, R11).** (built by Kiro; rehearsal checks run by another AI coding assistant: dark+no trumpet+variety 1 → late 0, gap 0, no trumpet, minor-leaning chords) Per design "Feel": `tools/concert_engine.py` (feel in Engine,
   set_feel, form/mute/intensity/style/harmony/drone/variety/seed, seeded variety in arrange and the form; feel in status;
   `rehearse(..., feel=None)` passes it to the engine) and `tools/violin-worker.py` (`render_block(..., reverb=)`, feel on
   `/engine/start` and `/engine/rehearse`). Test file `test/concert_feel_test.py` (plain asserts, run with

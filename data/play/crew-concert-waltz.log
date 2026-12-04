@@ -1,0 +1,13 @@
+  0.3 s  decoded; the box is tuned -0.1 cents from A440
+  1.0 s  heard 496 notes in 47.8 s; melody D6 E4 E5 A4 E5 A5 C5 A4 C5 A3 C5 C5 C5 E4 A4 B3 A3 E4 A3 E4 A4 A5 A5 A4 A4 D6 A4 E4 C4 A4 F5 F5 D4 F5 D5 D5 E5 D6 C5 C5 E5 C5 C5 C5 C5 A3 C4 A4 A5 A4 A4 A4 D7 E4 C5 C6 C6 E4 C6 C6 E4 C5 D6 D6 D5 D5 C5 E5 G3 C6 G5 G6 G4 E5 E5 E5 G5 E5 E5 D5 D5 C6 C4 A6 A6 G4 A5 E4 A3 C4 A5 C4 A5 C4 G5 G5 D6 D6 G5 F4 D4 D6 D6 E5 E5 A4 D5 C#7 E5 E5 E5 E5 E4 D5 D5 A5 D5 D5 B4 E5 D6 C4 E4 A4 E5 A4 E5 E5 A4 A5 A4 C5 C5 A3 C5 A4 A3 E4 A4 A3 A4 A4 A4 A4 A4 A4 C4 A4 A4 A4 D6 E4 C4 E4 A4 F5 F5 F5 F5 D5 D5 E5 D5 E5 C4 C5 C5 C5 E5 C5 A3 A4 A4 E4 A4 A5 D7 D7 C5 E4 C5 C5 C6 C6 C6 D5 D6 G4 C5 D5 E4 D5 E5 E4 G3 C6 G6 G4 E5 E5 E5 G4 G5 E5 E5 E5 D5 D5 C6 E4 E4 A6 A6 G4 A5 A5 A5 C4 A5 A5 A5 A3 G5 D6 G5 A4 D6 D4 E5 E5 A4 C#7 D5 D5 D5 D5 A5 D5 D5 D5 A5 E5 D6 D6 E5 E4 A4 E5 A4 E5 E5 A4 A5 A4 A4
+  1.0 s  34 stretches: 0s [Am/C/D] 1.38s [Am/C/D] 2.8s [Am/D/C] 4.12s [Am/D/C] 5.58s [Am/D] 7s [G] 8.38s [F/Am] 9.8s [Am/D/C] 11.18s [Am/C/D] 12.46s [C/Am/Gm] 13.88s [C/Gm/Am] 15.14s [C/Am/Gm] 16.38s [Am/C] 17.72s [F/Am/Dm/C] 19.12s [G/Am/C] 20.52s [Am/D/Em/G] 21.92s [D/G/Bm/Em] 23.18s [Am/C/D] 24.72s [Am/D/C] 26.08s [Am/D/C] 27.5s [Am/D/C] 28.9s [Dm/F] 30.18s [F/Am] 31.72s [Am/C/D] 33.12s [Am/C/D] 34.5s [C/Am/Gm] 35.92s [C/Gm/Am] 37.32s [C/Am] 38.72s [Am/C] 40.1s [F/Dm/Cm] 41.54s [G/Dm/C/Am] 42.92s [Am/G/Em/C] 44.32s [D/G/Bm/Em] 45.6s [Am/C/D]
+  1.0 s  tune.json written
+1 s  tune heard
+1 s  plan written (/home/user/kaggle/kiroween/daemon/data/play/crew-concert-waltz/plan.md)
+47 s  crew: batch-done
+parts: 6 boards answered; chords ['Am', 'Am', 'Am', 'Am', 'Am', 'G', 'F', 'Am', 'Am', 'C', 'C', 'C', 'Am', 'F', 'G', 'Am', 'D', 'Am', 'Am', 'Am', 'Am', 'Dm', 'F', 'Am', 'Am', 'C', 'C', 'C', 'Am', 'F', 'G', 'Am', 'D', 'Am']; order [2, 4, 6, 3, 1, 5]; jobs ['bass', 'floor', 'fifth', 'lead', 'third', 'descant']; failed []
+  0.0 s  chords (0 replaced): Am Am Am Am Am G F Am Am C C C Am F G Am D Am Am Am Am Dm F Am Am C C C Am F G Am D Am; boards in order: 2:bass 4:floor 6:fifth 3:lead 1:third 5:descant
+  0.0 s  check: 0.2% of the box's ringing sound has a hummed tone a half-step from it (0 = nothing sour)
+ 67.9 s  synthesized: 6 boards, 42 voice entries
+ 70.9 s  done: /home/user/kaggle/kiroween/daemon/data/play/crew-concert-waltz/along.wav, choir.wav, concert.json (the light shows and who sings when)
+120 s  published to /play/: crew-concert-waltz-along.mp3, crew-concert-waltz-choir.mp3, crew-concert-waltz.json

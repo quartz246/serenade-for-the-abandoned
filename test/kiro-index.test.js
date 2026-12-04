@@ -122,10 +122,10 @@ test('redact replaces the home folder with ~', () => {
   assert.equal(redact(`cat ${HOME}/kaggle/x.js`), 'cat ~/kaggle/x.js');
 });
 
-test('redact replaces Claude scratch paths up to whitespace, quote or backtick', () => {
-  assert.equal(redact('see /tmp/scratch/abc/scratchpad/a.txt now'), 'see <scratch> now');
-  assert.equal(redact('"/tmp/scratch/x y"'), '"<scratch> y"');
-  assert.equal(redact('`/tmp/scratch/q`'), '`<scratch>`');
+test('redact replaces assistant scratch paths up to whitespace, quote or backtick', () => {
+  assert.equal(redact('see /tmp/claude-1000/abc/scratchpad/a.txt now'), 'see <scratch> now');
+  assert.equal(redact('"/tmp/claude-42/x y"'), '"<scratch> y"');
+  assert.equal(redact('`/tmp/claude-7/q`'), '`<scratch>`');
 });
 
 test('redact replaces the user name as a whole word', () => {

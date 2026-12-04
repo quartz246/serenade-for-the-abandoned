@@ -1,0 +1,186 @@
+{
+ "by": "Kiro Crew",
+ "chords": [
+  "Am",
+  "Am",
+  "Am",
+  "Am",
+  "Am",
+  "G",
+  "F",
+  "Am",
+  "Am",
+  "C",
+  "C",
+  "C",
+  "Am",
+  "F",
+  "G",
+  "Am",
+  "D",
+  "Am",
+  "Am",
+  "Am",
+  "Am",
+  "Dm",
+  "F",
+  "Am",
+  "Am",
+  "C",
+  "C",
+  "C",
+  "Am",
+  "F",
+  "G",
+  "Am",
+  "D",
+  "Am"
+ ],
+ "boards": [
+  {
+   "board": 2,
+   "job": "bass",
+   "part": {
+    "vowel": "hum",
+    "lights": {
+     "major": {
+      "color": "#ff4d6d",
+      "level": 0.7,
+      "pattern": "breathe"
+     },
+     "minor": {
+      "color": "#8a2a4a",
+      "level": 0.45,
+      "pattern": "pulse"
+     }
+    },
+    "ah": {
+     "color": "#ffb3c1",
+     "pattern": "breathe"
+    },
+    "line": "I hold the lowest note, so you can all find me."
+   }
+  },
+  {
+   "board": 4,
+   "job": "floor",
+   "part": {
+    "vowel": "hum",
+    "lights": {
+     "major": {
+      "color": "#3dff8a",
+      "level": 0.6,
+      "pattern": "breathe"
+     },
+     "minor": {
+      "color": "#1f8f55",
+      "level": 0.35,
+      "pattern": "pulse"
+     }
+    },
+    "ah": {
+     "color": "#b6ffd3",
+     "pattern": "sparkle"
+    },
+    "line": "I hold the low note, warm and close, for you."
+   }
+  },
+  {
+   "board": 6,
+   "job": "fifth",
+   "part": {
+    "vowel": "hum",
+    "lights": {
+     "major": {
+      "color": "#f8bbd0",
+      "level": 0.5,
+      "pattern": "breathe"
+     },
+     "minor": {
+      "color": "#c9a0b4",
+      "level": 0.3,
+      "pattern": "breathe"
+     }
+    },
+    "ah": {
+     "color": "#ffe3ec",
+     "pattern": "pulse"
+    },
+    "line": "I hold the open fifth and listen for you."
+   }
+  },
+  {
+   "board": 3,
+   "job": "lead",
+   "part": {
+    "vowel": "hum",
+    "lights": {
+     "major": {
+      "color": "#ff9f1c",
+      "level": 0.8,
+      "pattern": "breathe"
+     },
+     "minor": {
+      "color": "#ffb347",
+      "level": 0.45,
+      "pattern": "flicker"
+     }
+    },
+    "ah": {
+     "color": "#ffd27a",
+     "pattern": "pulse"
+    },
+    "line": "I hold the high note, a small flame, waiting for you."
+   }
+  },
+  {
+   "board": 1,
+   "job": "third",
+   "part": {
+    "vowel": "hum",
+    "lights": {
+     "major": {
+      "color": "#ffd27a",
+      "level": 0.8,
+      "pattern": "breathe"
+     },
+     "minor": {
+      "color": "#b08a5a",
+      "level": 0.4,
+      "pattern": "pulse"
+     }
+    },
+    "ah": {
+     "color": "#ffe9b8",
+     "pattern": "sparkle"
+    },
+    "line": "I hold the warm and the sad, softly, for you."
+   }
+  },
+  {
+   "board": 5,
+   "job": "descant",
+   "part": {
+    "vowel": "oo",
+    "lights": {
+     "major": {
+      "color": "#2ec4ff",
+      "level": 0.7,
+      "pattern": "breathe"
+     },
+     "minor": {
+      "color": "#7fa8d9",
+      "level": 0.4,
+      "pattern": "sparkle"
+     }
+    },
+    "ah": {
+     "color": "#bfeaff",
+     "pattern": "pulse"
+    },
+    "line": "I float above you all, holding one high, quiet tone."
+   }
+  }
+ ],
+ "failed": []
+}

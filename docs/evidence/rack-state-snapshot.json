@@ -1,0 +1,57 @@
+{
+ "boards": {
+  "1": {
+   "real": true
+  },
+  "2": {
+   "real": true
+  },
+  "3": {
+   "real": true
+  },
+  "4": {
+   "real": true
+  },
+  "5": {
+   "real": true
+  },
+  "6": {
+   "real": true
+  },
+  "7": {
+   "real": true
+  }
+ },
+ "organs": [
+  {
+   "board": 1,
+   "organ": "lights"
+  },
+  {
+   "board": 2,
+   "organ": "heart"
+  },
+  {
+   "board": 3,
+   "organ": "light"
+  },
+  {
+   "board": 4,
+   "organ": "voice"
+  },
+  {
+   "board": 5,
+   "organ": "eyes"
+  },
+  {
+   "board": 6,
+   "organ": "ears"
+  },
+  {
+   "board": 7,
+   "organ": "memory"
+  }
+ ],
+ "plays": 13,
+ "snapshot": true
+}

@@ -80,7 +80,7 @@ const escRe = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const wordRe = (v) => new RegExp('(?<![A-Za-z0-9_])' + escRe(v) + '(?![A-Za-z0-9_])', 'gi');
 const safe = (f) => { try { return f(); } catch { return ''; } };
 
-// Removes what must not reach the public page: home folder, Claude scratch paths, e-mail addresses,
+// Removes what must not reach the public page: home folder, assistant scratch paths, e-mail addresses,
 // then the machine and user names (the machine name may contain the user name; home folder and scratch first, so paths collapse whole).
 export function redact(text) {
   let s = String(text === null || text === undefined ? '' : text);

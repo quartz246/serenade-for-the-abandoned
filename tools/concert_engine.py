@@ -922,7 +922,7 @@ class Engine:
                 if self.t_of(th0) - t_now >= ahead: break
                 self.make_block(th0, th1, parts); self.next_th = th1
                 if abs(th1 - (k + 1) * L) < 1e-6: self.j += 1
-            if self.ending is None or self.ending['key'] != (self.A['tonic'], self.A['mode']): self.prepare_ending()
+            if self.ending is None or self.ending['key'] != self.ending_key(): self.prepare_ending()
 
     # ---- free mode: the loop is not known (yet); blocks of 4 bars on the beat clock, chords from the last 4 bars heard ----
     def free_A(self, start):
@@ -1033,9 +1033,11 @@ class Engine:
         if lean < 0: lines['bass'] = [pulse(bass, I * 1.3) if waltz else hold(bass, I * 1.25)]
         elif lean > 0: lines['flute'] = [pulse(flute, I) if waltz else hold(flute, I * 0.8)]
         elif waltz: lines['bass'] = [pulse(bass, I * 1.1)]
-        return lines
+        mute = self.muted_roles(); return {r: ls for r, ls in lines.items() if r not in mute}      # a board left out of the concert sits out the drone too
 
-    def make_drone(self, start, dur): self.emit(self.drone_lines(start, dur), start, dur, 'drone')
+    def make_drone(self, start, dur):
+        lines = self.drone_lines(start, dur)
+        if lines: self.emit(lines, start, dur, 'drone')      # every drone role muted: no block, the drone is silent while the tune is learned
 
     def block_parts(self, th0, th1):
         L = self.loop['L']; k = math.floor(th0 / L + 1e-6); a, b = th0 - k * L, th1 - k * L
@@ -1077,17 +1079,25 @@ class Engine:
         self.ev('drop', blocks=[b['id'] for b in drop], first_start=round(float(first['start']), 2), why='the clock moved more than 40 ms')
         self.dropped_n += len(drop); self.next_th = first['th'][0]; self.j = first['j']
 
+    def muted_roles(self):
+        """the muted roles exactly as the planner gives them to arrange: the feel's and the overrides'"""
+        return set(self.feel['mute']) | set(self.overrides.get('mute') or [])
+
+    def ending_key(self): return (self.A['tonic'], self.A['mode'], frozenset(self.muted_roles()))      # the ending is prepared again when the key or the muted roles change
+
     def prepare_ending(self):
         A = self.A; T = A['tri'][0]; v = voicing(T, [60, 64, 67], 55, 76); root = min((x for x in range(45, 57) if x % 12 == T[0]), key=lambda x: abs(x - 48))
         top = min((x for x in range(74, 90) if x % 12 == T[0]), key=lambda x: abs(x - 81)); d = 5.0
         lines = {'strings': [[{'t': 0, 'end': d, 'midi': m, 'amp': 0.6, 'legato': True, 'swell': True}] for m in v],
                  'bass': [[{'t': 0, 'end': d, 'midi': root, 'amp': 0.65, 'legato': True}]], 'flute': [[{'t': 0, 'end': d - 0.5, 'midi': top, 'amp': 0.55, 'legato': True}]],
                  'inner': [[{'t': 0, 'end': d, 'midi': min((x for x in range(64, 80) if x % 12 == T[1]), key=lambda x: abs(x - 70)), 'amp': 0.5, 'legato': True}]]}
+        mute = self.muted_roles(); lines = {r: ls for r, ls in lines.items() if r not in mute}
+        if not lines: self.ending = {'key': self.ending_key(), 'audio': None, 'meta': {}, 'dur': 0.0}; return      # every ending role muted: nothing to render, an empty ending
         audio, meta = self.render(lines, d, max(2.5, self.tail()), fade_out=True, reverb=self.feel['reverb'], **self.gkw())
-        self.ending = {'key': (A['tonic'], A['mode']), 'audio': audio, 'meta': meta, 'dur': d}
+        self.ending = {'key': self.ending_key(), 'audio': audio, 'meta': meta, 'dur': d}
 
     def emit_ending(self, t):
-        if not self.ending: return
+        if not self.ending or self.ending['audio'] is None: return
         bid = self.next_id(); path = self.block_path(bid); self.write(path, self.ending['audio'])
         self.blocks.append({'id': bid, 'kind': 'music', 'start': t, 'dur': self.ending['dur'], 'path': path, 'section': 'ending', 'ready': time.time(), **self.ending['meta']})
         self.ev('plan', block=bid, section='ending', roles=[k['role'] for k in self.ending['meta'].get('tracks', [])], start=round(float(t), 2), dur=round(float(self.ending['dur']), 2), lead=0.0, n_lines=0, free=False)

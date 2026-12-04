@@ -23,5 +23,5 @@
   its job folder and the helpers); the prompt describes board 7's body (R1), the helpers, the GPU Python environment
   (torch, transformers; it may download open models from Hugging Face into the job's cache), the speed/accuracy rule (R4)
   and the containment rule (R5).
-- Board 7's own agent (agentd, as on boards 1–6; installed by Claude): its notes say a job given in words goes to
+- Board 7's own agent (agentd, as on boards 1–6; installed by another AI coding assistant): its notes say a job given in words goes to
   `POST http://192.168.2.21:8310/job/build`, and to answer the person with the plan.

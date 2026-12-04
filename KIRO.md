@@ -1,6 +1,6 @@
 # How we used Kiro
 
-> **Who did what.** Times are MST (UTC-7, the build machine's clock); `docs/kiro-log/` folder names are UTC. Numbers as of Dec 3 2026, 16:47.
+> **Who did what.** Times are MST (UTC-7, the build machine's clock); Kiro's run logs are kept on the build machine, not in this repository. Numbers as of Dec 3 2026, 16:47.
 >
 > - **Nov 30 16:41 – Dec 2 20:12 · another AI coding assistant:** 77 commits before Kiro was on this machine (hub, kit, simulator, pages, audio).
 > - **Dec 2 22:03 · Kiro CLI installed.** From 22:12 the boards think with Kiro.
@@ -25,7 +25,7 @@ What differed:
 - Crew drops `mcpServers` from project-folder agents, so `tools/crew-install-agents.sh` installs ours into `~/.kiro/agents`.
 - Speed: one `spawn_run` for all six members cut Crew's run on the same box recording from 171.5 s (two at a time, no parts) to 96.2 s (6 parts); the concert now moves on at batch-done (47 s into the waltz run; `data/play/crew-concert*`).
 
-**Evidence:** [docs/kiro-log/](docs/kiro-log/) (23 Kiro build runs, also listed live at `/kiro/`); Crew runs: `data/crew-runs/`.
+**Evidence:** 23 Kiro build runs (run logs kept on the build machine); Crew runs: `data/crew-runs/`.
 
 **Measured:** 160 Kiro CLI sessions from Dec 2 22:12 to Dec 3 16:17 (57 board-brain, 41 serenade-voice, 29 concert-feel, 17 builder, 16 other), and 11 Crew conductor runs with 48 member runs (Kiro's session records).
 
@@ -53,7 +53,7 @@ Impact: every code change follows one agent's rules, and no board's agent can ac
 
 Our real automation is the build loop in `tools/kiro-task.sh` (task, `npm test`, summary), which Kiro built from its own spec. At 12:53 Dec 3 a Kiro run edited the runner mid-run and crashed it. We wrote requirement R9 and suggested a `sed -i` proof; Kiro found `sed -i` cannot reproduce the crash (it writes a new file; bash keeps reading the old one), wrote an in-place proof, and showed the old runner failing (exit 2) and the new one finishing.
 
-**Evidence:** [docs/kiro-log/20261203T195638Z-workflow-self-edit/output.log](docs/kiro-log/20261203T195638Z-workflow-self-edit/output.log)
+**Evidence:** Kiro run `20261203T195638Z-workflow-self-edit` (run log kept on the build machine)
 
 **Measured:** hook output in 0 of 17 builder sessions and 0 of 21 run logs; an `npm test` result in 16 of 19 run summaries (latest: 112 pass, 0 fail). Five were written by hand, and say so.
 
@@ -78,7 +78,7 @@ The biggest difference: **one steering file (of six) that the code also reads.**
 
 `build-with-kiro.md` (`inclusion: always`) holds the build rules. At 12:30 Dec 3 a task asked Kiro to restart a service. Kiro wrote the code, then stopped: "I held off because `.kiro/steering/build-with-kiro.md` says not to restart services". At 12:55 we had Kiro add a narrow exception there: it may restart the two dev services, never the public hub.
 
-**Evidence:** [docs/kiro-log/20261203T192914Z-concert-feel-engine/output.log](docs/kiro-log/20261203T192914Z-concert-feel-engine/output.log) (lines 18–20)
+**Evidence:** Kiro run `20261203T192914Z-concert-feel-engine` (run log kept on the build machine) (lines 18–20)
 
 **Measured:** 3 modules read one steering file as config.
 

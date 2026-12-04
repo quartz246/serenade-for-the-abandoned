@@ -1,0 +1,59 @@
+  0.2 s  decoded; the box is tuned +7.7 cents from A440
+  0.4 s  heard 34 notes in 10.5 s; melody G#5 G#5 F#6 F6 F#5 A#5 E7 D#7 D#7 B4 D#5 B5 F#6 D7 D#7 D#7 B5 B5 A#5 C#7 B6 F#6 F#6 B5 F6 E6 F#5 C#6 A#5
+  0.4 s  7 stretches: 0s [G#/G#m] 1.42s [B/G#m] 3.34s [B/G#m/F#m] 4.9s [B/G#m] 6.4s [C#/C#m] 7.76s [G#m/B] 9.1s [F#/C#m]
+  0.4 s  tune.json written
+1 s  tune heard
+1 s  plan written (/home/user/kaggle/kiroween/daemon/data/play/crew-concert/plan.md)
+headless: poll=1 busy=1 items_open=0 items_total=0 wall_s=5.1
+headless: poll=2 busy=1 items_open=0 items_total=0 wall_s=10.5
+headless: poll=3 busy=1 items_open=0 items_total=0 wall_s=15.5
+headless: poll=4 busy=1 items_open=0 items_total=0 wall_s=20.5
+headless: poll=5 busy=1 items_open=0 items_total=0 wall_s=25.5
+headless: poll=6 busy=1 items_open=0 items_total=0 wall_s=30.6
+headless: poll=7 busy=1 items_open=0 items_total=0 wall_s=35.6
+headless: poll=8 busy=1 items_open=0 items_total=0 wall_s=40.6
+headless: poll=9 busy=1 items_open=0 items_total=0 wall_s=45.7
+headless: poll=10 busy=1 items_open=0 items_total=0 wall_s=50.7
+headless: poll=11 busy=1 items_open=0 items_total=0 wall_s=55.7
+headless: poll=12 busy=1 items_open=0 items_total=0 wall_s=60.8
+headless: poll=13 busy=1 items_open=0 items_total=0 wall_s=65.8
+headless: poll=14 busy=1 items_open=0 items_total=0 wall_s=70.8
+headless: poll=15 busy=1 items_open=0 items_total=0 wall_s=75.9
+headless: poll=16 busy=1 items_open=0 items_total=0 wall_s=80.9
+headless: poll=17 busy=1 items_open=0 items_total=0 wall_s=86.0
+headless: poll=18 busy=1 items_open=0 items_total=0 wall_s=91.0
+headless: poll=19 busy=1 items_open=0 items_total=0 wall_s=96.0
+headless: poll=20 busy=1 items_open=0 items_total=0 wall_s=101.1
+headless: poll=21 busy=1 items_open=0 items_total=0 wall_s=106.1
+headless: poll=22 busy=1 items_open=0 items_total=0 wall_s=111.1
+headless: poll=23 busy=1 items_open=0 items_total=0 wall_s=116.1
+headless: poll=24 busy=1 items_open=0 items_total=0 wall_s=121.2
+headless: poll=25 busy=1 items_open=0 items_total=0 wall_s=126.2
+headless: poll=26 busy=1 items_open=0 items_total=0 wall_s=131.3
+headless: poll=27 busy=1 items_open=0 items_total=0 wall_s=136.3
+headless: poll=28 busy=1 items_open=0 items_total=0 wall_s=141.3
+headless: poll=29 busy=1 items_open=0 items_total=0 wall_s=146.3
+headless: poll=30 busy=1 items_open=0 items_total=0 wall_s=151.4
+headless: poll=31 busy=1 items_open=0 items_total=0 wall_s=156.4
+headless: poll=32 busy=1 items_open=0 items_total=0 wall_s=161.4
+headless: poll=33 busy=1 items_open=0 items_total=0 wall_s=166.5
+headless: poll=34 busy=0 items_open=0 items_total=0 wall_s=171.5
+176 s  crew done (exit 0): {'status': 'done', 'completed': True, 'wall_s': 171.5, 'credits': 2.8979}
+parts: 0 boards answered; chords from g1; order []; jobs []
+file:///home/user/kaggle/kiroween/daemon/tools/concert.mjs:97
+  const tones = Array.from({ length: ns }, (_, i) => { const t = p && p.tones && p.tones[i]; return fx(TONES.includes(t), t, 'root'); });
+                                                                                                       ^
+
+ReferenceError: Cannot access 'TONES' before initialization
+    at file:///home/user/kaggle/kiroween/daemon/tools/concert.mjs:97:104
+    at Function.from (<anonymous>)
+    at cleanPart (file:///home/user/kaggle/kiroween/daemon/tools/concert.mjs:97:23)
+    at file:///home/user/kaggle/kiroween/daemon/tools/concert.mjs:123:73
+    at Array.forEach (<anonymous>)
+    at stitch (file:///home/user/kaggle/kiroween/daemon/tools/concert.mjs:123:11)
+    at file:///home/user/kaggle/kiroween/daemon/tools/concert.mjs:34:35
+    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)
+
+Node.js v22.23.2

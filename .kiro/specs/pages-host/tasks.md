@@ -1,0 +1,33 @@
+# Pages host: tasks
+
+- [x] 1. Check that `web/mystery/index.html` and `web/mystery/front.js` call the routes with no host written in (R4)
+- [x] 2. Write `deploy/pages/_headers` (R3)
+- [x] 3. Write `deploy/pages/functions/[[path]].js` (R2)
+- [x] 4. Write `tools/pages-build.mjs` with `--src`, `--out`, `--link-base`, the skip list, the rewritten links and the broken links (R1, R5)
+- [x] 5. Add the `pages:build` script to `package.json` and `dist/` to `.gitignore` (R6)
+- [x] 6. Write `test/pages.test.js` (R7)
+- [x] 7. Run `node --test test/*.test.js` and `npm run pages:build` once; the broken links list is empty (R5, R7)
+- [x] 8. Write R8 to R12 into requirements and design
+- [x] 9. The Function: boards from the snapshot with `x-preview: snapshot`, frame 403 (R11)
+- [x] 10. `tools/pages-build.mjs`: `--site`, local preview links, the data, `evidence/`, the mirror edits, `camera: false` (R10)
+- [x] 11. Write `deploy/pages/site/serenade/index.html` (R9)
+- [x] 12. Write `deploy/pages/site/wizard/index.html` (R8)
+- [x] 13. Tests for R11 and R12 in `test/pages.test.js`; run it, the fast suite and `npm run pages:build` once
+- [x] 14. No dates on the mirror (R13): `DATE_EDITS`, dateless mirror edits and the "dates left" check in `tools/pages-build.mjs`; dateless words in the two previews, no `recorded` text and no log clock times in the wizard; tests in `test/pages.test.js`; run it, the fast suite and `npm run pages:build` once
+- [x] 15. Self-contained mirror (R14): write R14 into requirements and design; in `tools/pages-build.mjs` remove the link base, copy `/build/` and `/play/` with what they load (static and runtime paths), drop `/kit/` and `/kiro/` (buttons and nav entries) and the film card, "Source code (coming soon)", the viaboxwarehouse check (exit 1) and broken links for every copied page; tests in `test/pages.test.js`; run it, the fast suite and `npm run pages:build` once
+- [x] 16. Undated data (R13a): undated evidence names, no `recorded`, no `at`, undated job ids; the file-name and raw-data date check; previews and Function on the new names
+- [x] 17. Rack status (R15): the Function serves `evidence/rack-state.json`, proxy removed; `rackState()`; the mirror edits on `index.html` and `front.js`; the `/build/` copy edits; the forbidden-words check (exit 1)
+- [x] 18. The waltz recording in the serenade preview (R16); "asleep"/"off" words in both previews
+- [x] 19. The film on top (R17): the iframe after `</h1>`, the link, the CSS, `front.json` film
+- [x] 20. Tests (R17a, then numbered R18) in `test/pages.test.js`; run it, the fast suite and `npm run pages:build` once
+- [x] 21. Write R18 to R20 into requirements and design
+- [x] 22. `tools/pages-build.mjs`: the real-page copies (`PAGE_COPIES`), their exact edits, the server's `Heart` and `fallbackPart` copied in, mirror mode without a site dir (R18, R19)
+- [x] 23. `deploy/pages/copies/`: the serenade engine, its audio block, the wizard stand-in; the "Give a board a job" link; remove the two hand-written previews (R18, R19)
+- [x] 24. Tests (R20, now R19a) in `test/pages.test.js`; the preview tests moved to the copies; run it, the fast suite and `npm run pages:build` once
+- [x] 25. Screenshots of `/serenade/` and `/wizard/` in headless Chrome at 1280 px and 390 px
+- [x] 26. Only our own waltz on /play/ (R20): rename the old R20 to R19a; in `tools/pages-build.mjs` `BOX_FILES`, `OWN_TRACKS`, never copy an excluded file, `dropBoxCards`, `BOX_EDITS` on the `/play/` and `/play/concert/` copies, runtime paths from the copy, the "box recordings left" check (exit 1); tests in `test/pages.test.js` (the R14 `/play/` test follows R20); run it, the fast suite and `npm run pages:build` once
+- [x] 27. The serenade as the concert plays now (R21): `deploy/pages/serenade/index.html`, the `PAGE_COPIES` entry, the files beside a page copied with it; the old copy's pieces (`deploy/pages/copies/`) removed. Written by another AI coding assistant at the owner's word, not a Kiro run
+- [x] 28. Live from the room (R22): `tools/concert-gate.mjs` (22 tests), `tools/box-tunes.mjs`, the recorded runs of the five tunes in `deploy/pages/serenade/runs/`, `live.json` (empty until the owner allows a public address), `tools/concert-live.sh`, the unit files in `deploy/concert/`
+- [x] 29. Concerts are kept (R23): the "Concerts made here" card on the copied `/play/` (`deploy/pages/play/made.html`)
+- [x] 30. Tests (R24) in `test/pages.test.js`; the page seen in headless Chrome at 1280 px and 390 px
+- [x] 27. Coloured tags on the wizard preview's board tiles (R21): `tags` in the `ORGAN` table, the pills on each tile and on the task's "Senses with" line, the top border in the board's colour, the `.tags .tag` style in `deploy/pages/wizard/index.html`; the test in `test/pages.test.js`; run it and `npm run pages:build` once

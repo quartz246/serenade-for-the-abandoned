@@ -1,0 +1,53 @@
+<div class="c" id="made"><b>Concerts made here</b><i>On the <a href="../serenade/">serenade page</a> a visitor picks the tune the music box plays, an instrument for each board and a feel, and winds the key. An RTX 3060 in the owner's room makes that concert once, live, and it is kept. No two are the same.</i><div id="madelive"></div><div id="maderec"></div></div>
+<script>(function () {
+  // The concerts visitors made (kept by the concert gateway in the owner's room) and the recorded runs this mirror holds.
+  var live = document.getElementById('madelive'), rec = document.getElementById('maderec');
+  function get(u, ms) { var c = new AbortController(), t = setTimeout(function () { c.abort(); }, ms); return fetch(u, { signal: c.signal, cache: 'no-store' }).then(function (r) { clearTimeout(t); if (!r.ok) throw new Error('http'); return r.json(); }); }
+  function row(into, title, sub, audio, link) {
+    var d = document.createElement('div'); d.style.margin = '12px 0 0';
+    var b = document.createElement('div'); b.textContent = title; b.style.fontWeight = '600'; d.appendChild(b);
+    if (sub) { var s = document.createElement('i'); s.textContent = sub; d.appendChild(s); }
+    if (audio) { var a = document.createElement('audio'); a.controls = true; a.preload = 'none'; a.src = audio; d.appendChild(a); }
+    var l = document.createElement('a'); l.href = link; l.textContent = 'Hear it with the lamps →'; d.appendChild(l);
+    into.appendChild(d);
+  }
+  function head(into, text) { var h = document.createElement('div'); h.textContent = text; h.style.cssText = 'margin:14px 0 0;opacity:.7;font-size:13px;letter-spacing:.08em;text-transform:uppercase'; into.appendChild(h); }
+  function played(picks, ix) {
+    var roles = (ix && ix.roles) || [], names = {}, list = [];
+    ((ix && ix.instruments) || []).forEach(function (x) { names[x.id] = x.name; });
+    roles.forEach(function (q) { var id = (picks && picks[q.role]) || q.default; list.push(String(names[id] || id).toLowerCase()); });
+    if (!list.length) return '';
+    var same = list.every(function (x) { return x === list[0]; });
+    return same ? 'all six on ' + list[0] : list.filter(function (x, i) { return list.indexOf(x) === i; }).join(', ');
+  }
+  function feel(f) {
+    var bits = [];
+    if (f && f.genre) bits.push(f.genre + ' hall');
+    if (f && f.harmony && f.harmony !== 'auto') bits.push(f.harmony + ' harmony');
+    if (f && f.motion) bits.push(f.motion);
+    if (f && f.form && f.form.length) bits.push(f.form.join(' → '));
+    return bits.join(', ');
+  }
+  get('../serenade/runs/index.json', 9000).then(function (ix) {
+    var tunes = ix.tunes || [];
+    if (tunes.length) head(rec, 'Recorded runs of the concert engine');
+    tunes.forEach(function (t) {
+      row(rec, t.name + (t.by && t.license !== 'ours' ? ' (' + t.by + (t.year ? ', ' + t.year : '') + ')' : ''), [played(ix.ownerPicks, ix), feel(ix.defaults && ix.defaults.feel)].filter(Boolean).join(' · '),
+        t.audio ? '../serenade/runs/' + t.audio : '', '../serenade/?play=' + encodeURIComponent(t.id));
+    });
+    return ix;
+  }).catch(function () { return null; }).then(function (ix) {
+    return get('../serenade/live.json', 4000).then(function (l) {
+      var api = String(l.api || '').replace(/\/+$/, ''); if (!api) return;
+      var base = api + '/' + 'api/concert/';
+      return get(base + 'list?limit=40', 6000).then(function (r) {
+        var cs = r.concerts || []; if (!cs.length) return;
+        head(live, 'Made by visitors, newest first');
+        cs.forEach(function (c) {
+          row(live, 'Concert ' + c.n + ' · ' + (c.tuneName || c.tune) + (c.by && c.by !== 'written for this project' ? ' (' + c.by + ')' : ''), [played(c.instruments, ix), feel(c.feel)].filter(Boolean).join(' · '),
+            c.audio ? base + c.audio : '', '../serenade/?play=' + encodeURIComponent(c.id));
+        });
+      });
+    }).catch(function () {});
+  });
+})();</script>

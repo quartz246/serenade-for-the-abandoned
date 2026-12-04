@@ -33,7 +33,7 @@ test('front page has the six buttons in order and no DAEMON', () => {
 
 test('front page opens with the text from docs/WHY.md', () => {
   const why = read('docs/WHY.md');
-  const tag = /\*\*(Dead 2013[^*]+)\*\*/.exec(why)[1];
+  const tag = /## Tagline\s+\*\*([^*]+)\*\*/.exec(why)[1];
   assert.ok(index.includes(tag), 'tagline differs from docs/WHY.md');
   const block = /## Block[^\n]*\n\n([^\n]+)/.exec(why)[1].replace(/ ?\[\d\]/g, '');
   assert.ok(index.includes(block.replace(/'/g, "'")), 'block differs from docs/WHY.md');

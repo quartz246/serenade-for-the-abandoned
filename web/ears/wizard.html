@@ -1,0 +1,313 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Give a board a job</title>
+<style>
+:root{--bg:#f4f1ec;--fg:#1d1b20;--dim:#6f6a77;--card:#fffdf9;--line:#e2dcd3;--ok:#1f9d55;--bad:#d64545;--acc:#7a5cff}
+@media(prefers-color-scheme:dark){:root{--bg:#121116;--fg:#eeeaf2;--dim:#9a94a5;--card:#1b1a20;--line:#2c2a33}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+.w{max-width:1000px;margin:0 auto;padding:20px 16px 40px}
+h1{font:600 1.8rem Georgia,serif;margin:0 0 2px}.s{color:var(--dim);margin:0 0 16px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:760px){.g{grid-template-columns:1fr}}
+.c{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:14px}
+.c h2{font-size:13px;color:var(--dim);font-weight:600;margin:0 0 8px;text-transform:uppercase;letter-spacing:.04em}
+textarea{width:100%;box-sizing:border-box;min-height:84px;font:inherit;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg);padding:8px}
+button{font:inherit;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:8px 14px;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}button.go{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}button.stop{background:var(--bad);border-color:var(--bad);color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.k{color:var(--dim);font-size:12px;margin-top:8px}ol{margin:4px 0 0;padding-left:22px}
+/* the boards: G1..G7 in one straight row, as they stand behind the box; it scrolls sideways on a narrow screen */
+#boards{display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;padding:2px 2px 8px;margin:0 0 6px;-webkit-overflow-scrolling:touch}
+.tile{flex:0 0 auto;width:118px;text-align:left;padding:8px 10px;border-top:6px solid var(--line);line-height:1.35}
+.tile b{font-size:16px}.tile .o{display:block;color:var(--dim);font-size:13px}.tile .t,.tile .j,.tile .n{display:block;font-size:12px}
+.tile .t.real{color:var(--ok);font-weight:600}.tile .t.sim,.tile .t.no,.tile .t.unk,.tile .n{color:var(--dim)}
+.tile[aria-pressed="true"]{outline:3px solid var(--acc);outline-offset:1px}
+#cam{width:100%;border-radius:10px;background:#111016;min-height:160px;display:block}
+pre.log{font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto;background:var(--bg);border-radius:10px;padding:8px;margin:0}
+.st{font-weight:600}.err{color:var(--bad)}
+.tc+.tc{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
+details{margin-top:8px}summary{color:var(--dim);font-size:12px;cursor:pointer}details pre.log{margin-top:4px}
+#concert p{margin:6px 0 0}#concert a{color:var(--acc)}
+</style></head><body><div class="w">
+<h1>Give a board a job</h1>
+<p class="s">Pick one board or several. Say or type what you need. Kiro writes a task for each, you read them, and you press Start.</p>
+<div id="boards" role="group" aria-label="The seven boards, G1 to G7, in a row"></div>
+<p class="k" style="margin-top:0">Tap a board to pick it or leave it out. real: the board answers on the network. sim: only drawn on the screen. not answering: it is quiet right now. not known: nobody could check.</p>
+<div class="g"><div>
+  <div class="c"><h2>1. What do you need from <span id="who">G7</span>?</h2>
+    <textarea id="need" maxlength="2000" placeholder="e.g. 2 of a thing per box, warn me if I close it with only 1"></textarea>
+    <div class="row"><button id="mic" hidden>🎤 Say it</button><button class="go" id="draft">Write the task</button><button id="concertGo">Give them the concert</button><span id="dmsg" class="k"></span></div>
+    <div class="k" id="cmsg"></div>
+    <div id="concert">
+      <p id="cBand">…</p>
+      <p class="k" id="cEngine"></p>
+      <p><a href="./">The concert page</a>: Start the live concert there on the phone and wind the box.</p>
+      <p class="k">The instruments are played by this PC's GPU; each board's lamp on board 1's strip follows its part.</p>
+    </div>
+  </div>
+  <div class="c" id="taskCard" hidden><h2>2. The tasks</h2>
+    <div id="tasks"></div>
+    <div class="row"><button class="go" id="start">Start</button><span id="smsg" class="k"></span></div>
+  </div>
+</div><div>
+  <div class="c"><h2>Board 7's camera, shared by every board</h2><img id="cam" alt="live camera frame"><div class="k" id="camMsg"></div></div>
+  <div id="cards"></div>
+</div></div></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const api = async (path, body) => {
+  const r = await fetch('api/job/' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
+  let o = null; try { o = await r.json(); } catch {} if (!r.ok) throw new Error((o && o.error) || 'error ' + r.status); return o;
+};
+const text = async (url) => { const r = await fetch(url, { cache: 'no-store' }); return r.ok ? r.text() : ''; };
+const setLog = (el, t, empty) => { const end = el.scrollTop + el.clientHeight >= el.scrollHeight - 8; el.textContent = t || empty; if (end) el.scrollTop = el.scrollHeight; };
+const el = (tag, cls, t) => { const e = document.createElement(tag); if (cls) e.className = cls; if (t != null) e.textContent = t; return e; };
+
+// ---------- the picked boards: ?boards=2,4,5 in the URL (sorted, unique); ?board=N is read as one board; the default is 7 ----------
+const picksIn = (q) => { const p = new URLSearchParams(q), one = p.get('board'); const ns = [...new Set((p.get('boards') || '').split(',').map((x) => x.trim()).filter((x) => /^[1-7]$/.test(x)).map(Number))].sort((a, b) => a - b); return ns.length ? ns : /^[1-7]$/.test(one || '') ? [+one] : [7]; };
+let picked = picksIn(location.search);
+let row = null, rowOk = false;  // the last answer of api/job/boards (organ, colour and lamp do not change)
+let need = '', draftSeq = 0;    // draftSeq changes with the picks: a draft answer for older picks is dropped
+const tasks = new Map();        // board -> {writing} | {task} | {error}, plus msg after Start
+const pending = new Map();      // board -> {seen, t0}: Start was pressed and the build has not been seen ending yet
+const status = new Map();       // board -> its last api/job/status answer
+const cards = new Map();        // board -> its card on the right
+const name = (n) => 'G' + n + (row && row[n - 1] ? ' (' + row[n - 1].organ + ')' : '');
+const names = (ns) => { const a = ns.map(name); return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; };
+function keepUrl() {
+  const u = new URL(location.href); u.searchParams.delete('board'); u.searchParams.delete('boards');
+  const rest = u.searchParams.toString();
+  u.search = 'boards=' + picked.join(',') + (rest ? '&' + rest : '');
+  history.replaceState(null, '', u);
+}
+const isBuilding = (n) => { const s = status.get(n); return s ? !!s.building : !!(rowOk && row[n - 1] && row[n - 1].building); };
+const canStart = (n) => { const t = tasks.get(n); return !!(t && t.task) && !isBuilding(n) && !pending.has(n); };
+function startBtn() { $('start').disabled = !picked.some(canStart); }
+function toggle(n) {
+  if (picked.includes(n)) { if (picked.length === 1) return; picked = picked.filter((x) => x !== n); }   // one board always stays picked
+  else picked = [...picked, n].sort((a, b) => a - b);
+  keepUrl(); clearTasks(); drawCards(); labels(); drawRow(); concertHint(); pollAll();
+}
+function clearTasks() {
+  tasks.clear(); pending.clear(); draftSeq++;
+  $('taskCard').hidden = true; $('tasks').replaceChildren(); $('draft').disabled = false;
+  $('dmsg').className = 'k'; $('dmsg').textContent = ''; $('smsg').textContent = '';
+  startBtn();
+}
+function labels() {
+  $('who').textContent = names(picked);
+  for (const [n, c] of cards) c.h.textContent = name(n) + "'s job";
+  if (tasks.size) drawTasks();
+}
+
+// ---------- the board row: seven tiles in one straight row, filled from api/job/boards; a tap picks a board or leaves it out ----------
+function drawRow() {
+  const tiles = [1, 2, 3, 4, 5, 6, 7].map((n) => {
+    const b = row && row[n - 1], el = document.createElement('button');
+    el.className = 'tile'; el.setAttribute('aria-pressed', String(picked.includes(n))); el.onclick = () => toggle(n);
+    if (b && b.color) el.style.borderTopColor = b.color;
+    const truth = rowOk && b ? b.truth : 'not known';      // "real" only when api/job/boards says so
+    const cls = truth === 'real' ? 'real' : truth === 'sim' ? 'sim' : truth === 'not answering' ? 'no' : 'unk';
+    const add = (tag, c, t) => { const e = document.createElement(tag); if (c) e.className = c; e.textContent = t; el.append(e); };
+    add('b', '', 'G' + n); add('span', 'o', b ? b.organ : '');
+    add('span', 't ' + cls, truth);
+    if (b && b.lamp === false) add('span', 'n', 'no lamp');
+    add('span', 'j', !rowOk ? '' : b.building ? 'building' : b.concert ? 'concert: ' + b.concert : b.job ? b.job.state : 'no job');
+    return el;
+  });
+  $('boards').replaceChildren(...tiles);
+}
+async function pollRow() {
+  const had = !!row;
+  try {
+    const r = await fetch('api/job/boards', { cache: 'no-store' }); if (!r.ok) throw new Error();
+    const o = await r.json(); if (!o || !Array.isArray(o.boards) || o.boards.length !== 7) throw new Error();
+    row = o.boards; rowOk = true;
+  } catch { rowOk = false; }                                 // still seven tiles, every truth "not known"
+  drawRow(); if (!had && row) labels();
+}
+
+// ---------- 1. the need, 2. one task per picked board, Start ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (SR) { $('mic').hidden = false; $('mic').onclick = () => { const r = new SR(); r.lang = navigator.language || 'en-US'; r.onresult = (e) => { $('need').value = (e.results[0][0].transcript || '').trim(); }; r.start(); }; }
+function drawTasks() {
+  $('tasks').replaceChildren(...picked.filter((n) => tasks.has(n)).map((n) => {
+    const t = tasks.get(n), d = el('div', 'tc');
+    d.append(el('b', '', name(n)));
+    if (t.writing) d.append(el('div', 'k', 'Kiro is writing this task…'));
+    else if (t.error) d.append(el('div', 'k err', t.error));
+    else {
+      const ol = el('ol'); ol.append(...(t.task.steps || []).map((s) => el('li', '', s)));
+      d.append(el('div', 'k', 'What you want'), el('div', '', t.task.what), el('div', 'k', 'How ' + name(n) + ' does it'), el('div', '', t.task.how), el('div', 'k', 'Steps'), ol);
+    }
+    if (t.msg) d.append(el('div', 'k' + (t.msgErr ? ' err' : ''), t.msg));
+    return d;
+  }));
+}
+$('draft').onclick = async () => {
+  const words = $('need').value.trim(); if (!words) { $('dmsg').className = 'k'; $('dmsg').textContent = 'Write the job first.'; return; }
+  const list = picked.slice(), seq = ++draftSeq;
+  need = words; tasks.clear(); pending.clear(); $('smsg').textContent = '';
+  for (const n of list) tasks.set(n, { writing: true });
+  drawTasks(); $('taskCard').hidden = false; startBtn();
+  $('draft').disabled = true; $('dmsg').className = 'k';
+  $('dmsg').textContent = list.length > 1 ? 'Kiro is writing ' + list.length + ' tasks, one for each board…' : 'Kiro is writing the task…';
+  // one task per picked board, all at the same time; each card fills in as its answer comes back
+  await Promise.all(list.map(async (n) => {
+    let t = null, err = null;
+    try { t = (await api('draft', { board: n, need: words })).task; } catch (e) { err = e; }
+    if (seq !== draftSeq) return;                            // written for picks that have changed since: dropped
+    tasks.set(n, err ? { error: err.message } : { task: t }); drawTasks(); startBtn();
+  }));
+  if (seq !== draftSeq) return;
+  $('draft').disabled = false; $('dmsg').textContent = '';
+};
+$('start').onclick = async () => {
+  const list = picked.filter(canStart), seq = draftSeq; if (!list.length) return;
+  for (const n of list) { pending.set(n, { seen: false, t0: Date.now() }); Object.assign(tasks.get(n), { msg: 'Kiro is building and testing it.', msgErr: false }); }
+  drawTasks(); startBtn();
+  $('smsg').className = 'k'; $('smsg').textContent = 'Kiro is building ' + names(list) + '. This takes a few minutes.';
+  // every picked board whose task came back and that is not building now, all at the same time
+  await Promise.all(list.map(async (n) => {
+    const t = tasks.get(n);
+    try { await api('build', { board: n, need, task: t.task }); }
+    catch (e) { if (seq !== draftSeq) return; pending.delete(n); Object.assign(t, { msg: e.message, msgErr: true }); drawTasks(); startBtn(); }
+  }));
+  pollAll();
+};
+
+// ---------- the concert job: the picked boards except G7 play in the live concert (api/job/concert), the others sit out ----------
+const ENGINE_WORDS = { listening: 'it is listening for the music box', idle: 'it is waiting and hears no sound', drone: 'it found the beat and the key', free: 'it plays along with the beat', phrase: 'it plays along with the box', locked: 'it plays along with the box', ended: 'the concert has ended' };
+let concertBusy = false;
+const concertList = () => picked.filter((n) => n !== 7);
+function concertHint() {
+  const list = concertList();
+  $('concertGo').disabled = !list.length || concertBusy;
+  $('cmsg').className = 'k';
+  $('cmsg').textContent = !list.length ? 'G7 has no part in the concert.'
+    : (picked.includes(7) ? 'G7 sits out: it has no part in the concert. ' : '') + 'The concert job replaces ' + (list.length > 1 ? 'their own jobs' : 'its own job') + '.';
+}
+function showBand(v) {
+  if (!v || !Array.isArray(v.boards)) { $('cBand').textContent = 'Not known who has the concert job: the workshop is not answering.'; $('cEngine').textContent = ''; return; }
+  const bs = v.boards, part = (n) => (v.parts && v.parts[n] ? v.parts[n].part : '?'), e = v.engine || {};
+  $('cBand').textContent = bs.length ? 'In the concert: ' + bs.map((n) => 'G' + n + ' (' + part(n) + ')').join(', ') + '. The other boards sit out.'
+    : 'No board has the concert job: the live concert plays with all six boards, as before.';
+  $('cEngine').textContent = !bs.length ? 'The wizard leaves the concert engine alone.'
+    : !e.answering ? 'The concert engine is not answering right now.'
+    : 'The concert engine answers: ' + (ENGINE_WORDS[e.state] || e.state || 'it gives no state') + '. '
+      + (e.applied ? 'It plays only the boards in the concert.' : "It has not taken the wizard's choice yet.");
+}
+async function pollConcert() {
+  try { const r = await fetch('api/job/concert', { cache: 'no-store' }); if (!r.ok) throw new Error(); showBand(await r.json()); } catch { showBand(null); }
+}
+$('concertGo').onclick = async () => {
+  const boards = concertList(); if (!boards.length) return;
+  concertBusy = true; concertHint(); $('cmsg').textContent = 'Giving ' + names(boards) + ' the concert…';
+  let err = null; try { showBand(await api('concert', { boards })); } catch (e) { err = e; }
+  concertBusy = false; concertHint();
+  if (err) { $('cmsg').className = 'k err'; $('cmsg').textContent = err.message; }
+  pollRow(); pollAll();
+};
+
+// ---------- one card per picked board: state, plan, Stop, Kiro at work (its build log), what the job wrote (its job log) ----------
+function drawCards() {
+  cards.clear();
+  $('cards').replaceChildren(...picked.map((n, i) => {
+    const c = { h: el('h2', '', name(n) + "'s job"), state: el('span', 'st', '…'), plan: el('div', 'k'), msg: el('div', 'k'), stop: el('button', 'stop', 'Stop'),
+      bd: el('details'), bmsg: el('span'), blog: el('pre', 'log'), berr: el('div', 'k err'), jd: el('details'), log: el('pre', 'log'), buildDone: null, busy: false, stopping: false };
+    const line = el('div'); line.append('State: ', c.state);
+    const r = el('div', 'row'); r.append(c.stop); c.stop.disabled = true; c.stop.onclick = () => stopBoard(n);
+    const bs = el('summary', '', 'Kiro at work '); bs.append(c.bmsg); c.bd.append(bs, c.blog, c.berr);
+    c.jd.append(el('summary', '', 'What the job wrote'), c.log);
+    if (i === 0) { c.bd.open = true; c.jd.open = true; }   // the first card's logs are open
+    c.bd.ontoggle = () => { if (c.bd.open) { c.buildDone = null; pollOne(n); } };
+    c.jd.ontoggle = () => { if (c.jd.open) pollOne(n); };
+    const card = el('div', 'c'); card.append(c.h, line, c.plan, r, c.msg, c.bd, c.jd);
+    cards.set(n, c); return card;
+  }));
+}
+async function stopBoard(board) {
+  const c = cards.get(board); if (!c) return;
+  c.stopping = true; c.stop.disabled = true; c.msg.className = 'k';
+  try { const o = await api('stop', { board }); c.msg.textContent = o && o.left ? name(board) + ' left the concert.' : o && o.stopped ? 'Stopped.' : 'Nothing was running.'; }
+  catch (e) { c.msg.className = 'k err'; c.msg.textContent = e.message; }
+  c.stopping = false; pollOne(board); pollRow(); pollConcert();
+}
+async function pollOne(n) {
+  const c = cards.get(n); if (!c || c.busy) return;
+  c.busy = true;
+  try {
+    const s = await api('status?board=' + n); if (cards.get(n) !== c) return;
+    status.set(n, s);
+    const j = s.job, b = s.build;
+    c.state.textContent = s.building ? 'Kiro is building and testing it' : s.concert ? 'in the concert: ' + s.concert : j ? j.state : 'no job yet';
+    c.plan.textContent = s.building ? '' : s.concert ? 'It plays ' + s.concert + ' in the live concert.' : j && j.plan ? 'Plan: ' + j.plan : j && j.error ? 'Error: ' + j.error : '';
+    c.stop.disabled = c.stopping || !((j && j.state === 'running') || s.concert);
+    const p = pending.get(n);
+    if (p && s.building) p.seen = true;
+    if (p && !s.building && (p.seen || Date.now() - p.t0 > 6000)) {
+      pending.delete(n); const t = tasks.get(n);
+      if (t) { Object.assign(t, { msg: j && j.state === 'running' ? 'Started. ' + name(n) + ' says the plan.' : j && j.error ? j.error : '', msgErr: !!(j && j.state === 'failed') }); drawTasks(); }
+      if (!pending.size) $('smsg').textContent = '';
+    }
+    startBtn();
+    // Kiro at work: live while it builds, then the last build's log (fetched once more when it ends) and its error
+    if (b) {
+      const live = b.state === 'building';
+      c.bmsg.textContent = live ? '(live)' : '(the last build, ' + b.state + ')';
+      c.berr.textContent = b.state === 'failed' && b.error ? 'What went wrong: ' + b.error : '';
+      if (c.bd.open && (live || c.buildDone !== b.id)) {
+        const t = await text('api/job/log?id=' + encodeURIComponent(b.id) + '&kind=build'); if (cards.get(n) !== c) return;
+        setLog(c.blog, t, live ? '(Kiro has not written anything yet)' : '(no build output)');
+        c.buildDone = live ? null : b.id;
+      }
+    } else { c.bmsg.textContent = ''; c.berr.textContent = ''; c.blog.textContent = '(no build yet)'; c.buildDone = null; }
+    if (j && j.id) {
+      if (c.jd.open) { const t = await text('api/job/log?id=' + encodeURIComponent(j.id)); if (cards.get(n) !== c) return; setLog(c.log, t, '(no log lines yet)'); }
+    } else c.log.textContent = '(no job yet)';
+  } catch { if (cards.get(n) === c) c.state.textContent = 'the workshop is not answering'; }
+  finally { c.busy = false; }
+}
+function pollAll() { for (const n of picked) pollOne(n); }
+
+// The camera: a live stream of JPEGs (api/job/stream, each part has a Content-Length). If no frame comes through the
+// stream within 4 s (a proxy buffering it), fetch the next frame as soon as the last one arrived (at most 10/s), and
+// try the stream again once a minute.
+let camUrl = null, camN = 0, camT = Date.now(), camLast = 0, camMode = 'stream', camTry = 0;
+const show = (blob) => {
+  const u = URL.createObjectURL(blob); $('cam').src = u; if (camUrl) URL.revokeObjectURL(camUrl); camUrl = u; camN++; camLast = Date.now();
+  if (camLast - camT >= 2000) { $('camMsg').textContent = 'Live, ' + (camN * 1000 / (camLast - camT)).toFixed(1) + ' frames/s'; camN = 0; camT = camLast; }
+};
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+async function camStream() {
+  const ac = new AbortController(); let got = false; const dog = setTimeout(() => { if (!got) ac.abort(); }, 4000);
+  try {
+    const r = await fetch('api/job/stream', { signal: ac.signal, cache: 'no-store' }); if (!r.ok || !r.body) throw new Error('no stream');
+    const rd = r.body.getReader(), dec = new TextDecoder(); let buf = new Uint8Array(0);
+    for (;;) {
+      const { done, value } = await rd.read(); if (done) break;
+      const nb = new Uint8Array(buf.length + value.length); nb.set(buf); nb.set(value, buf.length); buf = nb;
+      for (;;) {
+        let h = -1; for (let i = 0; i + 3 < buf.length; i++) if (buf[i] === 13 && buf[i + 1] === 10 && buf[i + 2] === 13 && buf[i + 3] === 10) { h = i; break; }
+        if (h < 0) break;
+        const m = /content-length:\s*(\d+)/i.exec(dec.decode(buf.subarray(0, h))); if (!m) throw new Error('bad part');
+        const n = +m[1], a = h + 4; if (buf.length < a + n) break;
+        show(new Blob([buf.slice(a, a + n)], { type: 'image/jpeg' })); got = true; buf = buf.slice(a + n);
+      }
+    }
+  } catch {} finally { clearTimeout(dog); }
+  return got;
+}
+async function camFrame() {
+  try { const r = await fetch('api/job/frame', { cache: 'no-store' }); if (!r.ok) throw new Error(); show(await r.blob()); return true; } catch { return false; }
+}
+(async function cam() {
+  for (;;) {
+    if (camMode === 'frames' && Date.now() - camTry > 60000) camMode = 'stream';   // try the stream again once a minute
+    if (camMode === 'stream') { camTry = Date.now(); if (!(await camStream())) camMode = 'frames'; else await wait(500); }
+    else { const t = Date.now(); if (!(await camFrame())) { $('camMsg').textContent = 'No camera frame right now.'; await wait(2000); } else await wait(Math.max(0, 100 - (Date.now() - t))); }
+    if (Date.now() - camLast > 3000 && camLast) $('camMsg').textContent = 'No camera frame right now.';
+  }
+})();
+keepUrl(); labels(); drawRow(); drawCards(); concertHint(); startBtn();
+setInterval(pollRow, 4000); pollRow();
+setInterval(pollAll, 2000); pollAll();
+setInterval(pollConcert, 3000); pollConcert();
+</script></body></html>

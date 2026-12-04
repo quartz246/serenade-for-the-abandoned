@@ -230,6 +230,8 @@ The Serenade itself begins at commit `e9f1a6d` (Dec 1 22:56).
 
 ### 5.2 Pending: the box's tune
 
+**The files made from the music box recording are not in this repository and not on the public site.** The list below is kept as the record of what was made.
+
 The real music box that the boards listen to plays a tune we have not identified yet. We still need its title, its composer, and whether it is in the public domain.
 
 Until then, this section lists every file in the repository that was made from the box. All of them except `data/tunes.json` (and the ignored `data/ears/`) start from one phone recording of the box (`audio.m4a`, 10.54 s decoded), which is not in the repository. `data/tunes.json` comes from the phone mic, live, on Dec 2, 20:12–20:24.

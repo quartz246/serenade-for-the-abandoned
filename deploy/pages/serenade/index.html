@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Serenade for the Abandoned</title>
+<meta name="description" content="Wind an old music box. Seven Intel Galileo boards from 2013 hear its tune and play along.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Special+Elite&display=swap" media="print" onload="this.media='all'">
+<style>
+:root { --bg:#0b0907; --fg:#efe6d8; --dim:#9c8f7c; --faint:#4a4136; --gold:#e8c27a; --line:#2a231b; }
+* { box-sizing:border-box; }
+html, body { margin:0; min-height:100%; background:var(--bg); color:var(--fg); font-family:"IM Fell English", Georgia, serif; }
+body { display:flex; flex-direction:column; min-height:100vh; overflow-x:hidden; padding:0 16px; }
+header { display:flex; align-items:baseline; gap:16px; padding:14px 0 6px; flex-wrap:wrap; }
+h1 { margin:0; font-weight:400; font-size:clamp(22px, 3.2vw, 34px); letter-spacing:.02em; }
+h1 i { color:var(--gold); }
+header .sub { color:var(--dim); font-style:italic; font-size:15px; }
+header .sp { flex:1; }
+#sound { background:none; border:1px solid var(--faint); color:var(--dim); border-radius:20px; padding:4px 12px; font:inherit; cursor:pointer; }
+header a.job { border:1px solid var(--gold); color:var(--gold); border-radius:20px; padding:4px 12px; font-size:15px; text-decoration:none; }
+header a.job:hover, header a.job:focus-visible { background:rgba(232,194,122,.12); }
+main { flex:none; display:grid; grid-template-columns:minmax(0, 1.65fr) minmax(280px, 1fr); gap:16px; padding-bottom:12px; align-items:start; }
+@media (max-width: 860px) { main { grid-template-columns:1fr; flex:none; } .stage { height:560px; min-height:0; } }
+@media (max-width: 600px) { .say span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .gauge { width:120px; } .glabel { min-width:0; } .controls { gap:8px 12px; bottom:10px; } #wind { font-size:18px; padding:10px 20px; flex-basis:auto; } #inst { grid-template-columns:1fr; } }
+.stage { position:relative; background:radial-gradient(ellipse at 50% 70%, #1d150e 0%, #0b0907 70%); border:1px solid var(--line); border-radius:14px; overflow:hidden; min-height:560px; height:calc(100vh - 110px); max-height:760px; }
+@media (min-width: 861px) { .stage { position:sticky; top:8px; } }
+canvas#c { width:100%; height:100%; display:block; position:absolute; inset:0; }
+.say { position:absolute; left:14px; right:14px; text-align:center; pointer-events:none; text-shadow:0 1px 8px #000, 0 0 2px #000; }
+.say b { display:block; font-weight:400; font-style:italic; font-size:clamp(15px, 1.9vw, 20px); line-height:1.25; color:var(--fg); }
+.say span { display:block; margin-top:5px; font-family:"Special Elite", "Courier New", monospace; font-size:12px; line-height:1.3; color:var(--dim); }
+.controls { position:absolute; left:0; right:0; bottom:14px; display:flex; justify-content:center; gap:14px; align-items:center; flex-wrap:wrap; padding:0 12px; }
+#wind { font:inherit; font-size:20px; padding:12px 26px; border-radius:40px; border:1px solid var(--gold); background:rgba(232,194,122,.12); color:var(--gold); cursor:pointer; user-select:none; touch-action:manipulation; }
+#wind:active, #wind.on { background:rgba(232,194,122,.3); }
+.gauge { width:200px; height:10px; border:1px solid var(--faint); border-radius:6px; overflow:hidden; }
+.gauge i { display:block; height:100%; width:0; background:linear-gradient(90deg, #8a5a2b, var(--gold)); }
+.glabel { color:var(--dim); font-size:14px; min-width:120px; }
+aside { display:flex; flex-direction:column; gap:12px; min-height:0; }
+.panel { border:1px solid var(--line); border-radius:14px; padding:12px 14px; background:#0f0c09; }
+.panel h3 { margin:0 0 8px; font-weight:400; font-size:15px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); }
+#journal { font-family:"Special Elite", "Courier New", monospace; font-size:14.5px; line-height:1.5; max-height:38vh; overflow-y:auto; display:flex; flex-direction:column; gap:10px; }
+#journal .e { opacity:.92; }
+#journal .who { font-size:12px; letter-spacing:.12em; text-transform:uppercase; }
+#journal .e.sleep { color:var(--dim); }
+#journal .e.low, #journal .e.zero { color:#ffb3a8; }
+#journal .empty { color:var(--faint); font-style:italic; }
+.how { color:var(--dim); font-size:14.5px; line-height:1.45; margin:0; }
+.how + .how { margin-top:8px; }
+.how b { color:var(--fg); font-weight:400; }
+.how a, .row a, #made a { color:var(--gold); }
+.small { font-size:13px; }
+.row { display:flex; align-items:center; gap:8px; margin:0 0 8px; color:var(--dim); font-size:14.5px; flex-wrap:wrap; }
+.row > span:first-child { min-width:44px; }
+select, input[type=text] { background:#15110c; color:var(--fg); border:1px solid var(--faint); border-radius:8px; padding:5px 8px; font:inherit; font-size:14.5px; min-width:0; max-width:100%; }
+select:disabled, input:disabled, button:disabled { opacity:.55; cursor:default; }
+#tune, #feel { flex:1; }
+.pill { background:none; border:1px solid var(--faint); color:var(--dim); border-radius:20px; padding:3px 11px; font:inherit; font-size:13.5px; cursor:pointer; }
+.pill:hover:not(:disabled), .pill:focus-visible { border-color:var(--gold); color:var(--gold); }
+#inst { display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; margin:0 0 8px; }
+#inst label { display:flex; align-items:center; gap:6px; color:var(--dim); font-size:13.5px; min-width:0; }
+#inst label i { font-style:normal; width:9px; height:9px; border-radius:50%; flex:none; }
+#inst select { flex:1; font-size:13.5px; padding:3px 6px; }
+#mode { margin-top:4px; }
+#mode b { color:#a8f0c0; font-weight:400; }
+#boards { display:grid; grid-template-columns:auto 1fr; gap:6px 12px; font-size:13px; line-height:1.35; color:var(--dim); align-items:baseline; }
+#boards i { display:block; }
+#boards b { font-weight:400; color:var(--fg); }
+#boards code { font-family:"Special Elite", "Courier New", monospace; font-size:12px; color:var(--gold); }
+#boards .real { color:#a8f0c0; }
+#crew { display:grid; grid-template-columns:auto 1fr; gap:5px 10px; font-size:13px; line-height:1.35; color:var(--dim); margin-top:8px; }
+#crew b { font-weight:400; }
+#crew q { font-family:"Special Elite", "Courier New", monospace; color:var(--fg); quotes:none; }
+footer { color:var(--faint); font-size:12.5px; padding:4px 0 12px; line-height:1.45; }
+</style>
+</head>
+<body>
+<header>
+  <h1><i>Serenade</i> for the Abandoned</h1>
+  <span class="sub">seven computers Intel abandoned in 2017, and one old music box</span>
+  <span class="sp"></span>
+  <a class="job" id="job" href="/wizard/">Give a board a job</a>
+  <button id="sound" title="sound">♪ sound on</button>
+</header>
+<main>
+  <section class="stage">
+    <canvas id="c"></canvas>
+    <div class="say" id="say" aria-live="polite"><b id="sayline"></b><span id="engline"></span></div>
+    <div class="controls">
+      <button id="wind">⟳ Wind the key</button>
+      <div><div class="gauge"><i id="g"></i></div></div>
+      <span class="glabel" id="gl">the spring is still</span>
+    </div>
+  </section>
+  <aside>
+    <div class="panel" id="setup">
+      <h3>The concert</h3>
+      <div class="row" style="margin-bottom:4px"><span>Tune</span><select id="tune" aria-label="the tune the music box plays"></select></div>
+      <p class="how small" id="tuneby" style="margin:0 0 8px"></p>
+      <div class="row"><span>Feel</span><input type="text" id="feel" maxlength="200" aria-label="how the concert should feel, in your own words" placeholder="say how it should feel"><button class="pill" id="ask">Ask Kiro</button></div>
+      <p class="how small" id="arr"></p>
+      <div class="row" style="margin-top:8px"><span>Play</span><button class="pill" data-set="owner">six trumpets</button><button class="pill" data-set="orchestra">small orchestra</button><button class="pill" data-set="choir">ghost choir</button></div>
+      <div id="inst"></div>
+      <p class="how small" id="mode"></p>
+      <p class="how small" id="made"></p>
+    </div>
+    <div class="panel">
+      <h3>What the boards are writing</h3>
+      <p class="how small" style="margin:-4px 0 8px">Written by each board's Kiro agent in a real run. <a href="/evidence/serenade-run.jsonl" style="color:inherit">The record</a>.</p>
+      <div id="journal"><div class="empty">Silence. Nobody has wound the box in a long time.</div></div>
+    </div>
+    <div class="panel">
+      <h3>How it works</h3>
+      <p class="how">Wind the key. A <b>microphone</b> hears the music box, and <b>AI ears</b> write down its notes. In about five seconds the engine has the key and the beat, and one board begins, softly. Once it knows the phrase, <b>all six play, each its own part</b>, voiced by neural instruments on an <b>RTX 3060</b>. Nothing is written in advance: change the tune and they work it out again.</p>
+      <p class="how">Each board has one sense and its own <b>Kiro agent</b>. An <b>MCP server</b> hands that agent only its own board's tools. Another Kiro agent turns your sentence into the arrangement. When the spring runs down the boards slow with the box, hold a last chord and go back to sleep.</p>
+    </div>
+    <div class="panel">
+      <h3>The boards</h3>
+      <div id="boards"></div>
+      <p class="how small" style="margin-top:8px">The tool is the board's own on the <code style="color:var(--gold)">organs</code> MCP server. All seven also share me, lamp, say, note and hum.</p>
+    </div>
+    <div class="panel" id="crewpanel" hidden>
+      <h3>Kiro Crew conducts them</h3>
+      <p class="how small">In a Kiro Crew run on our waltz the conductor handed all six board agents their jobs in one MCP call (<code style="color:var(--gold)">spawn_run</code>). Each agent wrote its own part, its own light show and one line about it:</p>
+      <div id="crew"></div>
+      <p class="how small" style="margin-top:8px"><a href="/play/concert/?c=crew-concert-waltz">Watch that run with the lamps</a></p>
+    </div>
+  </aside>
+</main>
+<footer id="foot">This music box plays in your browser. Its sound is our own synth; the engine hears it the way the microphone hears the real box in the owner's room.</footer>
+<script type="application/json" id="preview-data" data-preview="serenade"></script>
+<script>
+(() => {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const cv = $('#c'), cx = cv.getContext('2d');
+  const CALM = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const PS = 4;                                              // seconds in one piece of sound
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // ---------- what the page holds before it fetches anything: the seven boards and their own words ----------
+  let D = null; try { D = JSON.parse($('#preview-data').textContent || 'null'); } catch (e) { D = null; }
+  const ORGANS = ((D && D.organs) || [
+    { board: 1, organ: 'lights', color: '#ffd27a', dieAt: .30 }, { board: 2, organ: 'heart', color: '#ff4d6d', dieAt: 0 }, { board: 3, organ: 'light', color: '#ff9f1c', dieAt: .03 },
+    { board: 4, organ: 'voice', color: '#3dff8a', dieAt: .12 }, { board: 5, organ: 'eyes', color: '#2ec4ff', dieAt: .55 }, { board: 6, organ: 'ears', color: '#f8bbd0', dieAt: .75 },
+    { board: 7, organ: 'memory', color: '#c45bff', dieAt: .42 }]).slice().sort((a, b) => a.board - b.board);
+  const CHAIN = ORGANS.slice().sort((a, b) => a.dieAt - b.dieAt).map((o) => o.organ);   // the wake order of the steering file
+  const LINES = (D && D.lines) || { notes: {}, sleep: {} };
+  const REAL = (D && D.real) || [];
+  const TOOL = { 1: 'lamps', 2: 'feel', 3: 'see', 4: 'sing', 5: 'look', 6: 'listen', 7: 'recall' };   // each board's own tool on the organs MCP server
+  const SENSE = { 1: 'drives the lamps', 2: 'feels the wind key', 3: 'sees the candle light', 4: 'sings through a speaker', 5: 'looks through a camera', 6: 'listens through a microphone', 7: 'remembers what was played' };
+  const organOf = (board) => ORGANS.find((o) => o.board === board);
+  const ROLES0 = [{ role: 'trumpet', board: 1, organ: 'lights', default: 'trumpet' }, { role: 'bass', board: 2, organ: 'heart', default: 'sax' }, { role: 'strings', board: 3, organ: 'light', default: 'violin' },
+    { role: 'violin', board: 4, organ: 'voice', default: 'violin' }, { role: 'flute', board: 5, organ: 'eyes', default: 'flute' }, { role: 'inner', board: 6, organ: 'ears', default: 'flute2' }];
+  const PART = { trumpet: 'the brass line', bass: 'the bass', strings: 'the chords', violin: 'the tune', flute: 'the counter-melody', inner: 'the inner voice' };
+  const SETS = { orchestra: {}, choir: { strings: 'haunt', violin: 'oo', bass: 'hum', flute: 'haunt', trumpet: 'ghostbrass', inner: 'oo' } };
+
+  // ---------- state ----------
+  const ST = { live: false, api: '', hello: null, index: null, tunes: [], instruments: [], roles: ROLES0, picks: {}, owner: {}, feel: null, words: '', tune: '', replay: null, useWav: false };
+  let phase = 'idle';            // idle, winding, playing, sleeping
+  let run = null, token = 0, windAt = 0, windEnd = 0, windFrom = 0, notice = null;
+  const awake = {}, said = {};   // which boards are awake; how many notes each has shown
+  let chainOn = false, chainTok = 0, anyoneSaid = false, fullSaid = false, lowSaid = false, zeroSaid = false;
+
+  // ---------- small fetch helpers ----------
+  async function getJson(url, ms, opt) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 8000);
+    try {
+      const r = await fetch(url, Object.assign({ signal: c.signal, cache: 'no-store' }, opt || {}));
+      if (!r.ok) { const e = new Error('http ' + r.status); e.status = r.status; throw e; }
+      return await r.json();
+    } finally { clearTimeout(t); }
+  }
+  const post = (url, body, ms) => getJson(url, ms, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const api = (name) => ST.api + '/' + 'api/concert/' + name;
+
+  // ---------- the journal: the boards' own notes ----------
+  function addEntry(text, kind, from) {
+    if (!text) return;
+    const j = $('#journal'); const empty = j.querySelector('.empty'); if (empty) empty.remove();
+    const o = ORGANS.find((x) => x.organ === from);
+    const d = document.createElement('div'); d.className = 'e ' + (kind || '');
+    const to = kind === 'note' ? CHAIN[CHAIN.indexOf(from) + 1] : null;
+    const who = document.createElement('div'); who.className = 'who'; who.style.color = o ? o.color : 'var(--gold)'; who.textContent = from ? from + (to ? ' → ' + to : '') : 'the box';
+    const tx = document.createElement('div'); tx.className = 't';
+    d.appendChild(who); d.appendChild(tx); j.appendChild(d);
+    if (CALM) tx.textContent = text; else { let i = 0; const t = setInterval(() => { tx.textContent = text.slice(0, ++i); if (i >= text.length) clearInterval(t); j.scrollTop = j.scrollHeight; }, 28); }
+    j.scrollTop = j.scrollHeight;
+    while (j.children.length > 30) j.firstChild.remove();
+  }
+  // the boards wake one at a time, in the steering order, each with a note its Kiro agent wrote in a real run
+  async function wakeChain() {
+    if (chainOn) return; chainOn = true; const my = ++chainTok;
+    if (!anyoneSaid && LINES.anyone) { anyoneSaid = true; addEntry(LINES.anyone.text, 'anyone', 'heart'); await sleep(900); }
+    for (const name of CHAIN) {
+      if (my !== chainTok) return;
+      if (awake[name]) continue;
+      awake[name] = true; renderBoards();
+      const list = LINES.notes[name] || [], k = said[name] || 0; said[name] = k + 1;
+      const note = list.length ? list[k % list.length].text : '';
+      addEntry(note, 'note', name);
+      await sleep(CALM ? 2600 : 1500 + Math.min(2700, note.length * 22));
+    }
+    if (my === chainTok && !fullSaid && LINES.full && CHAIN.every((n) => awake[n])) { fullSaid = true; addEntry(LINES.full.text, 'full', null); }
+    chainOn = false;
+  }
+  async function sleepChain() {
+    const my = ++chainTok; chainOn = false;
+    for (const name of CHAIN.slice().reverse()) {
+      if (my !== chainTok) return;
+      if (!awake[name]) continue;
+      delete awake[name]; renderBoards();
+      const z = LINES.sleep[name]; if (z) addEntry(z.text, 'sleep', name);
+      await sleep(1700);
+    }
+    if (my === chainTok) { fullSaid = false; phase = 'idle'; }
+  }
+
+  // ---------- sound: the concert arrives in pieces of four seconds and is played end to end ----------
+  let AC = null, master = null, soundOn = true, tick = null;
+  function audioInit() {
+    if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+    const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+    // the pieces are 16 kHz: a context at that rate joins them sample for sample
+    try { AC = new C({ sampleRate: 16000 }); } catch (e) { try { AC = new C(); } catch (e2) { AC = null; return; } }
+    master = AC.createGain(); master.gain.value = soundOn ? 1 : 0; master.connect(AC.destination);
+    const n = Math.floor(AC.sampleRate * .03); tick = AC.createBuffer(1, n, AC.sampleRate);
+    const d = tick.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 4) * .5;
+  }
+  function click() { if (!AC || !tick) return; const s = AC.createBufferSource(); s.buffer = tick; const g = AC.createGain(); g.gain.value = .35; s.connect(g); g.connect(master); s.start(); }
+  const decode = (ab) => new Promise((ok, no) => { const p = AC.decodeAudioData(ab, ok, no); if (p && p.catch) p.catch(no); });
+  const clock = () => (AC ? AC.currentTime : performance.now() / 1000);
+
+  function newRun(o) {
+    return Object.assign({ live: false, id: '', base: '', tune: null, seconds: 0, pieces: [], lamps: [], events: [], seq: 0, total: 0, done: false, report: null, boards: null, render: null, n: null,
+      instruments: null, feel: null, buffers: new Map(), loading: new Set(), sources: [], next: 0, t0: null, stalled: false, cancelled: false, err: null, over: false, notes: 0 }, o);
+  }
+  function absorb(r, s) {
+    if (Array.isArray(s.pieces)) for (let k = 0; k < s.pieces.length; k++) { const i = (s.from || 0) + k; r.pieces[i] = s.pieces[k]; if (s.lamps && s.lamps[k]) r.lamps[i] = s.lamps[k]; }
+    if (Array.isArray(s.events)) for (const e of s.events) if (e && e.seq > r.seq) { r.events.push(e); r.seq = e.seq; }
+    if (typeof s.total === 'number') r.total = s.total;
+    if (s.seconds) r.seconds = s.seconds;
+    for (const k of ['report', 'boards', 'render', 'instruments', 'feel', 'n']) if (s[k] != null) r[k] = s[k];
+    if (s.error) r.err = String(s.error);
+    if (s.done) r.done = true;
+  }
+  async function loadPiece(r, i) {
+    if (!AC || r.buffers.has(i) || r.loading.has(i) || !r.pieces[i]) return;
+    r.loading.add(i);
+    try {
+      let url = r.base + r.pieces[i]; if (ST.useWav) url = url.replace(/\.flac$/, '.wav');
+      const grab = async (u) => { const x = await fetch(u); if (!x.ok) throw new Error('http ' + x.status); return x.arrayBuffer(); };
+      let buf;
+      try { buf = await decode(await grab(url)); }
+      catch (e) { if (!/\.flac$/.test(url)) throw e; buf = await decode(await grab(url.replace(/\.flac$/, '.wav'))); ST.useWav = true; }
+      if (!r.cancelled) r.buffers.set(i, buf);
+    } catch (e) { r.bad = (r.bad || 0) + 1; if (r.bad > 8) r.err = r.err || 'sound'; }
+    finally { r.loading.delete(i); }
+  }
+  // where the concert is now, in its own seconds
+  function timeOf(r) {
+    if (!r || r.t0 === null) return 0;
+    if (r.stalled) return r.next * PS;
+    return clamp(clock() - r.t0, 0, Math.max(r.pieces.length, 1) * PS);
+  }
+  function pump() {
+    const r = run; if (!r || r.cancelled || r.over) return;
+    const now = clock(), t = timeOf(r), cur = Math.floor(t / PS);
+    for (let i = Math.max(cur, r.next - 1); i < Math.min(r.pieces.length, cur + 6); i++) loadPiece(r, i);
+    if (r.t0 === null) {                                   // begin when the key is wound and the first sound is here
+      const ready = r.buffers.has(0) && (r.buffers.has(1) || r.pieces.length < 2 && r.done);
+      if (!ready && r.live && !r.late && performance.now() - windAt > 15000) {   // the room is slow to start: the recorded run instead
+        r.late = true; const my = token;
+        openRecorded(r.tune, 'busy').then((alt) => { if (alt && my === token && run === r && r.t0 === null) { r.cancelled = true; run = alt; modeLine(); } });
+      }
+      if (!ready || performance.now() < windEnd) return;
+      r.t0 = now + .12; r.next = 0; phase = 'playing';
+    }
+    if (r.stalled) { if (!r.buffers.has(r.next)) { if (r.err || (r.done && r.next >= r.pieces.length)) finish(r); return; } r.t0 = now + .1 - r.next * PS; r.stalled = false; }
+    while (r.buffers.has(r.next) && r.t0 + r.next * PS < now + 6) {
+      const s = AC.createBufferSource(); s.buffer = r.buffers.get(r.next); s.connect(master); s.start(Math.max(now, r.t0 + r.next * PS));
+      r.sources.push(s); if (r.sources.length > 4) r.sources.shift();
+      r.buffers.delete(r.next - 2); r.next++;
+    }
+    const end = r.done && r.next >= r.pieces.length;
+    if (end) { if (now >= r.t0 + r.pieces.length * PS - .05) finish(r); return; }
+    if (now > r.t0 + r.next * PS - .06 && !r.buffers.has(r.next)) {      // the next piece is not here yet: the clock waits for it
+      if (r.err && !r.loading.size) { finish(r); return; }
+      r.stalled = true;
+    }
+  }
+  function stopRun() {
+    const r = run; if (!r) return; r.cancelled = true;
+    if (master && AC) { master.gain.cancelScheduledValues(AC.currentTime); master.gain.setTargetAtTime(0, AC.currentTime, .05); }
+    setTimeout(() => { for (const s of r.sources) { try { s.stop(); } catch (e) {} } }, 260);
+    run = null;
+  }
+  function finish(r) {
+    if (r.over) return; r.over = true;
+    if (!zeroSaid && LINES.zero) { zeroSaid = true; addEntry(LINES.zero.text, 'zero', 'heart'); }
+    phase = 'sleeping'; madeNote(r); sleepChain();
+  }
+
+  // ---------- getting a concert: live from the room when it answers, else a recorded run of the same engine ----------
+  const tuneOf = (id) => ST.tunes.find((x) => x.id === id) || ST.tunes[0] || null;
+  async function openRecorded(tune, why) {
+    const t = ST.index && (ST.index.tunes || []).find((x) => x.id === (tune && tune.id));
+    if (!t || !t.run) return null;
+    try {
+      const s = await getJson('runs/' + t.run, 12000, { cache: 'default' });
+      const r = newRun({ live: false, id: t.id, base: 'runs/', tune: t, seconds: s.seconds || (t.seconds + 8) }); absorb(r, s); r.done = true; r.total = r.pieces.length; r.why = why || '';
+      return r;
+    } catch (e) { return null; }
+  }
+  async function openSaved(id) {
+    try {
+      const s = await getJson(api('status') + '?id=' + encodeURIComponent(id) + '&have=0&after=0', 12000);
+      const r = newRun({ live: false, saved: true, id, base: api(''), tune: tuneOf(s.tune) || { id: s.tune, name: s.tune }, seconds: s.seconds }); absorb(r, s);
+      if (!r.done || !r.pieces.length) return null;
+      r.total = r.pieces.length;
+      if (s.tune && ST.tunes.some((x) => x.id === s.tune) && ST.tune !== s.tune) { ST.tune = s.tune; renderSetup(); }
+      return r;
+    } catch (e) { return null; }
+  }
+  async function follow(r) {                                 // a live run: ask the room for what it has made so far
+    let fails = 0;
+    while (!r.cancelled && !(r.done && r.pieces.length >= r.total)) {
+      try { absorb(r, await getJson(api('status') + '?id=' + r.id + '&have=' + r.pieces.length + '&after=' + r.seq, 7000)); fails = 0; if (r.err) break; }
+      catch (e) { if (++fails > 7) { r.err = 'line'; break; } }
+      await sleep(r.done ? 120 : 550);
+    }
+    if (r.err && !r.cancelled && r.t0 === null && run === r) {   // nothing was heard yet: the recorded run instead
+      const my = token, alt = await openRecorded(r.tune, 'quiet');
+      if (alt && my === token && run === r) { r.cancelled = true; run = alt; modeLine(); }
+    }
+  }
+  async function openRun() {
+    const tune = tuneOf(ST.tune);
+    if (ST.replay) { const r = ST.replay.kind === 'saved' ? await openSaved(ST.replay.id) : await openRecorded(tuneOf(ST.replay.id)); if (r) return r; ST.replay = null; }
+    if (ST.live && tune) {
+      try {
+        const feel = Object.assign({}, ST.feel || {}); delete feel.seed;      // no seed: the gateway draws one, so no two concerts are the same
+        const s = await post(api('start'), { tune: tune.id, instruments: ST.picks, feel, words: ST.words, nowait: true }, 9000);
+        const r = newRun({ live: true, id: s.id, base: api(''), tune, seconds: s.seconds || (tune.seconds + 8), instruments: Object.assign({}, ST.picks), feel: ST.feel });
+        follow(r); return r;
+      } catch (e) { const r = await openRecorded(tune, e.status === 429 ? 'busy' : 'quiet'); if (e.status !== 429) setTimeout(hello, 30000); return r; }
+    }
+    return openRecorded(tune, '');
+  }
+  async function wind() {
+    const now = performance.now();
+    if (phase === 'winding' || (run && !run.over && now - windAt < 3500)) return;
+    audioInit(); windAt = now; const my = ++token;
+    stopRun(); if (master && AC) setTimeout(() => { if (my === token) master.gain.setTargetAtTime(soundOn ? 1 : 0, AC.currentTime, .03); }, 300);
+    phase = 'winding'; windFrom = shown.spring; windEnd = now + (CALM ? 500 : 1700); lowSaid = false; zeroSaid = false; $('#made').textContent = '';
+    $('#wind').classList.add('on'); setTimeout(() => $('#wind').classList.remove('on'), 1700);
+    const r = await openRun();
+    if (my !== token) { if (r) r.cancelled = true; return; }
+    if (!r) { phase = 'idle'; notice = { text: 'The spring slipped: no concert came for this tune. Wind the key again.', until: performance.now() + 7000 }; return; }
+    run = r; notice = null; modeLine(); wakeChain();
+  }
+
+  // ---------- what the engine is doing at a moment of the concert, from its own events ----------
+  function viewAt(r, t) {
+    const v = { notes: 0, key: null, bpm: null, section: null, roles: [], at: -1, speed: 1, log: null, stop: null };
+    for (const e of r.events) {
+      const at = e.kind === 'plan' ? e.start : (e.kind === 'log' || e.kind === 'stop') && e.at != null ? e.at : e.st;
+      if (!(at <= t)) continue;
+      if (e.kind === 'feed') v.notes += e.new_notes || 0;
+      else if (e.kind === 'key') v.key = e.key;
+      else if (e.kind === 'beat') v.bpm = e.bpm;
+      else if (e.kind === 'plan') { if (e.start >= v.at) { v.at = e.start; v.section = e.section; v.roles = e.roles || []; } }
+      else if (e.kind === 'log') v.log = e;
+      else if (e.kind === 'clock') { if (typeof e.speed === 'number') v.speed = e.speed; }
+      else if (e.kind === 'stop') v.stop = e;
+    }
+    return v;
+  }
+  const runDownAt = (tune) => { const sp = tune && tune.speed; if (Array.isArray(sp)) for (let i = 0; i + 1 < sp.length; i++) if (sp[i + 1][1] < sp[i][1]) return sp[i][0]; return Infinity; };
+  // the engine names keys with sharps only; a flat reads better for these
+  const FLAT = { 'A#': 'B♭', 'D#': 'E♭', 'G#': 'A♭', 'Bb': 'B♭', 'Eb': 'E♭', 'Ab': 'A♭' };
+  const keyName = (k) => String(k || '').replace(/^([A-G][#b]) (major)$/, (m, n, q) => (FLAT[n] || n) + ' ' + q).replace(/^([A-G]b) (minor)$/, (m, n, q) => (FLAT[n] || n) + ' ' + q);
+  const boardOfRole = (role) => { const x = ST.roles.find((q) => q.role === role); return x ? x.board : null; };
+  function list(names) { return names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1]; }
+  function words(r, t, v) {
+    const boxEnd = (r.tune && r.tune.stopAt) || r.seconds - 8;
+    if (v.stop || v.section === 'ending' || t > boxEnd + 1.5) return 'The box has stopped. The boards hold the last chord.';
+    if (t > runDownAt(r.tune) + 3 && v.section) return 'The spring is running down. The boards slow with the box' + (v.speed < .985 ? ', at ' + Math.round(v.speed * 100) + '% of its tempo.' : '.');
+    if (v.section && v.section !== 'drone') {
+      const bs = v.roles.map(boardOfRole).filter(Boolean).sort((a, b) => a - b).map((b) => 'G' + b);
+      return 'Section “' + v.section + '”: ' + (bs.length >= 6 ? 'all six play, each its own part.' : list(bs) + (bs.length === 1 ? ' plays.' : ' play.'));
+    }
+    const key = keyName(v.key);
+    const found = 'Key and beat found' + (key ? ': ' + key + (v.bpm ? ', ' + Math.round(v.bpm) + ' beats a minute' : '') : '') + '. ';
+    if (v.section === 'drone') {
+      const m = v.log && /^phrase lock\b.*?(\d+) bars/.exec(v.log.msg || ''), l = v.log && /^loop found: ([\d.]+) s/.exec(v.log.msg || '');
+      const k = m && /, ([A-G][#b]? (?:major|minor))$/.exec(v.log.msg);      // the key the engine names in that same line
+      if (m) return 'They know the phrase now: ' + m[1] + ' bars' + (k || key ? ' in ' + (k ? keyName(k[1]) : key) : '') + '. All six get ready.';
+      if (l) return 'They found where the tune repeats: every ' + Math.round(+l[1]) + ' seconds. All six get ready.';
+      return found + 'One board begins, softly.';
+    }
+    if (v.bpm) return found + 'The first board gets ready.';
+    if (key) return 'The ears hear ' + key + '. Finding the beat…';
+    return 'The ears are listening to the box… ' + v.notes + ' notes so far.';
+  }
+  const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  let lastSay = '', lastEng = '';
+  function say(a, b) { if (a !== lastSay) { lastSay = a; $('#sayline').textContent = a; } if (b !== lastEng) { lastEng = b; $('#engline').textContent = b; } }
+
+  // ---------- the panel: tune, feel, instruments ----------
+  const instName = (id) => { const x = ST.instruments.find((q) => q.id === id); return x ? x.name : id; };
+  const pickOf = (role) => ST.picks[role] || (ST.roles.find((q) => q.role === role) || {}).default || '';
+  function feelWords(f) {
+    if (!f || !Object.keys(f).length) return '';
+    const bits = [];
+    if (Array.isArray(f.form) && f.form.length) bits.push(f.form.join(' → '));
+    if (f.genre) bits.push(f.genre + ' hall');
+    if (f.harmony && f.harmony !== 'auto') bits.push(f.harmony + ' harmony');
+    if (f.motion) bits.push(f.motion);
+    if (typeof f.intensity === 'number') bits.push('strength ' + f.intensity);
+    return bits.join(' · ');
+  }
+  function renderSetup() {
+    const playing = !!run && !run.over;
+    $('#tune').innerHTML = ST.tunes.map((t) => '<option value="' + esc(t.id) + '"' + (t.id === ST.tune ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('');
+    tuneLine();
+    $('#inst').innerHTML = ST.roles.map((q) => {
+      const o = organOf(q.board) || {};
+      return '<label><i style="background:' + esc(o.color || '#888') + '"></i>G' + q.board + '<select data-role="' + esc(q.role) + '" aria-label="instrument of board ' + q.board + ', ' + esc(PART[q.role] || q.role) + '"' + (ST.live ? '' : ' disabled') + '>' +
+        ST.instruments.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === pickOf(q.role) ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>';
+    }).join('');
+    for (const b of document.querySelectorAll('#setup [data-set]')) b.disabled = !ST.live;
+    $('#feel').disabled = !ST.live; $('#ask').disabled = !ST.live;
+    if (document.activeElement !== $('#feel')) $('#feel').value = ST.words || '';
+    const fw = feelWords(ST.feel);
+    $('#arr').innerHTML = fw ? (ST.words ? '“' + esc(ST.words) + '” ' : '') + 'A Kiro agent read that sentence and wrote the arrangement: <b>' + esc(fw) + '</b>.' : '';
+    modeLine(); renderBoards(); void playing;
+  }
+  function tuneLine() {
+    const t = tuneOf(ST.tune); if (!t) { $('#tuneby').textContent = ''; return; }
+    const by = String(t.by || ''), who = by.charAt(0).toUpperCase() + by.slice(1);
+    $('#tuneby').textContent = (t.license === 'ours' ? 'Written for this project' : who + (t.year ? ' (' + t.year + '), public domain' : ', public domain')) + (t.key ? '. ' + keyName(t.key) : '') + '. Played by our own music-box synth. The engine is told nothing about the tune: it only hears it.';
+  }
+  const FOOT = ' The music box on this page is our own synth: the engine hears it the way the microphone hears the real box in the owner\'s room. The boards\' notes were written by their Kiro agents in a real run.';
+  function modeLine() {
+    const r = run, m = $('#mode');
+    $('#foot').textContent = (r && r.live ? 'This concert is being made as you listen, by the concert engine on an RTX 3060 in the owner\'s room: its sound, its lamp levels and its events are this run\'s own.'
+      : r ? 'This concert is a kept run of the concert engine: its sound, its lamp levels and its events are that run\'s own.' : 'This music box plays in your browser.') + FOOT;
+    if (ST.replay && (!r || r.saved || !r.live)) { m.innerHTML = 'You are hearing a saved concert again. <a href="./">Make a new one</a>.'; return; }
+    if (r && !r.live && r.why === 'busy') { m.textContent = 'The GPU is playing for another visitor, so this one is a recorded run of the same engine on this tune.'; return; }
+    if (ST.live && (!r || r.live)) { m.innerHTML = '<b>● Live.</b> An RTX 3060 in the owner\'s room makes each concert as you listen: your tune, your instruments, your feel. No two are the same.'; return; }
+    m.textContent = 'A recorded run of the concert engine on this tune. The sound, the lamps and the notes are that run\'s own.';
+  }
+  function madeNote(r) {
+    const m = $('#made'); if (!r) { m.textContent = ''; return; }
+    const bits = [];
+    if (r.render && r.render.ms && r.render.seconds) bits.push('The GPU made these ' + Math.round(r.render.seconds) + ' s of music in ' + Math.round(r.render.ms / 1000) + ' s.');
+    if (r.live && !r.err) bits.push('This concert is kept' + (r.n ? ' as number ' + r.n : '') + ': <a href="/play/">hear it again</a>.');
+    m.innerHTML = bits.join(' ');
+  }
+  function renderBoards() {
+    const rows = [];
+    for (const o of ORGANS) {
+      const q = ST.roles.find((x) => x.board === o.board), inst = q ? ((run && run.instruments && run.instruments[q.role]) || pickOf(q.role)) : '';
+      rows.push('<span><b style="color:' + esc(o.color) + '">G' + o.board + '</b> ' + esc(o.organ) + (REAL.indexOf(o.board) >= 0 ? ' <span class="real" title="a real Intel Galileo: it answered on the network in a snapshot of the rack">●</span>' : '') + '</span>' +
+        '<span>' + SENSE[o.board] + ' · Kiro agent <code>g' + o.board + '</code> · tool <code>' + TOOL[o.board] + '</code>' +
+        '<i>' + (q ? 'plays ' + esc(PART[q.role] || q.role) + ', on ' + esc(instName(inst).toLowerCase()) : 'listens and remembers') + '</i></span>');
+    }
+    $('#boards').innerHTML = rows.join('');
+  }
+  $('#tune').addEventListener('change', (e) => { ST.tune = e.target.value; if (ST.replay) { ST.replay = null; modeLine(); } tuneLine(); hint(); });
+  $('#inst').addEventListener('change', (e) => { const s = e.target; if (!s.dataset || !s.dataset.role) return; const q = ST.roles.find((x) => x.role === s.dataset.role); if (q && s.value === q.default) delete ST.picks[q.role]; else ST.picks[s.dataset.role] = s.value; renderBoards(); hint(); });
+  for (const b of document.querySelectorAll('#setup [data-set]')) b.addEventListener('click', () => { ST.picks = Object.assign({}, b.dataset.set === 'owner' ? ST.owner : SETS[b.dataset.set] || {}); renderSetup(); hint(); });
+  function hint() { if (run && !run.over) $('#made').textContent = 'Wind the key again to hear it this way.'; }
+  async function askKiro() {
+    const text = $('#feel').value.trim().slice(0, 200); if (!text || !ST.live) return;
+    const b = $('#ask'); b.disabled = true; b.textContent = 'Kiro is writing…';
+    try {
+      const r = await post(api('feel'), { text }, 70000);
+      if (r && r.feel && Object.keys(r.feel).length) { ST.feel = r.feel; ST.words = text; hint(); }
+      else $('#arr').textContent = 'Kiro gave no arrangement for that sentence. The last one stays.';
+    } catch (e) { $('#arr').textContent = e.status === 429 ? 'Kiro has written its arrangements for now. The last one stays.' : 'No answer from Kiro this time. The last arrangement stays.'; b.disabled = false; b.textContent = 'Ask Kiro'; return; }
+    b.disabled = false; b.textContent = 'Ask Kiro'; renderSetup();
+  }
+  $('#ask').addEventListener('click', askKiro);
+  $('#feel').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); askKiro(); } });
+
+  // ---------- start: what the mirror holds, then the room if it answers ----------
+  function adopt(src) {
+    if (!src) return;
+    if (Array.isArray(src.tunes) && src.tunes.length) ST.tunes = src.tunes;
+    if (Array.isArray(src.instruments) && src.instruments.length) ST.instruments = src.instruments;
+    if (Array.isArray(src.roles) && src.roles.length) ST.roles = src.roles;
+    if (src.ownerPicks) ST.owner = src.ownerPicks;
+    if (src.defaults && !ST.feel) { ST.feel = src.defaults.feel || null; ST.words = src.defaults.words || ''; }
+    if (!ST.tune || !ST.tunes.some((t) => t.id === ST.tune)) ST.tune = ST.tunes.length ? ST.tunes[0].id : '';
+  }
+  async function hello() {
+    if (!ST.api) return;
+    const was = ST.live, first = !ST.hello;
+    try { const h = await getJson(api('hello'), 3500); if (h && h.ok) { ST.hello = h; ST.live = !!h.live; if (ST.live) adopt(h); } else ST.live = false; }
+    catch (e) { ST.live = false; }
+    if (was !== ST.live || first) renderSetup();
+  }
+  // what each board's agent wrote in a Kiro Crew run on our waltz (the record the Hear them page plays)
+  async function crew() {
+    try {
+      const d = await getJson('/play/crew-concert-waltz.json', 9000, { cache: 'default' });
+      const rows = (d.boards || []).filter((b) => b && b.line).map((b) => { const o = organOf(b.board) || {}; return '<span><b style="color:' + esc(o.color || '#888') + '">G' + esc(b.board) + '</b> ' + esc(b.job || '') + '</span><q>' + esc(b.line) + '</q>'; });
+      if (rows.length) { $('#crew').innerHTML = rows.join(''); $('#crewpanel').hidden = false; }
+    } catch (e) {}
+  }
+  async function boot() {
+    crew();
+    try { ST.index = await getJson('runs/index.json', 9000, { cache: 'default' }); } catch (e) { ST.index = null; }
+    adopt(ST.index); ST.picks = Object.assign({}, ST.owner); renderSetup();
+    try { ST.api = String((await getJson('live.json', 4000)).api || '').replace(/\/+$/, ''); } catch (e) { ST.api = ''; }
+    await hello();
+    const want = new URLSearchParams(location.search).get('play');
+    if (want && /^[a-z0-9-]{1,40}$/i.test(want)) {
+      const rec = ST.index && (ST.index.tunes || []).find((t) => t.id === want);
+      if (rec) { ST.replay = { kind: 'run', id: want }; ST.tune = want; }
+      else if (ST.api) ST.replay = { kind: 'saved', id: want };
+      renderSetup();
+    }
+    setInterval(() => { if (!run || run.over) hello(); }, 90000);
+  }
+
+  // ---------- winding ----------
+  const W = $('#wind');
+  W.addEventListener('pointerdown', (e) => { e.preventDefault(); wind(); });
+  W.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); wind(); } });
+  $('#sound').onclick = () => { soundOn = !soundOn; $('#sound').textContent = soundOn ? '♪ sound on' : '♪ sound muted'; audioInit(); if (master && AC) master.gain.setTargetAtTime(soundOn ? 1 : 0, AC.currentTime, .03); };
+
+  // ---------- drawing: the boards in one straight row behind the box, their lamps at their real levels ----------
+  const shown = { spring: 0, lv: {}, dancer: 0, key: 0 };
+  let lastT = performance.now(), clicks = 0, sayTop = -1;
+  function resize() { const r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1); cv.width = r.width * dpr; cv.height = r.height * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0); sayTop = -1; }
+  addEventListener('resize', resize); resize();
+  function levelOf(r, t, board) {
+    if (!r || r.t0 === null) return 0;
+    const i = Math.floor(t / PS), L = r.lamps[i]; if (!L || !L.env) return 0;
+    const e = L.env[board]; if (!e || !e.length) return 0;
+    return e[Math.min(e.length - 1, Math.floor((t - i * PS) * (L.fps || 10)))] || 0;
+  }
+  function speedOf(r, t) {
+    const sp = r && r.tune && r.tune.speed; if (!Array.isArray(sp) || !sp.length) return 1;
+    for (let i = sp.length - 1; i >= 0; i--) if (t >= sp[i][0]) { const a = sp[i], b = sp[i + 1]; return b ? a[1] + (b[1] - a[1]) * clamp((t - a[0]) / Math.max(.01, b[0] - a[0]), 0, 1) : a[1]; }
+    return sp[0][1];
+  }
+  function draw(now) {
+    const dt = Math.min(.1, (now - lastT) / 1000); lastT = now;
+    pump();
+    const r = run, t = timeOf(r), going = !!r && r.t0 !== null && !r.over;
+    const boxEnd = r ? ((r.tune && r.tune.stopAt) || Math.max(1, r.seconds - 8)) : 1;
+    // the spring: it is wound in one go, then it is the life the box has left
+    let spring = 0;
+    if (phase === 'winding' || (r && r.t0 === null && !r.over)) {
+      const k = clamp(1 - (windEnd - now) / (CALM ? 500 : 1700), 0, 1); spring = windFrom + (1 - windFrom) * k;
+      const want = Math.floor(k * 17); if (want > clicks) { clicks = want; shown.key += Math.PI; click(); }
+    } else { clicks = 0; if (going) spring = clamp(1 - t / boxEnd, 0, 1); }
+    shown.spring = spring;
+    $('#g').style.width = Math.round(spring * 100) + '%';
+    $('#gl').textContent = spring <= 0 ? 'the spring is still' : 'spring ' + Math.round(spring * 100) + '%';
+    if (going && !lowSaid && spring > 0 && spring <= .15 && LINES.low) { lowSaid = true; addEntry(LINES.low.text, 'low', LINES.low.from || null); }
+    if (going && !zeroSaid && t >= boxEnd && LINES.zero) { zeroSaid = true; addEntry(LINES.zero.text, 'zero', 'heart'); }
+    // the words under the boards
+    if (going) { const v = viewAt(r, t); say(words(r, t, v), mmss(t) + ' of ' + mmss(r.seconds) + (v.log ? ' · engine: ' + v.log.msg : '') + (r.stalled ? ' · waiting for the next piece' : '')); }
+    else if (phase === 'winding' || (r && r.t0 === null)) say('The key turns. The spring is wound.', r && r.live ? 'the GPU in the room starts on your concert' : '');
+    else if (phase === 'sleeping') say('The boards go back to sleep, one by one.', '');
+    else if (notice && now < notice.until) say(notice.text, '');
+    else say('', '');
+
+    const Wd = cv.clientWidth, H = cv.clientHeight; cx.clearRect(0, 0, Wd, H);
+    const n = 7, gap = Math.min(16, Wd * .012), bw = Math.min(120, (Wd - 40 - gap * 6) / n), bh = bw * .66, y0 = Math.max(30, H * .1), x0 = (Wd - (bw * n + gap * 6)) / 2;
+    const small = bw < 62, rowEnd = y0 + bh + (small ? 32 : 50);
+    if (sayTop !== rowEnd) { sayTop = rowEnd; $('#say').style.top = Math.round(rowEnd + 6) + 'px'; }
+    for (let i = 0; i < n; i++) {
+      const o = organOf(i + 1), x = x0 + i * (bw + gap), up = o && awake[o.organ];
+      const q = ST.roles.find((z) => z.board === i + 1);
+      const target = going ? (q ? levelOf(r, t, i + 1) : (up ? .22 : 0)) : 0;
+      const lv = shown.lv[i] = (shown.lv[i] || 0) + (target - (shown.lv[i] || 0)) * .3;
+      cx.fillStyle = up ? '#183872' : '#141c2c'; cx.strokeStyle = up ? '#3a63c9' : '#22304a'; cx.lineWidth = 1.5;
+      roundRect(x, y0, bw, bh, 6); cx.fill(); cx.stroke();
+      cx.fillStyle = '#0b0b0b'; cx.fillRect(x + bw * .42, y0 + bh * .38, bw * .16, bw * .16);
+      // its 21 lights on the strip, at the level its part has now
+      const led = (bw - 8) / 21, color = o ? o.color : '#ffffff';
+      for (let k = 0; k < 21; k++) {
+        const a = lv > .02 ? clamp(.18 + .95 * lv, 0, 1) * (.8 + .2 * Math.sin(now / 260 + k * 1.7)) : (up ? .1 : 0);
+        cx.fillStyle = a > 0 ? hexA(color, a) : '#1a1a1a';
+        if (lv > .35) { cx.shadowColor = color; cx.shadowBlur = 6 + 14 * lv; }
+        cx.fillRect(x + 4 + k * led, y0 - 13, Math.max(1, led - 1.5), 8); cx.shadowBlur = 0;
+      }
+      if (lv > .05) { cx.fillStyle = hexA(color, .1 + .25 * lv); roundRect(x, y0, bw, bh, 6); cx.fill(); }
+      cx.textAlign = 'center';
+      cx.fillStyle = up ? '#efe6d8' : '#5a5045'; cx.font = Math.max(11, bw * .13) + 'px "IM Fell English", serif'; cx.fillText('G' + (i + 1), x + bw / 2, y0 + bh + 16);
+      cx.fillStyle = up && o ? o.color : '#4a4136'; cx.font = Math.max(small ? 9 : 11, bw * .13) + 'px "IM Fell English", serif'; cx.fillText(o ? o.organ : '', x + bw / 2, y0 + bh + (small ? 28 : 32));
+      if (!small) { cx.fillStyle = lv > .05 ? '#cfc3b0' : '#5a5045'; cx.font = '11px "Special Elite", monospace'; cx.fillText(q ? instName((r && r.instruments && r.instruments[q.role]) || pickOf(q.role)).toLowerCase() : 'remembers', x + bw / 2, y0 + bh + 46); }
+    }
+    // the music box
+    const narrow = Wd < 600, bx = Wd / 2, top = rowEnd + (narrow ? 74 : 66), bot = H - (narrow ? 108 : 80);
+    const s = Math.max(.3, Math.min(narrow ? Wd / 500 : Wd / 760, (bot - top) / 238, 1.3)), by = top + 84 * s + Math.max(0, (bot - top - 238 * s) / 2);
+    const rate = going && t < boxEnd ? speedOf(r, t) : 0;
+    shown.dancer += dt * rate * .55 * Math.PI * 2 * (CALM ? .35 : 1);
+    cx.save(); cx.translate(bx, by); cx.scale(s, s);
+    if (!narrow) {                                           // the microphone that hears it
+      const hear = going && t < boxEnd;
+      cx.strokeStyle = hear ? '#f8bbd0' : '#4a4136'; cx.fillStyle = hear ? '#f8bbd0' : '#4a4136'; cx.lineWidth = 3;
+      roundRect(-262, 6, 20, 44, 10); cx.fill();
+      cx.beginPath(); cx.arc(-252, 34, 20, .15 * Math.PI, .85 * Math.PI); cx.stroke();
+      cx.beginPath(); cx.moveTo(-252, 54); cx.lineTo(-252, 84); cx.moveTo(-268, 84); cx.lineTo(-236, 84); cx.stroke();
+      if (hear) for (let k = 0; k < 3; k++) { const ph = ((now / 900) + k / 3) % 1; cx.strokeStyle = hexA('#f8bbd0', .6 * (1 - ph)); cx.lineWidth = 2; cx.beginPath(); cx.arc(-190, 30, 14 + ph * 34, .8 * Math.PI, 1.2 * Math.PI); cx.stroke(); }
+      cx.fillStyle = hear ? '#cfc3b0' : '#5a5045'; cx.font = '13px "IM Fell English", serif'; cx.textAlign = 'center'; cx.fillText('the ears', -252, 104);
+    }
+    cx.fillStyle = '#5a3118'; cx.strokeStyle = '#a0623a'; cx.lineWidth = 3; roundRect(-160, 0, 320, 120, 10); cx.fill(); cx.stroke();
+    cx.fillStyle = '#c9963f'; cx.fillRect(-160, 40, 320, 7);
+    cx.beginPath(); cx.ellipse(0, 0, 130, 24, 0, 0, Math.PI * 2); cx.fillStyle = '#caa055'; cx.fill(); cx.strokeStyle = '#7a4f24'; cx.stroke();
+    for (const k of [0, Math.PI]) { const a = shown.dancer + k, dx = Math.cos(a) * 46, sc = .78 + .22 * Math.sin(a);
+      cx.save(); cx.translate(dx, -8); cx.scale(sc, sc); cx.fillStyle = k ? '#f6d3df' : '#e4eef8'; cx.beginPath(); cx.moveTo(-20, 0); cx.lineTo(20, 0); cx.lineTo(7, -56); cx.lineTo(-7, -56); cx.closePath(); cx.fill();
+      cx.beginPath(); cx.arc(0, -68, 12, 0, Math.PI * 2); cx.fillStyle = '#f7e7df'; cx.fill(); cx.restore(); }
+    // the wind key, on the right
+    shown.key *= .88;
+    cx.fillStyle = '#b8a678'; cx.fillRect(160, 56, 34, 12);
+    cx.save(); cx.translate(206, 62); cx.scale(1, Math.abs(Math.cos(shown.key)) * .9 + .1); cx.beginPath(); cx.ellipse(0, 0, 12, 34, 0, 0, Math.PI * 2); cx.fillStyle = '#d6c393'; cx.fill(); cx.strokeStyle = '#8a7a50'; cx.stroke(); cx.restore();
+    cx.restore();
+    cx.textAlign = 'center';
+    const tn = r && r.tune ? r.tune : tuneOf(ST.tune);
+    if (going || phase === 'winding') { cx.fillStyle = 'rgba(239,230,216,.6)'; cx.font = 'italic 15px "IM Fell English", serif'; if (tn) cx.fillText(tn.name, Wd / 2, by + 144 * s); }
+    else if (phase !== 'sleeping') { cx.fillStyle = 'rgba(239,230,216,.55)'; cx.font = 'italic 17px "IM Fell English", serif'; cx.fillText('The box is silent. Wind the key.', Wd / 2, by + 144 * s); }
+    requestAnimationFrame(draw);
+  }
+  function roundRect(x, y, w, h, r) { cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w, y, x + w, y + h, r); cx.arcTo(x + w, y + h, x, y + h, r); cx.arcTo(x, y + h, x, y, r); cx.arcTo(x, y, x + w, y, r); cx.closePath(); }
+  function hexA(h, a) { const v = parseInt(h.slice(1), 16); return 'rgba(' + (v >> 16) + ',' + ((v >> 8) & 255) + ',' + (v & 255) + ',' + clamp(a, 0, 1).toFixed(3) + ')'; }
+  setInterval(() => { if (document.hidden) pump(); }, 500);    // a hidden tab draws nothing: keep the sound fed
+  renderSetup(); boot(); requestAnimationFrame(draw);
+  window.serenade = { state: () => ({ phase, live: ST.live, tune: ST.tune, t: timeOf(run), run: run && { live: run.live, pieces: run.pieces.length, next: run.next, done: run.done, err: run.err, over: run.over, events: run.events.length, t0: run.t0 !== null }, awake: Object.keys(awake).length, say: lastSay, eng: lastEng, rate: AC ? AC.sampleRate : 0 }) };
+})();
+</script>
+</body>
+</html>

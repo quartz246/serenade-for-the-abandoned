@@ -1,0 +1,18 @@
+# The public line to the concert gateway: a Cloudflare quick tunnel to 127.0.0.1:8312 (no account, a random
+# trycloudflare.com address that changes each time this unit starts). After it starts, run tools/concert-live.sh to
+# write the address into deploy/pages/serenade/live.json, then build and deploy the mirror. While the address in the
+# deployed live.json is stale or empty, the serenade page plays its recorded runs.
+#   cp deploy/concert/concert-tunnel.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now concert-tunnel
+[Unit]
+Description=Serenade: the public line to the concert gateway (a Cloudflare quick tunnel to 127.0.0.1:8312)
+After=network-online.target concert-gate.service
+
+[Service]
+# --config points at an empty file on purpose: without it cloudflared reads /etc/cloudflared/config.yml and answers 404
+ExecStart=/usr/local/bin/cloudflared tunnel --no-autoupdate --config %h/kaggle/kiroween/daemon/deploy/concert/quick-tunnel.yml --url http://127.0.0.1:8312
+Restart=on-failure
+RestartSec=10
+MemoryMax=300M
+
+[Install]
+WantedBy=default.target

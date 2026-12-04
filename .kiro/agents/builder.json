@@ -5,11 +5,11 @@
   "model": "claude-opus-5.5",
   "mcpServers": {},
   "tools": [
-    "fs_read",
-    "fs_write",
-    "shell",
+    "glob",
     "grep",
-    "glob"
+    "read",
+    "shell",
+    "write"
   ],
   "allowedTools": [
     "fs_read",
@@ -21,29 +21,69 @@
   "resources": [
     "file://.kiro/steering/**/*.md"
   ],
-  "hooks": {
-    "agentSpawn": [
-      {
+  "hooks": [
+    {
+      "name": "agentSpawn-0",
+      "trigger": "agentSpawn",
+      "action": {
+        "type": "command",
         "command": "node tools/hooks/guard.cjs log agentSpawn; git status --short | head -40"
-      }
-    ],
-    "preToolUse": [
-      {
-        "matcher": "shell",
+      },
+      "timeout": 10
+    },
+    {
+      "name": "postToolUse-0",
+      "trigger": "postToolUse",
+      "matcher": "write",
+      "action": {
+        "type": "command",
+        "command": "node tools/hooks/guard.cjs post"
+      },
+      "timeout": 120
+    },
+    {
+      "name": "preToolUse-0",
+      "trigger": "preToolUse",
+      "matcher": "shell",
+      "action": {
+        "type": "command",
         "command": "node tools/hooks/guard.cjs"
-      }
-    ],
-    "postToolUse": [
-      {
-        "matcher": "fs_write",
-        "command": "node tools/hooks/guard.cjs post",
-        "timeout_ms": 120000
-      }
-    ],
-    "stop": [
-      {
+      },
+      "timeout": 10
+    },
+    {
+      "name": "stop-0",
+      "trigger": "stop",
+      "action": {
+        "type": "command",
         "command": "node tools/hooks/guard.cjs log stop; node --test test/*.test.js </dev/null 2>&1 | tail -15"
+      },
+      "timeout": 10
+    }
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "effect": "allow"
+      },
+      {
+        "capability": "skill",
+        "effect": "allow"
       }
     ]
+  },
+  "kiroUpgrade": {
+    "revision": 3,
+    "fingerprint": "sha256:d231cec91077814d0eebb561853a7187ed6533d7f82f391ca34c2e18ac302c67",
+    "source": "sha256:24cf3d42cd4a9e56361ef4f42d07c945600944f823f98d19327e245cf41d9df9"
   }
 }

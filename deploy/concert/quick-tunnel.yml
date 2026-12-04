@@ -1,0 +1,2 @@
+# An empty cloudflared config, on purpose. Without --config, `cloudflared tunnel --url` reads the machine's own
+# /etc/cloudflared/config.yml and answers 404 for the quick tunnel's name (its ingress rules win).

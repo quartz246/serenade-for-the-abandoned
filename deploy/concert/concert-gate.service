@@ -1,0 +1,18 @@
+# The concert gateway: the only door from the public serenade page to the room's GPU (tools/concert-gate.mjs).
+# It listens on this machine only (127.0.0.1:8312) and serves only /api/concert/.
+#   cp deploy/concert/concert-gate.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now concert-gate
+[Unit]
+Description=Serenade: the concert gateway (tools/concert-gate.mjs, 127.0.0.1:8312)
+After=network.target
+
+[Service]
+WorkingDirectory=%h/kaggle/kiroween/daemon
+ExecStart=/usr/bin/node tools/concert-gate.mjs
+Restart=on-failure
+RestartSec=5
+MemoryMax=600M
+StandardOutput=append:%h/kaggle/kiroween/daemon/data/concert-gate/gate.log
+StandardError=append:%h/kaggle/kiroween/daemon/data/concert-gate/gate.log
+
+[Install]
+WantedBy=default.target

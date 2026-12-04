@@ -1,6 +1,9 @@
 # --- dependencies ---
 node_modules/
 
+# --- build output (the Pages copy of the landing page: npm run pages:build) ---
+dist/
+
 # --- local config and secrets: never publish ---
 boards/boards.json
 data/kit-ear.code
@@ -48,3 +51,4 @@ tools/sd1bit
 
 # room shots from board 7's webcam (people in frame): never in git
 web/mystery/play/board7-cam*.jpg
+deploy/pages/kiro-concerto/*.mp4

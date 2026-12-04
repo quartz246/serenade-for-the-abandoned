@@ -1,0 +1,357 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Give a board a job · Serenade for the Abandoned</title>
+<link rel="icon" href="data:,">
+<style>
+@font-face { font-family: 'VT323'; src: url(/fonts/vt323.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 400; src: url(/fonts/plex400.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 600; src: url(/fonts/plex600.woff2) format('woff2'); font-display: swap; }
+:root { --bg:#0b0907; --fg:#efe6d8; --dim:#9c8f7c; --line:#2a231b; --gold:#e8c27a; --teal:#4fd1b8; --panel:#13110d; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); }
+body { font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 17px; line-height: 1.55; padding: 0 16px 96px; overflow-x: hidden; }
+main { max-width: 760px; margin: 0 auto; }
+a { color: var(--teal); }
+.kicker { font-family: 'VT323', ui-monospace, monospace; font-size: 22px; letter-spacing: .08em; color: var(--teal); margin: 28px 0 4px; text-transform: uppercase; }
+.kicker a { color: inherit; text-decoration: none; }
+h1 { font-family: 'VT323', ui-monospace, monospace; font-weight: 400; font-size: clamp(38px, 9vw, 64px); line-height: 1; margin: 0 0 18px; color: var(--gold); }
+.tag { font-size: clamp(19px, 4.6vw, 24px); font-weight: 600; line-height: 1.35; margin: 0 0 16px; }
+.note { color: var(--dim); font-size: 15px; border: 1px dashed var(--dim); background: var(--panel); padding: 10px 14px; margin: 0 0 28px; }
+.note b { color: var(--gold); }
+h2 { font-family: 'VT323', ui-monospace, monospace; font-weight: 400; font-size: 34px; line-height: 1.1; color: var(--gold); margin: 0 0 10px; }
+h2:focus { outline: none; }
+h3 { font-family: 'VT323', ui-monospace, monospace; font-weight: 400; font-size: 26px; line-height: 1.1; color: var(--teal); margin: 0 0 6px; }
+p { margin: 0 0 12px; }
+.k { color: var(--dim); font-size: 15px; }
+/* the steps */
+ol.steps { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 0; margin: 0 0 28px; font-family: 'VT323', ui-monospace, monospace; font-size: 22px; line-height: 1.1; }
+ol.steps li { border-top: 4px solid var(--line); padding: 6px 0 0; color: var(--dim); }
+ol.steps li.done { border-color: var(--teal); color: var(--teal); }
+ol.steps li.on { border-color: var(--gold); color: var(--gold); }
+@media (max-width: 520px) { ol.steps { font-size: 18px; } }
+section { margin: 0 0 8px; }
+/* buttons, as on the front page */
+.btn { display: block; width: 100%; min-height: 52px; padding: 12px 16px; font: 600 18px/1.3 'IBM Plex Sans', system-ui, sans-serif; color: var(--fg); background: var(--panel); border: 1px solid var(--teal); border-radius: 0; text-align: left; text-decoration: none; cursor: pointer; }
+.btn:hover { background: #1b1812; border-color: var(--gold); color: var(--gold); }
+.btn small, .btn span { display: block; font-weight: 400; color: var(--dim); font-size: 14px; margin-top: 2px; }
+.btn.go { background: var(--gold); border-color: var(--gold); color: var(--bg); }
+.btn.go:hover { background: #f3d59a; color: var(--bg); }
+.btn:disabled { color: var(--dim); background: var(--panel); border: 1px dashed var(--dim); cursor: default; }
+.btn.plain { border-color: var(--line); color: var(--dim); }
+a:focus-visible, button:focus-visible, textarea:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.ways { display: grid; gap: 10px; grid-template-columns: 1fr; }
+@media (min-width: 560px) { .ways { grid-template-columns: 1fr 1fr; } }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 14px 0 0; }
+.row .btn { width: auto; }
+textarea { display: block; width: 100%; min-height: 96px; font: 400 18px/1.45 'IBM Plex Sans', system-ui, sans-serif; color: var(--fg); background: var(--panel); border: 1px solid var(--teal); border-radius: 0; padding: 12px 14px; }
+textarea::placeholder { color: var(--dim); }
+.egl { font-family: 'VT323', ui-monospace, monospace; font-size: 24px; line-height: 1.1; color: var(--teal); margin: 18px 0 8px; }
+.eg { display: grid; grid-template-columns: 1fr; gap: 6px; margin: 0; }
+@media (min-width: 560px) { .eg { grid-template-columns: 1fr 1fr; } }
+.eg button { font: 400 16px/1.35 'IBM Plex Sans', system-ui, sans-serif; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 0; padding: 10px 12px; cursor: pointer; text-align: left; }
+.eg button:hover { border-color: var(--gold); color: var(--gold); }
+.eg button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); background: #1b1812; }
+/* the boards: tiles, as on the front page, with what each one senses */
+.boards { display: grid; grid-template-columns: 1fr; gap: 6px; margin: 14px 0 10px; }
+@media (min-width: 560px) { .boards { grid-template-columns: 1fr 1fr; } }
+.board { display: block; width: 100%; text-align: left; font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--line); border-radius: 0; padding: 8px 12px 10px; cursor: pointer; line-height: 1.35; }
+.board:hover { border-color: var(--dim); }
+.board[aria-pressed="true"] { border-color: var(--gold); background: #1b1812; }
+.board .hd { display: flex; align-items: baseline; gap: 10px; }
+.board .hd b { font: 400 30px/1 'VT323', ui-monospace, monospace; }
+.board .hd .o { font-weight: 600; }
+.board .hd .t { margin-left: auto; font-size: 14px; color: var(--teal); }
+.board .hd .tick { font: 400 22px/1 'VT323', ui-monospace, monospace; color: var(--gold); }
+.board .sense { display: block; margin-top: 4px; font-size: 15px; }
+.board .tool { display: block; margin-top: 2px; font-size: 14px; color: var(--dim); }
+/* what is built into each board: one pill per sense or action, in the board's own colour (set inline) */
+.tags { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 6px 0 4px; }
+.tags .tag { display: inline-block; margin: 0; padding: 2px 9px; font: 400 14px/1.3 'IBM Plex Sans', system-ui, sans-serif; color: var(--teal); background: transparent; border: 1px solid currentColor; border-radius: 999px; }
+.board .why { display: block; margin-top: 6px; font-size: 14px; color: var(--gold); }
+.picked { font-family: 'VT323', ui-monospace, monospace; font-size: 24px; line-height: 1.2; color: var(--teal); border: 1px solid var(--line); border-left: 4px solid var(--teal); background: var(--panel); padding: 8px 14px; margin: 14px 0 24px; }
+/* tasks and logs */
+.task { background: var(--panel); border: 1px solid var(--line); padding: 10px 14px; margin: 0 0 6px; overflow-wrap: anywhere; }
+.task ul { margin: 4px 0 0; padding-left: 1.2em; font-size: 15px; }
+.task ul li { margin: 0 0 3px; }
+pre.log { font: 400 20px/1.25 'VT323', ui-monospace, monospace; color: var(--teal); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--line); padding: 10px 12px; margin: 6px 0 0; min-height: 3em; }
+#real { margin-top: 32px; }
+#real pre.log { color: var(--fg); }
+.plan { color: var(--gold); }
+[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+<script src="/nav.js" defer></script>
+</head><body><main>
+<p class="kicker"><a href="/">Serenade for the Abandoned</a></p>
+<h1>Give a board a job</h1>
+<p class="tag">Seven old boards, a Kiro agent in each. Say what you need, and Kiro writes each board its task.</p>
+<p class="note"><b>Preview.</b> The real wizard runs on the seven boards in the owner's room. This page runs in your browser only: your words are not sent anywhere, and no board runs your job. At the end it shows a real job Kiro built and ran on the boards.</p>
+
+<ol class="steps" id="steps" aria-label="Steps">
+  <li data-s="1">1 Begin</li>
+  <li data-s="2">2 Boards</li>
+  <li data-s="3">3 Tasks</li>
+  <li data-s="4">4 Start</li>
+</ol>
+
+<!-- step 1 -->
+<section id="s1">
+  <h2>Where do you want to begin?</h2>
+  <div class="ways">
+    <button class="btn way" id="wayTask">Start with the task<span>Say what you need. The page suggests the boards that fit, and you can change the pick.</span></button>
+    <button class="btn way" id="wayBoards">Pick the boards<span>See what each board can sense or do, pick one or several, then say what you need.</span></button>
+  </div>
+</section>
+
+<!-- step 2 -->
+<section id="s2" hidden>
+  <div id="needFirst" hidden>
+    <h2>What do you need?</h2>
+    <textarea id="need1" maxlength="2000" placeholder="Say it in plain words"></textarea>
+    <p class="egl">Or pick an example task</p>
+    <div class="eg" id="eg1" role="group" aria-label="Example tasks"></div>
+    <div class="row"><button class="btn go" id="suggest">Suggest boards</button><span class="k" id="suggestMsg"></span></div>
+  </div>
+  <div id="boardsPart" style="margin-top:28px">
+    <h2 id="boardsTitle">Pick the boards</h2>
+    <p class="k" id="boardsHelp">Tap a board to pick it or leave it out. Each one says what it senses or does. Status is from a snapshot of the seven boards (<a href="/evidence/wizard-boards.json">the snapshot</a>); real: the board answered on the network when it was taken.</p>
+    <div class="boards" id="boards" role="group" aria-label="The seven boards, G1 to G7"></div>
+    <p class="k">Every board also has its own lamp on the LED strip, can speak in the room in its own voice, and can borrow the shared camera.</p>
+    <p class="picked" id="picked" aria-live="polite">No board picked yet.</p>
+  </div>
+  <div id="needAfter">
+    <h2>What do you need from them?</h2>
+    <textarea id="need2" maxlength="2000" placeholder="Say it in plain words"></textarea>
+    <p class="egl">Or pick an example task</p>
+    <div class="eg" id="eg2" role="group" aria-label="Example tasks"></div>
+  </div>
+  <div class="row"><button class="btn plain" id="back2">Back</button><button class="btn go" id="toTasks" disabled>Write the tasks</button><span class="k" id="s2msg"></span></div>
+</section>
+
+<!-- step 3 -->
+<section id="s3" hidden>
+  <h2>The tasks</h2>
+  <p class="k">On the boards, job-planner, a Kiro agent, writes each task from your words and what the board has. Here the page drafts them from the same parts, so you can see the shape.</p>
+  <div id="tasks"></div>
+  <div class="row"><button class="btn plain" id="back3">Back</button><button class="btn go" id="start">Start</button></div>
+</section>
+
+<!-- step 4 -->
+<section id="s4" hidden>
+  <h2>What happens when you press Start</h2>
+  <p class="k">On the boards, job-builder, a second Kiro agent, builds each job. This page builds nothing; it shows the steps.</p>
+  <div id="builds"></div>
+  <div id="real" hidden>
+    <h2>A real job, built by Kiro and run on the boards</h2>
+    <p class="k">This is a recorded job (<a href="/evidence/wizard-job.json">the record</a>), not your job.</p>
+    <p><b>Need:</b> <span id="rNeed"></span></p>
+    <p><b>Plan, written by Kiro:</b> <span class="plan" id="rPlan"></span></p>
+    <pre class="log" id="rLog" aria-live="polite"></pre>
+    <p class="k">Kiro said the picture was too blurry instead of guessing.</p>
+  </div>
+  <div class="row"><button class="btn" id="again">Give another job</button><a href="/">Back to the front page</a></div>
+</section>
+</main>
+
+<script type="application/json" id="preview-data" data-preview="wizard"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var D = null;
+  try { D = JSON.parse($('preview-data').textContent || 'null'); } catch (e) { D = null; }
+  var snap = D && D.snapshot && Array.isArray(D.snapshot.boards) ? D.snapshot.boards : [];
+  var rec = D && D.job ? D.job : null;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // what each organ senses or does, the tags of what is built into it, and the tool its job calls (.kiro/specs/board-wizard/design.md, the organ table)
+  var ORGAN = {
+    lights: { sense: 'Shows things with the LED strip: colour, brightness and pattern.', tool: 'lamps', tags: ['colour', 'brightness', 'pattern'], words: ['show', 'glow', 'colour', 'color', 'led', 'light up', 'flash', 'blink', 'green', 'red', 'signal', 'strip'] },
+    heart:  { sense: 'Feels a hand at the wind key: a distance sensor says how near it is.', tool: 'feel', tags: ['distance', 'a hand near'], words: ['near', 'close', 'distance', 'approach', 'comes', 'come', 'hand', 'key', 'wind', 'touch', 'reach', 'someone', 'somebody', 'person'] },
+    light:  { sense: 'Senses light: the level, a flicker, and whether a candle is lit.', tool: 'see', tags: ['light level', 'flicker', 'candle'], words: ['light level', 'dark', 'bright', 'candle', 'flame', 'flicker', 'sun', 'night', 'lamp is', 'lights are'] },
+    voice:  { sense: 'Speaks and sings out of its own serial jack, with no sound card.', tool: 'sing', tags: ['speaks', 'sings'], words: ['say', 'tell', 'speak', 'sing', 'warn', 'remind', 'announce', 'read', 'alarm', 'hello', 'call'] },
+    eyes:   { sense: 'Sees through a phone camera and says in words what it saw.', tool: 'look', tags: ['camera', 'says what it saw'], words: ['see', 'look', 'camera', 'holding', 'hold', 'what is', 'who', 'face', 'object', 'count', 'colour of', 'watch', 'pill'] },
+    ears:   { sense: 'Hears through a phone microphone: loudness, a known tune, talking.', tool: 'listen', tags: ['loudness', 'a known tune', 'talking'], words: ['hear', 'sound', 'noise', 'loud', 'quiet', 'music', 'tune', 'song', 'listen', 'talk', 'knock', 'clap', 'baby', 'cry'] },
+    memory: { sense: 'Remembers: tunes heard before and the last plays, on its SD card.', tool: 'recall', tags: ['tunes heard', 'last plays'], words: ['remember', 'log', 'history', 'last time', 'how many', 'how often', 'record', 'track', 'keep a', 'diary', 'times', 'yesterday'] }
+  };
+  var OUTPUTS = ['voice', 'lights'];
+
+  var boards = snap.length ? snap : [1, 2, 3, 4, 5, 6, 7].map(function (n) { return { board: n, label: 'G' + n, organ: ['lights', 'heart', 'light', 'voice', 'eyes', 'ears', 'memory'][n - 1], truth: '' }; });
+  var picked = [];          // board numbers, sorted
+  var why = {};             // board -> the word that made the page suggest it
+  var way = null;           // 'boards' | 'task'
+  var timers = [];
+
+  var name = function (b) { return b.label + ' (' + b.organ + ')'; };
+  var byN = function (n) { for (var i = 0; i < boards.length; i++) if (boards[i].board === n) return boards[i]; return null; };
+  var needText = function () { return (way === 'task' ? $('need1').value : $('need2').value).trim(); };
+  var el = function (tag, cls, t) { var e = document.createElement(tag); if (cls) e.className = cls; if (t != null) e.textContent = t; return e; };
+  var clearTimers = function () { timers.forEach(clearTimeout); timers = []; };
+  // the board's tags, as pills in its own colour (the snapshot's colour, as on the tile's edge)
+  var tagsFor = function (b) {
+    var o = ORGAN[b.organ] || {}, box = el('span', 'tags');
+    (o.tags || []).forEach(function (w) { var s = el('span', 'tag', w); if (b.color) s.style.color = b.color; box.appendChild(s); });
+    return box;
+  };
+
+  function show(step) {
+    ['s1', 's2', 's3', 's4'].forEach(function (id, i) { $(id).hidden = i + 1 !== step; });
+    var lis = $('steps').children;
+    for (var i = 0; i < lis.length; i++) { lis[i].className = i + 1 === step ? 'on' : i + 1 < step ? 'done' : ''; if (i + 1 === step) lis[i].setAttribute('aria-current', 'step'); else lis[i].removeAttribute('aria-current'); }
+    var h = $('s' + step).querySelector('h2'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+    window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+  }
+
+  function drawBoards() {
+    var box = $('boards'); box.textContent = '';
+    boards.forEach(function (b) {
+      var o = ORGAN[b.organ] || { sense: '', tool: '' };
+      var on = picked.indexOf(b.board) >= 0;
+      var t = el('button', 'board');
+      t.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (b.color) { t.style.borderLeftColor = b.color; t.style.borderTopColor = b.color; }
+      var hd = el('span', 'hd');
+      hd.appendChild(el('b', null, b.label));
+      hd.appendChild(el('span', 'o', b.organ));
+      if (b.truth === 'real') hd.appendChild(el('span', 't', 'real'));
+      if (on) hd.appendChild(el('span', 'tick', '✓ picked'));
+      t.appendChild(hd);
+      t.appendChild(el('span', 'sense', o.sense));
+      t.appendChild(tagsFor(b));
+      t.appendChild(el('span', 'tool', 'its tool: ' + o.tool));
+      if (why[b.board]) t.appendChild(el('span', 'why', 'Suggested: ' + why[b.board]));
+      t.addEventListener('click', function () {
+        var i = picked.indexOf(b.board);
+        if (i >= 0) picked.splice(i, 1); else picked.push(b.board);
+        picked.sort(); drawBoards();
+      });
+      box.appendChild(t);
+    });
+    $('picked').textContent = picked.length ? 'Picked: ' + picked.map(function (n) { return name(byN(n)); }).join(', ') + '.' : 'No board picked yet.';
+    check2();
+  }
+
+  function check2() {
+    var ok = picked.length > 0 && needText().length > 0;
+    $('toTasks').disabled = !ok;
+    $('s2msg').textContent = !picked.length ? 'Pick at least one board.' : !needText() ? 'Say what you need.' : '';
+  }
+
+  // the page's suggestion: the boards whose senses match the words of the need (the real wizard asks Kiro)
+  function suggest() {
+    var need = ' ' + $('need1').value.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ') + ' ';
+    why = {}; picked = [];
+    boards.forEach(function (b) {
+      var o = ORGAN[b.organ]; if (!o) return;
+      for (var i = 0; i < o.words.length; i++) {
+        if (need.indexOf(' ' + o.words[i]) >= 0) { why[b.board] = 'you said “' + o.words[i] + '”'; picked.push(b.board); break; }
+      }
+    });
+    var hasOut = picked.some(function (n) { return OUTPUTS.indexOf(byN(n).organ) >= 0; });
+    if (picked.length && !hasOut) {
+      var v = boards.filter(function (b) { return b.organ === 'voice'; })[0];
+      if (v) { why[v.board] = 'so a board can tell you'; picked.push(v.board); }
+    }
+    picked.sort();
+    $('boardsPart').hidden = false;
+    $('boardsTitle').textContent = 'Suggested boards';
+    $('suggestMsg').textContent = picked.length ? picked.length + ' suggested. Change the pick if you like.' : 'No board matched those words. Pick the boards yourself.';
+    drawBoards();
+    $('boards').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' });
+  }
+
+  function taskFor(b, need) {
+    var o = ORGAN[b.organ];
+    var d = el('div', 'task');
+    d.appendChild(el('h3', null, 'Task for ' + name(b)));
+    d.appendChild(el('p', null, 'Need: “' + need + '”'));
+    var ul = el('ul');
+    var li = ul.appendChild(el('li', null, 'Senses with: its ' + b.organ + ' (' + o.tool + '). ' + o.sense));
+    li.appendChild(tagsFor(b));
+    ul.appendChild(el('li', null, 'Can answer with: its own lamp on the strip, and its voice in the room.'));
+    var others = picked.filter(function (n) { return n !== b.board; });
+    if (others.length) ul.appendChild(el('li', null, 'Works next to: ' + others.map(function (n) { return name(byN(n)); }).join(', ') + '.'));
+    ul.appendChild(el('li', null, 'If its sense has no data, it says so instead of guessing.'));
+    d.appendChild(ul);
+    return d;
+  }
+
+  function writeTasks() {
+    var need = needText(), box = $('tasks'); box.textContent = '';
+    picked.forEach(function (n) { box.appendChild(taskFor(byN(n), need)); });
+    show(3);
+  }
+
+  var STEPS = [
+    'job-builder reads the task, the board’s body and its tools.',
+    'It writes job.py, the program that keeps running on the board’s behalf.',
+    'It writes test.py, runs it on live readings and fixes what fails.',
+    'It writes the plan: one sentence of what the board will do.',
+    'The board says its plan out loud, and the job starts.'
+  ];
+  function untimed(l) { return String(l).replace(/^\d{1,2}:\d{2}(?::\d{2})?\s+/, ''); }
+
+  function start() {
+    clearTimers();
+    var box = $('builds'); box.textContent = '';
+    var logs = picked.map(function (n) {
+      var d = el('div', 'task'); d.appendChild(el('h3', null, name(byN(n))));
+      var pre = el('pre', 'log'); d.appendChild(pre); box.appendChild(d); return pre;
+    });
+    $('real').hidden = true; $('rLog').textContent = '';
+    show(4);
+    var gap = reduce ? 0 : 900, t = 0;
+    STEPS.forEach(function (s) {
+      t += gap;
+      timers.push(setTimeout(function () { logs.forEach(function (p) { p.textContent += (p.textContent ? '\n' : '') + s; }); }, t));
+    });
+    t += gap;
+    timers.push(setTimeout(function () {
+      logs.forEach(function (p) { p.textContent += '\n(preview: nothing was built for this board)'; });
+      if (!rec) return;
+      $('rNeed').textContent = rec.need || '';
+      $('rPlan').textContent = rec.plan || '';
+      $('real').hidden = false;
+      var lines = (rec.log || []).map(untimed), i = 0;
+      (function next() {
+        if (i >= lines.length) return;
+        $('rLog').textContent += (i ? '\n' : '') + lines[i++];
+        timers.push(setTimeout(next, reduce ? 0 : 1200));
+      })();
+    }, t));
+  }
+
+  var EXAMPLES = ['Tell me when someone comes near the box', 'Glow red when the candle goes out', 'Say what I am holding', 'Remember every tune you hear',
+    'Sing when the room gets dark', 'Flash green when you hear a clap', 'Keep a log of every time the key is turned', 'Warn me if someone is at the box at night'];
+  var egs = [];
+  var markEg = function () { egs.forEach(function (e) { e.b.setAttribute('aria-pressed', $(e.t).value.trim() === e.x ? 'true' : 'false'); }); };
+  ['eg1', 'eg2'].forEach(function (id, i) {
+    EXAMPLES.forEach(function (x) {
+      var b = el('button', null, x); b.type = 'button'; b.setAttribute('aria-pressed', 'false');
+      var t = i ? 'need2' : 'need1';
+      egs.push({ b: b, x: x, t: t });
+      b.addEventListener('click', function () { $(t).value = x; markEg(); check2(); if (!i) suggest(); });
+      $(id).appendChild(b);
+    });
+  });
+  $('wayBoards').addEventListener('click', function () {
+    way = 'boards'; why = {};
+    $('needFirst').hidden = true; $('boardsPart').hidden = false; $('needAfter').hidden = false;
+    $('boardsTitle').textContent = 'Pick the boards';
+    drawBoards(); show(2);
+  });
+  $('wayTask').addEventListener('click', function () {
+    way = 'task'; why = {}; picked = [];
+    $('needFirst').hidden = false; $('boardsPart').hidden = true; $('needAfter').hidden = true; $('suggestMsg').textContent = '';
+    drawBoards(); show(2);
+  });
+  $('suggest').addEventListener('click', suggest);
+  $('need1').addEventListener('input', function () { markEg(); check2(); });
+  $('need2').addEventListener('input', function () { markEg(); check2(); });
+  $('back2').addEventListener('click', function () { show(1); });
+  $('toTasks').addEventListener('click', writeTasks);
+  $('back3').addEventListener('click', function () { show(2); });
+  $('start').addEventListener('click', start);
+  $('again').addEventListener('click', function () { clearTimers(); picked = []; why = {}; $('need1').value = ''; $('need2').value = ''; markEg(); show(1); });
+  show(1);
+})();
+</script>
+</body></html>

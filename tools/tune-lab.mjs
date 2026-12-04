@@ -200,16 +200,25 @@ const PAGE = fs.readFileSync(ROOT + 'web/ears/index.html', 'utf8');
 // that is not an integer 1..7 -> 400 {"error":"board: 1..7"} without calling the workshop. /api/job/boards is the workshop's
 // /boards; /api/job/log passes kind=job (the default) or build, any other kind -> 400. The helpers (say, lamp, look, organ,
 // frames) are never passed through. The build runs for minutes, longer than the hub's proxy waits, so /api/job/build
-// answers at once and the page polls /api/job/status.
+// answers at once and the page polls /api/job/status. The concert job (R9): POST /api/job/concert {boards} is the workshop's
+// POST /job/concert with boards as integers, its status and JSON passed back (the workshop refuses board 7 itself); boards
+// must be an array of 1 to 7 values, each an integer 1..7 (a number or its digit), else 400 without calling the workshop.
+// GET /api/job/concert is the workshop's GET /job/concert.
 const WIZARD_PATHS = new Set(['/wizard', '/wizard.html', '/board7', '/board7.html']);
 const WORKSHOP = (process.env.WORKSHOP_URL || 'http://127.0.0.1:8310').replace(/\/$/, '');
 const BAD_BOARD = { error: 'board: 1..7' };
+const BAD_BOARDS = { error: 'boards: 1 to 7 boards, each 1..7' };
+function jobBoards(v) {
+  if (!Array.isArray(v) || v.length < 1 || v.length > 7) return null;
+  const out = v.map((x) => (x === undefined || x === null || x === '' ? null : jobBoard(x)));
+  return out.every(Boolean) ? out : null;
+}
 function jobBoard(v) {
   if (v === undefined || v === null || v === '') return 7;
   const s = typeof v === 'number' ? String(v) : typeof v === 'string' ? v.trim() : '';
   return /^[1-7]$/.test(s) ? +s : null;
 }
-const JOB_GET = { '/api/job/frame': () => '/frame', '/api/job/boards': () => '/boards',
+const JOB_GET = { '/api/job/frame': () => '/frame', '/api/job/boards': () => '/boards', '/api/job/concert': () => '/job/concert',
   '/api/job/status': (q) => { const n = jobBoard(q.get('board')); return n ? '/job/status?board=' + n : null; } };
 // GET /api/job/stream: board 7's camera live, as multipart/x-mixed-replace with a Content-Length per JPEG. One shared
 // poller asks the workshop for its latest frame every 30 ms while someone watches and sends each new frame once.
@@ -251,8 +260,12 @@ async function jobPass(req, res, p, q, json) {
       res.writeHead(r.status, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); return res.end(Buffer.from(await r.arrayBuffer()));
     }
     if (req.method !== 'POST') return json(404, { error: 'not found' });
-    if (p !== '/api/job/draft' && p !== '/api/job/stop' && p !== '/api/job/build') return json(404, { error: 'not found' });
+    if (p !== '/api/job/draft' && p !== '/api/job/stop' && p !== '/api/job/build' && p !== '/api/job/concert') return json(404, { error: 'not found' });
     const d = await read(); if (!d || typeof d !== 'object') return json(400, { error: 'json' });
+    if (p === '/api/job/concert') {
+      const boards = jobBoards(d.boards); if (!boards) return json(400, BAD_BOARDS);
+      const r = await call('/job/concert', { method: 'POST', body: JSON.stringify({ boards }) }, 30000); return json(r.status, await r.json());
+    }
     const board = jobBoard(d.board); if (!board) return json(400, BAD_BOARD);
     if (p === '/api/job/draft') { const r = await call('/job/draft', { method: 'POST', body: JSON.stringify({ board, need: d.need }) }, 120000); return json(r.status, await r.json()); }
     if (p === '/api/job/stop') { const r = await call('/job/stop', { method: 'POST', body: JSON.stringify({ board }) }, 20000); return json(r.status, await r.json()); }

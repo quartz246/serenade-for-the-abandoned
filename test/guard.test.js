@@ -190,11 +190,15 @@ test('post: kit/board, serenade.md and heart.js each pick their test set', () =>
 
 test('builder.json wires the hooks and keeps the fast suite on stop', () => {
   const a = JSON.parse(fs.readFileSync(path.join(ROOT, '.kiro', 'agents', 'builder.json'), 'utf8'));
-  assert.deepStrictEqual(Object.keys(a.hooks).sort(), ['agentSpawn', 'postToolUse', 'preToolUse', 'stop']);
-  assert.strictEqual(a.hooks.preToolUse[0].matcher, 'shell');
-  assert.match(a.hooks.preToolUse[0].command, /tools\/hooks\/guard\.cjs/);
-  assert.match(a.hooks.postToolUse[0].command, /guard\.cjs post/);
-  assert.match(a.hooks.stop[0].command, /node --test test\/\*\.test\.js/);
+  // Kiro CLI 3.8 keeps hooks as a list ({trigger, matcher, action.command}); older files keyed them by trigger
+  const list = Array.isArray(a.hooks) ? a.hooks.map((h) => ({ trigger: h.trigger, matcher: h.matcher, command: h.action ? h.action.command : h.command }))
+    : Object.entries(a.hooks).flatMap(([trigger, hs]) => hs.map((h) => ({ trigger, matcher: h.matcher, command: h.command })));
+  const by = (t) => list.filter((h) => h.trigger === t);
+  assert.deepStrictEqual([...new Set(list.map((h) => h.trigger))].sort(), ['agentSpawn', 'postToolUse', 'preToolUse', 'stop']);
+  assert.strictEqual(by('preToolUse')[0].matcher, 'shell');
+  assert.match(by('preToolUse')[0].command, /tools\/hooks\/guard\.cjs/);
+  assert.match(by('postToolUse')[0].command, /guard\.cjs post/);
+  assert.match(by('stop')[0].command, /node --test test\/\*\.test\.js/);
 });
 
 test('the three .kiro/hooks files say they are unrun Kiro IDE hooks', () => {

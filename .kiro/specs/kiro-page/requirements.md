@@ -12,6 +12,6 @@ One page, kiro.viaboxwarehouse.com/kiro/, where the owner (and later the judges)
 - **R4 Safe.** Read-only. It reads only `.kiro/specs/*/tasks.md` (and the spec's first heading) and `docs/kiro-log/*/`
   (prompt.md, summary.md, output.log — the runner already redacts key-looking strings); never `data/`, `.env*`,
   `data/kit-ear.code` or anything else.
-- **R4b Nothing about the PC.** The page shows no home folder, user name, machine name, e-mail or Claude scratch path
+- **R4b Nothing about the PC.** The page shows no home folder, user name, machine name, e-mail or assistant scratch path
   (the owner: "no sensitive info folder path etc or my pc"); they are replaced by ~, <user>, <pc>, <email>, <scratch>.
 - **R5 Anywhere.** Works on a phone and a laptop, light and dark.

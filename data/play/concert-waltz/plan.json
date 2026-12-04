@@ -1,0 +1,251 @@
+{
+ "src": "web/mystery/play/waltz-steady.mp3",
+ "seconds": 47.8,
+ "total": 180,
+ "key": "A minor",
+ "beatMs": 467,
+ "planBy": "kiro",
+ "chords": [
+  [
+   0,
+   "Am"
+  ],
+  [
+   2.31,
+   "Am"
+  ],
+  [
+   4.65,
+   "Am"
+  ],
+  [
+   6.52,
+   "Dm"
+  ],
+  [
+   8.38,
+   "C"
+  ],
+  [
+   9.79,
+   "Am"
+  ],
+  [
+   11.65,
+   "C"
+  ],
+  [
+   13.42,
+   "C"
+  ],
+  [
+   15.14,
+   "C"
+  ],
+  [
+   16.32,
+   "Am"
+  ],
+  [
+   18.66,
+   "G"
+  ],
+  [
+   20.05,
+   "Am"
+  ],
+  [
+   21.46,
+   "Dm"
+  ],
+  [
+   22.82,
+   "Am"
+  ],
+  [
+   24.23,
+   "Am"
+  ],
+  [
+   26.65,
+   "Am"
+  ],
+  [
+   28.9,
+   "Dm"
+  ],
+  [
+   30.77,
+   "C"
+  ],
+  [
+   32.65,
+   "Am"
+  ],
+  [
+   34.52,
+   "C"
+  ],
+  [
+   36.32,
+   "C"
+  ],
+  [
+   38.26,
+   "G"
+  ],
+  [
+   39.72,
+   "Am"
+  ],
+  [
+   41.05,
+   "G"
+  ],
+  [
+   42.47,
+   "Am"
+  ],
+  [
+   43.83,
+   "Dm"
+  ],
+  [
+   45.26,
+   "Am"
+  ],
+  [
+   46.64,
+   "Am"
+  ]
+ ],
+ "boards": [
+  {
+   "board": 2,
+   "job": "bass",
+   "line": "Someone is turning the key. I am awake.",
+   "organ": "heart",
+   "does": "a deep hum on the root, pulsing on every beat like a heartbeat"
+  },
+  {
+   "board": 4,
+   "job": "melody",
+   "line": "I can sing again.",
+   "organ": "voice",
+   "does": "hums the music box tune itself"
+  },
+  {
+   "board": 6,
+   "job": "echo",
+   "line": "I hear you. I will sing it back.",
+   "organ": "ears",
+   "does": "sings the tune back one beat late, on \"oo\""
+  },
+  {
+   "board": 3,
+   "job": "fifth",
+   "line": "A little flame. I can see it.",
+   "organ": "light",
+   "does": "holds the open fifth of each chord"
+  },
+  {
+   "board": 5,
+   "job": "third",
+   "line": "There is someone here. I can see you.",
+   "organ": "eyes",
+   "does": "holds the warm middle of each chord (the third)"
+  },
+  {
+   "board": 1,
+   "job": "descant",
+   "line": "Light. I remember light.",
+   "organ": "lights (the boss, board 1)",
+   "does": "a high soft \"ah\" floating above everything"
+  }
+ ],
+ "timeline": [
+  {
+   "at": 8,
+   "board": 2,
+   "job": "bass",
+   "line": "Someone is turning the key. I am awake.",
+   "what": "joins"
+  },
+  {
+   "at": 18,
+   "board": 4,
+   "job": "melody",
+   "line": "I can sing again.",
+   "what": "joins"
+  },
+  {
+   "at": 28,
+   "board": 6,
+   "job": "echo",
+   "line": "I hear you. I will sing it back.",
+   "what": "joins"
+  },
+  {
+   "at": 38,
+   "board": 3,
+   "job": "fifth",
+   "line": "A little flame. I can see it.",
+   "what": "joins"
+  },
+  {
+   "at": 48,
+   "board": 5,
+   "job": "third",
+   "line": "There is someone here. I can see you.",
+   "what": "joins"
+  },
+  {
+   "at": 58,
+   "board": 1,
+   "job": "descant",
+   "line": "Light. I remember light.",
+   "what": "joins"
+  },
+  {
+   "at": 72,
+   "board": 2,
+   "job": "bass",
+   "what": "calls its echoes"
+  },
+  {
+   "at": 73.3,
+   "board": 4,
+   "job": "melody",
+   "what": "calls its echoes"
+  },
+  {
+   "at": 74.6,
+   "board": 6,
+   "job": "echo",
+   "what": "calls its echoes"
+  },
+  {
+   "at": 75.9,
+   "board": 3,
+   "job": "fifth",
+   "what": "calls its echoes"
+  },
+  {
+   "at": 77.2,
+   "board": 5,
+   "job": "third",
+   "what": "calls its echoes"
+  },
+  {
+   "at": 78.5,
+   "board": 1,
+   "job": "descant",
+   "what": "calls its echoes"
+  },
+  {
+   "at": 129.6,
+   "what": "everyone turns to \"ah\""
+  }
+ ],
+ "voicesAtTop": 36
+}

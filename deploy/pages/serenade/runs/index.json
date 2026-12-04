@@ -1,0 +1,255 @@
+{
+ "tunes": [
+  {
+   "id": "waltz",
+   "name": "Our waltz",
+   "by": "written for this project",
+   "year": 2026,
+   "key": "A minor",
+   "bpm": 128.57,
+   "seconds": 125,
+   "stopAt": 114.2,
+   "speed": [
+    [
+     0,
+     1
+    ],
+    [
+     89.6,
+     1
+    ],
+    [
+     113.6,
+     0.75
+    ]
+   ],
+   "license": "ours",
+   "run": "waltz.json",
+   "audio": "waltz.mp3"
+  },
+  {
+   "id": "lullaby",
+   "name": "Brahms's Lullaby",
+   "by": "Johannes Brahms, Wiegenlied Op. 49 No. 4",
+   "year": 1868,
+   "key": "Bb major",
+   "bpm": 112,
+   "seconds": 140,
+   "stopAt": 131.008,
+   "speed": [
+    [
+     0,
+     1
+    ],
+    [
+     102.857,
+     1
+    ],
+    [
+     130.408,
+     0.75
+    ]
+   ],
+   "license": "public domain",
+   "run": "lullaby.json",
+   "audio": "lullaby.mp3"
+  },
+  {
+   "id": "danube",
+   "name": "The Blue Danube",
+   "by": "Johann Strauss II",
+   "year": 1866,
+   "key": "D major",
+   "bpm": 132,
+   "seconds": 127.5,
+   "stopAt": 117.483,
+   "speed": [
+    [
+     0,
+     1
+    ],
+    [
+     87.273,
+     1
+    ],
+    [
+     116.883,
+     0.75
+    ]
+   ],
+   "license": "public domain",
+   "run": "danube.json",
+   "audio": "danube.mp3"
+  },
+  {
+   "id": "greensleeves",
+   "name": "Greensleeves",
+   "by": "traditional",
+   "year": 1580,
+   "key": "A minor",
+   "bpm": 132,
+   "seconds": 132.5,
+   "stopAt": 122.158,
+   "speed": [
+    [
+     0,
+     1
+    ],
+    [
+     87.273,
+     1
+    ],
+    [
+     121.558,
+     0.75
+    ]
+   ],
+   "license": "public domain",
+   "run": "greensleeves.json",
+   "audio": "greensleeves.mp3"
+  },
+  {
+   "id": "silentnight",
+   "name": "Silent Night",
+   "by": "Franz Xaver Gruber",
+   "year": 1818,
+   "key": "G major",
+   "bpm": 144,
+   "seconds": 132.5,
+   "stopAt": 122.029,
+   "speed": [
+    [
+     0,
+     1
+    ],
+    [
+     90,
+     1
+    ],
+    [
+     121.429,
+     0.75
+    ]
+   ],
+   "license": "public domain",
+   "run": "silentnight.json",
+   "audio": "silentnight.mp3"
+  }
+ ],
+ "instruments": [
+  {
+   "id": "violin",
+   "name": "Violin"
+  },
+  {
+   "id": "flute",
+   "name": "Flute"
+  },
+  {
+   "id": "flute2",
+   "name": "Second flute"
+  },
+  {
+   "id": "trumpet",
+   "name": "Trumpet"
+  },
+  {
+   "id": "sax",
+   "name": "Tenor sax"
+  },
+  {
+   "id": "synth",
+   "name": "Synth lead"
+  },
+  {
+   "id": "musicbox",
+   "name": "Music box"
+  },
+  {
+   "id": "hum",
+   "name": "Humming voice"
+  },
+  {
+   "id": "oo",
+   "name": "Voice (oo)"
+  },
+  {
+   "id": "haunt",
+   "name": "Haunted choir"
+  },
+  {
+   "id": "ghostbrass",
+   "name": "Ghost trumpet"
+  }
+ ],
+ "roles": [
+  {
+   "role": "trumpet",
+   "board": 1,
+   "organ": "lights",
+   "default": "trumpet"
+  },
+  {
+   "role": "bass",
+   "board": 2,
+   "organ": "heart",
+   "default": "sax"
+  },
+  {
+   "role": "strings",
+   "board": 3,
+   "organ": "light",
+   "default": "violin"
+  },
+  {
+   "role": "violin",
+   "board": 4,
+   "organ": "voice",
+   "default": "violin"
+  },
+  {
+   "role": "flute",
+   "board": 5,
+   "organ": "eyes",
+   "default": "flute"
+  },
+  {
+   "role": "inner",
+   "board": 6,
+   "organ": "ears",
+   "default": "flute2"
+  }
+ ],
+ "ownerPicks": {
+  "trumpet": "trumpet",
+  "bass": "trumpet",
+  "strings": "trumpet",
+  "violin": "trumpet",
+  "flute": "trumpet",
+  "inner": "trumpet"
+ },
+ "defaults": {
+  "words": "Old abandoned machines waking up for one last song… then fading softly into eternity.",
+  "feel": {
+   "form": [
+    "soft",
+    "melody",
+    "counter",
+    "tutti",
+    "grand",
+    "breath",
+    "soft"
+   ],
+   "mute": [],
+   "intensity": 0.8,
+   "style": "legato",
+   "harmony": "dark",
+   "reverb": 0.62,
+   "drone": true,
+   "variety": 0.5,
+   "motion": "flowing",
+   "seed": 999327635,
+   "genre": "cinematic"
+  }
+ }
+}

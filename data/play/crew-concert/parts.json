@@ -1,0 +1,159 @@
+{
+ "by": "Kiro Crew",
+ "chords": [
+  "G#",
+  "B",
+  "B",
+  "B",
+  "C#",
+  "G#m",
+  "F#"
+ ],
+ "boards": [
+  {
+   "board": 2,
+   "job": "bass",
+   "part": {
+    "vowel": "hum",
+    "lights": {
+     "major": {
+      "color": "#ff4d6d",
+      "level": 0.6,
+      "pattern": "pulse"
+     },
+     "minor": {
+      "color": "#8a2a45",
+      "level": 0.35,
+      "pattern": "breathe"
+     }
+    },
+    "ah": {
+     "color": "#ffb3c1",
+     "pattern": "breathe"
+    },
+    "line": "I hold the lowest note, so you can all arrive."
+   }
+  },
+  {
+   "board": 1,
+   "job": "floor",
+   "part": {
+    "vowel": "hum",
+    "lights": {
+     "major": {
+      "color": "#ffd27a",
+      "level": 0.6,
+      "pattern": "breathe"
+     },
+     "minor": {
+      "color": "#c9a0dc",
+      "level": 0.4,
+      "pattern": "steady"
+     }
+    },
+    "ah": {
+     "color": "#ffe9b8",
+     "pattern": "pulse"
+    },
+    "line": "Light. I hold the low note, warm and close."
+   }
+  },
+  {
+   "board": 6,
+   "job": "fifth",
+   "part": {
+    "vowel": "hum",
+    "lights": {
+     "major": {
+      "color": "#f8bbd0",
+      "level": 0.5,
+      "pattern": "breathe"
+     },
+     "minor": {
+      "color": "#b39ddb",
+      "level": 0.35,
+      "pattern": "breathe"
+     }
+    },
+    "ah": {
+     "color": "#ffe0ec",
+     "pattern": "pulse"
+    },
+    "line": "I hold the open fifth, listening, until you all arrive."
+   }
+  },
+  {
+   "board": 4,
+   "job": "lead",
+   "part": {
+    "vowel": "oo",
+    "lights": {
+     "major": {
+      "color": "#3dff8a",
+      "level": 0.8,
+      "pattern": "breathe"
+     },
+     "minor": {
+      "color": "#2a9d6a",
+      "level": 0.45,
+      "pattern": "pulse"
+     }
+    },
+    "ah": {
+     "color": "#b6ffd3",
+     "pattern": "sparkle"
+    },
+    "line": "I hold the high note, so you can find me."
+   }
+  },
+  {
+   "board": 5,
+   "job": "third",
+   "part": {
+    "vowel": "oo",
+    "lights": {
+     "major": {
+      "color": "#8fdcff",
+      "level": 0.8,
+      "pattern": "sparkle"
+     },
+     "minor": {
+      "color": "#2ec4ff",
+      "level": 0.4,
+      "pattern": "breathe"
+     }
+    },
+    "ah": {
+     "color": "#2ec4ff",
+     "pattern": "pulse"
+    },
+    "line": "I hold the third, and watch each chord turn."
+   }
+  },
+  {
+   "board": 3,
+   "job": "descant",
+   "part": {
+    "vowel": "oo",
+    "lights": {
+     "major": {
+      "color": "#ff9f1c",
+      "level": 0.6,
+      "pattern": "breathe"
+     },
+     "minor": {
+      "color": "#ffc971",
+      "level": 0.35,
+      "pattern": "flicker"
+     }
+    },
+    "ah": {
+     "color": "#ffd9a0",
+     "pattern": "sparkle"
+    },
+    "line": "I hold the high fifth, small and warm, like a flame."
+   }
+  }
+ ],
+ "failed": []
+}

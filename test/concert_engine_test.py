@@ -265,4 +265,56 @@ for _ in range(3): e6.feed(noise(), t); t += 2.5
 assert e6.state == 'ended', 'asked to end must stay ended'
 print(f"phrase, heard thinly for 120 s: never ended, longest gap {worst5:.2f} s, phrase at {e5.phrase_at:.1f} s; ended {end5:.1f} s after the last note when the box stopped; "
       f"a false stop came back after {seen6.index('phrase') + 1} piece(s)")
+# board-wizard task 14 (R9): the drone and the final chord leave out the muted roles (the feel's mute and the overrides' mute, as arrange gets them)
+noop = lambda *a, **k: None
+ends = []      # the lines the ending chord is rendered with
+rec_render = lambda lines, dur, tail, fade_out=False, reverb=0.42, **kw: ((ends.append(lines) if fade_out else None), (np.zeros(10, np.float32), {'tracks': [{'role': r} for r in lines]}))[1]
+def drone_eng(feel=None, mute=None):
+    d = CE.Engine(noop, rec_render, noop, lambda i: f'/tmp/concert_engine_test_mute_{i}.wav', live=False, feel=feel)
+    d.key = (9, 'minor'); d.beat = {'period': 0.5, 'phase': 0.0, 'fit': 1.0}; d.notes = []
+    if mute is not None: d.set({'mute': mute})
+    return d
+def shape(lines): return {r: [[(n['midi'], round(n['t'], 3), round(n['amp'], 3)) for n in ln] for ln in ls] for r, ls in lines.items()}
+# nothing muted: the drone is what the engine gave before this task (read from the unchanged code, A minor, beat 0.5 s, 3 s)
+assert shape(drone_eng().drone_lines(0.0, 3.0)) == {'strings': [[(57, 0.0, 0.3)], [(64, 0.0, 0.27)]]}
+assert shape(drone_eng({'harmony': 'dark'}).drone_lines(0.0, 3.0)) == {'strings': [[(57, 0.0, 0.4)], [(64, 0.0, 0.36)]], 'bass': [[(45, 0.0, 0.5)]]}
+assert shape(drone_eng({'harmony': 'bright'}).drone_lines(0.0, 3.0)) == {'strings': [[(69, 0.0, 0.3)], [(76, 0.0, 0.27)]], 'flute': [[(81, 0.0, 0.24)]]}
+assert shape(drone_eng({'style': 'waltz'}).drone_lines(0.0, 3.0)) == {'strings': [[(64, t, 0.27) for t in (0.5, 1.0, 2.0, 2.5)], [(72, t, 0.27) for t in (0.5, 1.0, 2.0, 2.5)]], 'bass': [[(45, 0.0, 0.33), (45, 1.5, 0.33)]]}
+assert list(drone_eng({'harmony': 'dark'}).drone_lines(0.0, 3.0)) == ['strings', 'bass']
+print('mute, nothing muted: the drone lines are as before (4 feels)')
+# override mute and feel mute: no strings in the drone, the rest stays
+for d in (drone_eng({'harmony': 'dark'}, ['strings']), drone_eng({'harmony': 'dark', 'mute': ['strings']})):
+    dl = d.drone_lines(0.0, 3.0); assert 'strings' not in dl and shape(dl) == {'bass': [[(45, 0.0, 0.5)]]}, dl
+    d.make_drone(0.0, 3.0); assert d.blocks[-1]['roles'] == ['bass'], d.blocks[-1]
+print('mute strings (override, then feel): the drone has only', list(dl))
+# every drone role muted: no lines, make_drone emits no block, and plan() in the drone state carries on without lines
+for feel in ({}, {'harmony': 'dark'}, {'harmony': 'bright'}, {'style': 'waltz'}):
+    d = drone_eng(feel, ['strings', 'bass', 'flute'])
+    assert d.drone_lines(0.0, 3.0) == {}, feel
+    n0 = d.block_id; d.make_drone(0.0, 3.0); assert d.blocks == [] and d.block_id == n0, d.blocks
+d.state = 'drone'; d.plan(0.0); assert d.blocks == [] and d.plan_end is not None and d.plan_end >= 4.5, (d.blocks, d.plan_end)
+print('mute strings, bass, flute: no drone lines, no drone block; plan() goes on to %.1f s with nothing to play' % d.plan_end)
+# the ending: a locked engine on the C F G C loop (section 3); nothing muted = the chord as before; mute strings + inner = neither;
+# changing the mute prepares it again (through plan); every ending role muted = emit_ending emits nothing
+def locked_eng(mute=None):
+    e = CE.Engine(noop, rec_render, noop, lambda i: f'/tmp/concert_engine_test_end_{i}.wav', live=False)
+    e.A, e.tmpl, e.lbeat, e.loop, e.state = A, tm, {'period': 0.5, 'phase': 0.0}, {'L': 6.0, 'match': 1.0, 'at': 0.0}, 'locked'
+    e.clock = {'t': 0.0, 'th': 0.0, 's': 1.0, 'ds': 0.0}
+    if mute is not None: e.set({'mute': mute})
+    return e
+del ends[:]; e = locked_eng(); e.plan(0.0)
+assert len(ends) == 1 and {r: [[n['midi'] for n in ln] for ln in ls] for r, ls in ends[0].items()} == {'strings': [[60], [64], [67]], 'bass': [[48]], 'flute': [[84]], 'inner': [[64]]}, ends
+e.plan(0.0); assert len(ends) == 1, 'the ending was prepared again with nothing changed'
+e.set({'mute': ['strings', 'inner']}); e.plan(0.0)
+assert len(ends) == 2 and set(ends[-1]) == {'bass', 'flute'}, [list(x) for x in ends]
+e.stop(e.t_now, 'the box stopped'); eb = [b for b in e.blocks if b.get('section') == 'ending']
+assert len(eb) == 1 and sorted(t['role'] for t in eb[0]['tracks']) == ['bass', 'flute'], eb
+print('mute strings + inner: the ending has', sorted(ends[-1]), '(prepared again when the mute changed)')
+del ends[:]; e = locked_eng(['strings', 'bass', 'flute', 'inner']); e.plan(0.0)
+assert ends == [] and e.ending is not None and e.ending['audio'] is None, (ends, e.ending)
+e.plan(0.0); assert ends == []
+e.stop(e.t_now, 'the box stopped'); assert not any(b.get('section') == 'ending' for b in e.blocks) and e.blocks[-1]['kind'] == 'cancel', e.blocks[-1]
+e2 = locked_eng(['strings', 'bass']); e2.feel = CE.norm_feel({'mute': ['flute', 'inner']}); e2.plan(0.0)
+assert e2.ending['audio'] is None and ends == [], 'the feel mute and the override mute together leave the ending empty'
+print('every ending role muted (override, or feel + override): nothing rendered, the box stops with no ending block')
 print('ok')

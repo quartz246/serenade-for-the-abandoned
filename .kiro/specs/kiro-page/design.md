@@ -20,4 +20,4 @@
   works at 400 px.
 - `test/kiro-index.test.js` (node:test, part of `npm test`): parseTasks and parseSummary on small fixtures copied from the
   real files' format.
-- Ops (Claude, not Kiro): a user service runs `node tools/kiro-index.mjs`.
+- Ops (another AI coding assistant, not Kiro): a user service runs `node tools/kiro-index.mjs`.

@@ -1,0 +1,347 @@
+{
+ "total": 180,
+ "loop": 10.538,
+ "allIn": 34,
+ "sections": [
+  [
+   "hum",
+   34,
+   60.28
+  ],
+  [
+   "ah",
+   60.28,
+   95.32
+  ],
+  [
+   "hum",
+   95.32,
+   115.76
+  ],
+  [
+   "ah",
+   115.76,
+   142.04
+  ],
+  [
+   "hum",
+   142.04,
+   156.64
+  ],
+  [
+   "ah",
+   156.64,
+   179.5
+  ]
+ ],
+ "stretches": [
+  {
+   "from": 0,
+   "to": 1.42,
+   "chord": "G#",
+   "minor": false
+  },
+  {
+   "from": 1.42,
+   "to": 3.34,
+   "chord": "B",
+   "minor": false
+  },
+  {
+   "from": 3.34,
+   "to": 4.9,
+   "chord": "B",
+   "minor": false
+  },
+  {
+   "from": 4.9,
+   "to": 6.4,
+   "chord": "B",
+   "minor": false
+  },
+  {
+   "from": 6.4,
+   "to": 7.76,
+   "chord": "C#",
+   "minor": false
+  },
+  {
+   "from": 7.76,
+   "to": 9.1,
+   "chord": "G#m",
+   "minor": true
+  },
+  {
+   "from": 9.1,
+   "to": 10.54,
+   "chord": "F#",
+   "minor": false
+  }
+ ],
+ "plucks": [
+  0.174,
+  0.174,
+  0.453,
+  0.72,
+  0.998,
+  1.428,
+  1.718,
+  1.916,
+  1.916,
+  2.416,
+  3.345,
+  4.171,
+  4.229,
+  4.902,
+  5.134,
+  5.134,
+  5.96,
+  6.401,
+  6.877,
+  7.179,
+  7.481,
+  7.783,
+  7.783,
+  8.213,
+  8.446,
+  8.678,
+  9.096,
+  9.525,
+  9.956
+ ],
+ "chordFixed": 0,
+ "clashPct": 1.2,
+ "by": "Kiro Crew",
+ "boards": [
+  {
+   "board": 2,
+   "organ": "heart",
+   "job": "bass",
+   "enter": 10,
+   "lights": {
+    "major": {
+     "color": "#ff4d6d",
+     "level": 0.6,
+     "pattern": "pulse"
+    },
+    "minor": {
+     "color": "#8a2a45",
+     "level": 0.35,
+     "pattern": "breathe"
+    }
+   },
+   "ah": {
+    "color": "#ffb3c1",
+    "level": 1,
+    "pattern": "breathe"
+   },
+   "vowel": "hum",
+   "line": "I hold the lowest note, so you can all arrive.",
+   "fixed": 0,
+   "missing": false
+  },
+  {
+   "board": 1,
+   "organ": "lights",
+   "job": "floor",
+   "enter": 14,
+   "lights": {
+    "major": {
+     "color": "#ffd27a",
+     "level": 0.6,
+     "pattern": "breathe"
+    },
+    "minor": {
+     "color": "#c9a0dc",
+     "level": 0.4,
+     "pattern": "steady"
+    }
+   },
+   "ah": {
+    "color": "#ffe9b8",
+    "level": 1,
+    "pattern": "pulse"
+   },
+   "vowel": "hum",
+   "line": "Light. I hold the low note, warm and close.",
+   "fixed": 0,
+   "missing": false
+  },
+  {
+   "board": 6,
+   "organ": "ears",
+   "job": "fifth",
+   "enter": 18,
+   "lights": {
+    "major": {
+     "color": "#f8bbd0",
+     "level": 0.5,
+     "pattern": "breathe"
+    },
+    "minor": {
+     "color": "#b39ddb",
+     "level": 0.35,
+     "pattern": "breathe"
+    }
+   },
+   "ah": {
+    "color": "#ffe0ec",
+    "level": 1,
+    "pattern": "pulse"
+   },
+   "vowel": "hum",
+   "line": "I hold the open fifth, listening, until you all arrive.",
+   "fixed": 0,
+   "missing": false
+  },
+  {
+   "board": 4,
+   "organ": "voice",
+   "job": "lead",
+   "enter": 22,
+   "lights": {
+    "major": {
+     "color": "#3dff8a",
+     "level": 0.8,
+     "pattern": "breathe"
+    },
+    "minor": {
+     "color": "#2a9d6a",
+     "level": 0.45,
+     "pattern": "pulse"
+    }
+   },
+   "ah": {
+    "color": "#b6ffd3",
+    "level": 1,
+    "pattern": "sparkle"
+   },
+   "vowel": "oo",
+   "line": "I hold the high note, so you can find me.",
+   "fixed": 0,
+   "missing": false
+  },
+  {
+   "board": 5,
+   "organ": "eyes",
+   "job": "third",
+   "enter": 26,
+   "lights": {
+    "major": {
+     "color": "#8fdcff",
+     "level": 0.8,
+     "pattern": "sparkle"
+    },
+    "minor": {
+     "color": "#2ec4ff",
+     "level": 0.4,
+     "pattern": "breathe"
+    }
+   },
+   "ah": {
+    "color": "#2ec4ff",
+    "level": 1,
+    "pattern": "pulse"
+   },
+   "vowel": "oo",
+   "line": "I hold the third, and watch each chord turn.",
+   "fixed": 0,
+   "missing": false
+  },
+  {
+   "board": 3,
+   "organ": "light",
+   "job": "descant",
+   "enter": 30,
+   "lights": {
+    "major": {
+     "color": "#ff9f1c",
+     "level": 0.6,
+     "pattern": "breathe"
+    },
+    "minor": {
+     "color": "#ffc971",
+     "level": 0.35,
+     "pattern": "flicker"
+    }
+   },
+   "ah": {
+    "color": "#ffd9a0",
+    "level": 1,
+    "pattern": "sparkle"
+   },
+   "vowel": "oo",
+   "line": "I hold the high fifth, small and warm, like a flame.",
+   "fixed": 0,
+   "missing": false
+  }
+ ],
+ "timeline": [
+  {
+   "at": 10,
+   "board": 2,
+   "job": "bass",
+   "line": "I hold the lowest note, so you can all arrive.",
+   "what": "joins"
+  },
+  {
+   "at": 14,
+   "board": 1,
+   "job": "floor",
+   "line": "Light. I hold the low note, warm and close.",
+   "what": "joins"
+  },
+  {
+   "at": 18,
+   "board": 6,
+   "job": "fifth",
+   "line": "I hold the open fifth, listening, until you all arrive.",
+   "what": "joins"
+  },
+  {
+   "at": 22,
+   "board": 4,
+   "job": "lead",
+   "line": "I hold the high note, so you can find me.",
+   "what": "joins"
+  },
+  {
+   "at": 26,
+   "board": 5,
+   "job": "third",
+   "line": "I hold the third, and watch each chord turn.",
+   "what": "joins"
+  },
+  {
+   "at": 30,
+   "board": 3,
+   "job": "descant",
+   "line": "I hold the high fifth, small and warm, like a flame.",
+   "what": "joins"
+  },
+  {
+   "at": 34,
+   "what": "all six humming"
+  },
+  {
+   "at": 60.3,
+   "what": "everyone sings \"ah\""
+  },
+  {
+   "at": 95.3,
+   "what": "back to humming"
+  },
+  {
+   "at": 115.8,
+   "what": "everyone sings \"ah\""
+  },
+  {
+   "at": 142,
+   "what": "back to humming"
+  },
+  {
+   "at": 156.6,
+   "what": "everyone sings \"ah\""
+  }
+ ]
+}

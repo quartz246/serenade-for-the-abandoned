@@ -4,11 +4,11 @@ This is the one text we use everywhere. It goes word for word at the top of the 
 
 ## Tagline
 
-**Dead 2013 computers are the bodies of Kiro agents: a wind-up spring decides how long they live, one board sings through its serial port, and Kiro Crew conducts them.**
+**We gave seven Intel Galileo boards from 2013 a Kiro agent each and got them singing along with a music box. If old boards can sing, they can do a lot more. Give one a job.**
 
 ## Block (89 words)
 
-In 2013 Intel pledged 50,000 Galileos to 1,000 universities; it ended the board in 2017 [1]. Intel's firmware link now answers 403; the kit fetches the Internet Archive copy and checks its md5 [2]. In 2022 the world produced 62 million tonnes of e-waste; 22.3% was documented as recycled [3]. Galileo first: the kit revived board 7 from factory firmware in 12 minutes (measured; SD card ready, one step by hand). The kit is for anyone with an old board in a drawer (labs, schools, makers) and the person they look after.
+Intel promised 50,000 of these boards to universities in 2013, then stopped making them in 2017 [1]. The world made 62 million tonnes of e-waste in 2022, and less than a quarter of it was recorded as recycled [3]. We wrote a kit that brings an old Galileo up to date, and we used it on all seven. If you have one in a drawer, the kit is for you.
 
 ## Video captions (5–14 s, two lines, at most 60 characters each)
 

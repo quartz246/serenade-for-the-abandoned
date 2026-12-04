@@ -6,17 +6,15 @@
 <title>Serenade Build Book</title>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 <style>
+@font-face { font-family: 'VT323'; src: url(/fonts/vt323.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 400; src: url(/fonts/plex400.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 600; src: url(/fonts/plex600.woff2) format('woff2'); font-display: swap; }
+/* the front page's look: one dark theme, gold pixel headings, teal accents, square corners */
 :root{
-  --bg:#f6f3ee; --panel:#fffdf9; --ink:#1d1b20; --muted:#6a6470; --line:#e2dcd3; --accent:#c0304f; --accent-ink:#fff;
-  --ok:#1f7a4d; --ok-bg:#e3f3ea; --part:#8a5a00; --part-bg:#fbefd6; --next:#2a55a8; --next-bg:#e3ebfa; --plan:#6a6470; --plan-bg:#ece8e3;
-  --shadow:0 1px 2px rgba(0,0,0,.06),0 6px 24px rgba(0,0,0,.06);
+  color-scheme:dark; --bg:#0b0907; --panel:#13110d; --ink:#efe6d8; --muted:#9c8f7c; --line:#2a231b; --accent:#4fd1b8; --accent-ink:#0b0907; --gold:#e8c27a;
+  --ok:#4fd1b8; --ok-bg:transparent; --part:#e8c27a; --part-bg:transparent; --next:#8fb3ff; --next-bg:transparent; --plan:#9c8f7c; --plan-bg:#1b1812;
+  --shadow:none;
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  color-scheme:dark; --bg:#141318; --panel:#1d1c22; --ink:#eeeaf2; --muted:#a29cab; --line:#2f2d36; --accent:#ff5d7d; --accent-ink:#1a0b10;
-  --ok:#6fd59f; --ok-bg:#163126; --part:#f0c46a; --part-bg:#33290f; --next:#8fb3ff; --next-bg:#18233d; --plan:#a29cab; --plan-bg:#26242c; --shadow:none;}}
-:root[data-theme="dark"]{
-  color-scheme:dark; --bg:#141318; --panel:#1d1c22; --ink:#eeeaf2; --muted:#a29cab; --line:#2f2d36; --accent:#ff5d7d; --accent-ink:#1a0b10;
-  --ok:#6fd59f; --ok-bg:#163126; --part:#f0c46a; --part-bg:#33290f; --next:#8fb3ff; --next-bg:#18233d; --plan:#a29cab; --plan-bg:#26242c; --shadow:none;}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .wrap{max-width:1120px;margin:0 auto;padding-inline:20px;padding-block:0 80px}
@@ -87,6 +85,37 @@ footer{margin-top:60px;color:var(--muted);font-size:14px}
 .ov .v3d{width:100%;height:100%;border-radius:8px;overflow:hidden}
 .ov .hint{color:#aaa;font-size:13px;text-align:center;padding-top:8px}
 @media (max-width:760px){.step{grid-template-columns:minmax(0,1fr)}.hero .bar{position:static;background:var(--panel);color:var(--ink)}}
+/* ---- the front page's look, over the rules above ---- */
+*,*::before,*::after{border-radius:0 !important}
+body{font:17px/1.55 'IBM Plex Sans',system-ui,sans-serif}
+.wrap{max-width:1000px;padding-inline:16px}
+h1,h2,h3{font-family:'VT323',ui-monospace,monospace;font-weight:400;letter-spacing:0}
+h1{font-size:clamp(38px,9vw,64px);line-height:1;color:var(--gold);margin:0 0 18px}
+h2{font-size:34px;line-height:1.1;color:var(--gold);margin:56px 0 10px}
+h3{font-size:26px;line-height:1.1;color:var(--ink)}
+.kicker{font-family:'VT323',ui-monospace,monospace;font-size:22px;letter-spacing:.08em;color:var(--accent);text-transform:uppercase;margin:0 0 4px}
+.kicker a{color:inherit;text-decoration:none}
+header.top{padding-block:28px 8px}
+.lede{font-size:clamp(19px,4.6vw,22px);font-weight:600;line-height:1.35;color:var(--ink);max-width:none}
+code,kbd,pre{color:var(--gold);background:#1b1812;border:1px solid var(--line)}
+pre{font:20px/1.25 'VT323',ui-monospace,monospace;color:var(--accent);background:var(--bg)}
+pre code{border:0;background:none;color:inherit;font:inherit;padding:0}
+nav.toc a{font:600 16px/1.3 'IBM Plex Sans',system-ui,sans-serif;padding:8px 14px;border:1px solid var(--accent)}
+nav.toc a:hover,.btn:hover,.dl a:hover{border-color:var(--gold);color:var(--gold);background:#1b1812}
+.btn{font:600 16px/1.3 'IBM Plex Sans',system-ui,sans-serif;padding:10px 14px;border:1px solid var(--accent)}
+.btn.primary{background:var(--gold);border-color:var(--gold);color:var(--bg)}
+.btn.primary:hover{background:#f3d59a;color:var(--bg)}
+.badge{white-space:normal;font:400 18px/1 'VT323',ui-monospace,monospace;padding:3px 8px;border:1px solid currentColor;letter-spacing:.02em}
+.hero{border:1px solid var(--line);background:var(--panel)}
+.card,.step,.tablewrap,.dl a{border:1px solid var(--line);background:var(--panel)}
+.card{border-top:4px solid var(--line)}
+.card .chip{font:400 20px/1 'VT323',ui-monospace,monospace;padding:3px 8px}
+.step{border-left:4px solid var(--line)}
+.step .n{font:400 22px/1 'VT323',ui-monospace,monospace;color:var(--accent);letter-spacing:.08em}
+.thumbs img,.card .shot{border:1px solid var(--line);background:var(--bg)}
+th{font:400 20px/1.1 'VT323',ui-monospace,monospace;color:var(--accent);letter-spacing:.06em}
+a:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+footer{border-top:1px solid var(--line);padding-top:16px}
 </style>
 <script src="/nav.js" defer></script>
 </head>
@@ -94,18 +123,11 @@ footer{margin-top:60px;color:var(--muted);font-size:14px}
 <div class="wrap">
 
 <header class="top">
-  <div class="badge b-plan" style="margin-bottom:14px">Kiroween · build book</div>
-  <h1>Serenade for the Abandoned</h1>
-  <p class="lede">Seven Intel Galileo boards, abandoned by Intel in 2017, sit in a row behind an old wind-up music box. Each board gets one sense. When someone winds the box they wake one by one, tell the next board what they feel, and sing along. This page is every step to build it, with the case designs, wiring diagrams and what is proven so far.</p>
-  <div class="legend">Status:
-    <span class="badge b-ok">done · measured</span>
-    <span class="badge b-part">partly working</span>
-    <span class="badge b-next">next</span>
-    <span class="badge b-plan">planned</span>
-    <span>· click any picture to enlarge, or “Turn in 3D”</span>
-  </div>
+  <p class="kicker"><a href="/">Serenade for the Abandoned</a></p>
+  <h1>Build one</h1>
+  <p class="lede">Seven Intel Galileo boards from 2013 sit in a row behind an old wind-up music box. Each board gets one sense. When someone winds the box they wake one by one, tell the next board what they feel, and sing along. This page is every step to build it, with the case designs, wiring diagrams and what is proven so far.</p>
   <nav class="toc">
-    <a href="#boards">The seven boards</a><a href="#steps">Build steps</a><a href="#cases">Cases</a><a href="#parts">Parts list</a><a href="#files">Files</a><a href="#truth">What’s proven</a>
+    <a href="#boards">The seven boards</a><a href="#steps">Build steps</a><a href="#cases">Cases</a><a href="#parts">Parts list</a><a href="#files">Files</a>
   </nav>
 </header>
 
@@ -133,25 +155,13 @@ footer{margin-top:60px;color:var(--muted);font-size:14px}
 
 <h2 id="parts">Parts list</h2>
 <div class="tablewrap"><table>
-<thead><tr><th>Part</th><th>Qty</th><th>For</th><th>Status</th></tr></thead>
+<thead><tr><th>Part</th><th>Qty</th><th>For</th></tr></thead>
 <tbody id="bom"></tbody>
 </table></div>
 
 <h2 id="files">Files</h2>
 <div class="dl" id="files-list"></div>
 
-<h2 id="truth">What’s proven and what isn’t</h2>
-<div class="truth">
-<ul>
-  <li><b>Measured:</b> G1’s strip lights up from the board over SPI. The owner saw the first 21 LEDs red.</li>
-  <li><b>Measured:</b> G2’s distance sensor answers with model ID 0xEE and gave 131 readings, a steady 13.0 cm ± 0.4, with the kit’s own driver. The contact then dropped in and out because the sensor’s pins weren’t soldered; soldering is the next step.</li>
-  <li><b>Measured:</b> G1, G2 and G7 run Linux from SD and accept key login.</li>
-  <li><b>Inferred:</b> the board size is Intel’s published 106.7 × 71.1 mm. The hole and port positions are measured from a photo, about ±1 mm. That’s why step 8 prints a 1 mm fit-check plate before any full case.</li>
-  <li><b>Not built yet:</b> no case has been printed. The pictures on this page are renders of the printable models, not photos.</li>
-  <li><b>Measured:</b> G4’s voice plays through the Galileo’s serial jack as 1-bit audio (no sound card). The owner heard speech through some hiss.</li>
-  <li><b>Not checked:</b> how well the phone’s camera (G5, eyes) and the phone’s microphone (G6, ears) work as board senses. They are not wired to the boards.</li>
-</ul>
-</div>
 
 <footer>Case models: <code>cad/case.cjs</code> (JSCAD, plain JavaScript) → <code>stl/</code>. Renders: <code>cad/render-stills.mjs</code>. Everything here lives in the repo under <code>docs/</code>.</footer>
 </div>
@@ -176,7 +186,6 @@ document.getElementById('boardGrid').innerHTML = BOARDS.map(b => `
       <h3>${b.organ} <span style="color:var(--muted);font-weight:400;font-size:.9rem">wakes ${['','1st','2nd','3rd','4th','5th','6th','7th'][b.wake]}</span></h3>
       <div>${esc(b.sense)}</div>
       <div class="meta">${esc(b.hw)}</div>
-      <div><span class="badge ${BADGE[b.status[0]]}">${esc(b.status[1])}</span></div>
       <div class="acts">
         <button class="btn" data-scene="explode-${b.g}">Turn in 3D</button>
         <button class="btn" data-gallery="${b.g}">Pictures (${2 + b.imgs.length})</button>
@@ -186,7 +195,7 @@ document.getElementById('boardGrid').innerHTML = BOARDS.map(b => `
 
 const fig = (src, cap) => `<figure><img class="zoom" loading="lazy" src="${src}" alt="${esc(cap)}" data-cap="${esc(cap)}"><figcaption>${esc(cap)}</figcaption></figure>`;
 const STEPS = [
-  { t:'Bring each board back to life', s:['ok','G1–G7 boot Linux'], body:`<p>The boards shipped with firmware 732 (2013), which ignores the SD card. The kit updates each one to 1.1.0 over Ethernet, boots Linux from SD and gives it a name.</p><pre>kit/scripts/flash.sh 4c63 board1</pre><p>Takes about 10 minutes per board. G7 came up today as <code>board7</code>.</p>` },
+  { t:'Bring each board up to date', s:['ok','G1–G7 boot Linux'], body:`<p>The boards shipped with firmware 732 (2013), which ignores the SD card. The kit updates each one to 1.1.0 over Ethernet, boots Linux from SD and gives it a name.</p><pre>kit/scripts/flash.sh 4c63 board1</pre><p>Takes about 10 minutes per board. G7 came up as <code>board7</code>.</p>` },
   { t:'Lock each board to key-only login', s:['ok','G1, G2, G7 key login'], body:`<p>Root login by key only, checked with <code>sshd -t</code> before it’s applied, so a typo can’t lock you out.</p><pre>tools/lockssh.sh</pre>` },
   { t:'Know your jumper wires', s:['ok','reference'], imgs:[['img/jumper-types.png','Male/female jumper types and the G1 hookup']], body:`<p>Pin = male, socket = female. G1 uses male-to-male (strip plug tails to board holes). The sensors use male-to-female (socket on the sensor pin, pin into the board).</p>` },
   { t:'G1 Lights: wire the strip', s:['ok','21 LEDs lit'], imgs:[['img/g1-lights-board-pins.png','G1 board holes: D11 data, D13 clock, GND'],['img/g1-lights-hookup.png','Strip plug → matching plug → bare ends → jumper → board']], body:`<ul><li>Green (data) → hole 11, yellow (clock) → hole 13, black → GND.</li><li>Red (5 V) is <b>taped and connected to nothing</b>. The strip gets its own supply (next step).</li><li>Use the strip end the arrows point <i>away</i> from: that’s the input.</li></ul>` },
@@ -204,7 +213,7 @@ const STEPS = [
 ];
 document.getElementById('stepList').innerHTML = STEPS.map(st => `
   <li class="step ${st.imgs ? '' : 'noimg'}">
-    <div><div class="n"></div><div class="head"><h3>${st.t}</h3><span class="badge ${BADGE[st.s[0]]}">${st.s[1]}</span></div>${st.body}</div>
+    <div><div class="n"></div><div class="head"><h3>${st.t}</h3></div>${st.body}</div>
     ${st.imgs ? `<div class="thumbs ${st.imgs.length === 1 ? 'one' : ''}">${st.imgs.map(([s, c]) => fig(s, c)).join('')}</div>` : ''}
   </li>`).join('');
 
@@ -227,7 +236,7 @@ const BOM = [
   ['TCA9548A I2C splitter (optional)', '0 of 6', 'many sensors on one board', 'plan', 'have, not needed yet'],
   ['Wind-up music box with dancers', '1', 'the heart of it', 'ok', 'have'],
 ];
-document.getElementById('bom').innerHTML = BOM.map(([p, q, f, s, t]) => `<tr><td>${p}</td><td>${q}</td><td>${f}</td><td><span class="badge ${BADGE[s]}">${t}</span></td></tr>`).join('');
+document.getElementById('bom').innerHTML = BOM.map(([p, q, f, s, t]) => `<tr><td>${p}</td><td>${q}</td><td>${f}</td></tr>`).join('');
 
 const FILES = [
   ...BOARDS.map(b => [`stl/lid-${b.g}-${b.organ.toLowerCase()}.stl`, `${b.g} ${b.organ} lid`]),
