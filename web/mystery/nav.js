@@ -20,7 +20,7 @@
     '#serenade-nav button:focus-visible,#serenade-nav a:focus-visible{outline:3px solid #e8c27a;outline-offset:2px}';
   var style = document.createElement('style'); style.textContent = css;
   var box = document.createElement('div'); box.id = 'serenade-nav';
-  var btn = document.createElement('button'); btn.type = 'button'; btn.textContent = 'Serenade';
+  var btn = document.createElement('button'); btn.type = 'button'; btn.textContent = 'Second Shift';
   btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-controls', 'serenade-nav-menu');
   var ul = document.createElement('ul'); ul.id = 'serenade-nav-menu'; ul.hidden = true;
   var items = links.map(function (l) {

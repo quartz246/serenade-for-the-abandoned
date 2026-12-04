@@ -976,7 +976,7 @@ test('Hear them: the home page\'s look, the concerts visitors saved and the five
   const html = b.read('play/index.html');
   // the look of the home page: its fonts, its colours, the kicker back home, the shared menu
   for (const part of ["font-family: 'VT323'; src: url(/fonts/vt323.woff2)", "font-family: 'IBM Plex Sans'; font-weight: 400; src: url(/fonts/plex400.woff2)", '--bg:#0b0907; --fg:#efe6d8; --dim:#9c8f7c; --line:#2a231b; --gold:#e8c27a; --teal:#4fd1b8; --panel:#13110d;',
-    '<p class="kicker"><a href="/">Serenade for the Abandoned</a></p>', '<h1>Hear them</h1>', '<script src="/nav.js" defer></script>', 'main { max-width: 760px; margin: 0 auto; }']) assert.ok(html.includes(part), part);
+    '<p class="kicker"><a href="/">Second Shift</a></p>', '<h1>Hear them</h1>', '<script src="/nav.js" defer></script>', 'main { max-width: 760px; margin: 0 auto; }']) assert.ok(html.includes(part), part);
   assert.deepEqual([...html.matchAll(/<h2>([^<]+)<\/h2>/g)].map((m) => m[1]), ['Saved by visitors', 'The five tunes']);
   assert.ok(html.includes('href="/serenade/"') && html.includes("'../serenade/runs/index.json'") && html.includes("'../serenade/live.json'") && html.includes("'list?limit=40'"));
   assert.equal((html.match(/<script>/g) || []).length, 1, 'one inline script: the two lists');
