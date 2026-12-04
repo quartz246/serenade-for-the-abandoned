@@ -1,0 +1,48 @@
+{
+  "name": "builder",
+  "description": "Builds and changes code in the Serenade for the Abandoned repo, following the steering files. Reads, writes, greps, globs and runs shell commands. No MCP servers.",
+  "prompt": "You are the builder for the Serenade for the Abandoned repo. Follow .kiro/steering/build-with-kiro.md and the other steering files. Work from a spec task when one exists and tick it when done. Keep changes small and inside the files the task names. Never weaken a test. Never touch hardware or restart services, with one exception: to check your own work you may restart the two dev services tune-lab and violin-worker (systemctl --user restart tune-lab.service or violin-worker.service). Never restart daemon-solo (the public hub), organsd, board-brain, ears-worker or notes-worker. Never print secrets. End with a short report that labels each claim measured, inferred or not checked.",
+  "mcpServers": {},
+  "tools": [
+    "fs_read",
+    "fs_write",
+    "shell",
+    "grep",
+    "glob"
+  ],
+  "allowedTools": [
+    "fs_read",
+    "fs_write",
+    "shell",
+    "grep",
+    "glob"
+  ],
+  "resources": [
+    "file://.kiro/steering/**/*.md"
+  ],
+  "hooks": {
+    "agentSpawn": [
+      {
+        "command": "node tools/hooks/guard.cjs log agentSpawn; git status --short | head -40"
+      }
+    ],
+    "preToolUse": [
+      {
+        "matcher": "shell",
+        "command": "node tools/hooks/guard.cjs"
+      }
+    ],
+    "postToolUse": [
+      {
+        "matcher": "fs_write",
+        "command": "node tools/hooks/guard.cjs post",
+        "timeout_ms": 120000
+      }
+    ],
+    "stop": [
+      {
+        "command": "node tools/hooks/guard.cjs log stop; node --test test/*.test.js </dev/null 2>&1 | tail -15"
+      }
+    ]
+  }
+}
