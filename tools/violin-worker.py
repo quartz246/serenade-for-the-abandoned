@@ -405,7 +405,21 @@ def haunt(notes, seconds):
     br = lfilter([0.05], [1, -0.95], np.random.default_rng(3).standard_normal(N)) * 0.6
     return ((y + br) * env).astype(np.float32)
 
+def ghostbrass(notes, seconds):
+    """the owner's trumpets, haunted: the real trumpet model, then a slow drifting twin (chorus), a darker tone and echoes
+    trailing behind it, like brass played by machines in an empty hall"""
+    from scipy.signal import lfilter
+    y = play2(notes, seconds, 'trumpet').astype(np.float64); N = len(y); t = np.arange(N) / SR
+    d = (0.018 + 0.006 * np.sin(2 * np.pi * 0.31 * t)) * SR; twin = np.interp(np.arange(N) - d, np.arange(N), y, left=0)
+    x = 0.8 * y + 0.55 * twin
+    x = 0.6 * x + 0.4 * lfilter([0.25], [1, -0.75], x)                                   # take the edge off
+    out = x.copy()
+    for k, g in ((1, 0.38), (2, 0.2), (3, 0.1)):                                          # echoes 0.37 s apart
+        s = int(0.37 * k * SR); out[s:] += g * lfilter([0.5], [1, -0.5], x)[:N - s]
+    return (out * (1 + 0.12 * np.sin(2 * np.pi * 0.5 * t))).astype(np.float32)        # a slow, uneasy breathing
+
 def play2(notes, seconds, instrument):
+    if instrument == 'ghostbrass': return ghostbrass(notes, seconds)
     if instrument == 'haunt': return haunt(notes, seconds)
     if instrument == 'synth': return synth_lead(notes, seconds)
     if instrument == 'musicbox': return musicbox(notes, seconds)
@@ -415,8 +429,8 @@ def play2(notes, seconds, instrument):
 
 CAL = {}
 def calibrate():
-    for inst, m in (('violin', 72), ('flute', 79), ('flute2', 74), ('trumpet', 67), ('sax', 50), ('synth', 72), ('musicbox', 79), ('hum', 60), ('oo', 64), ('haunt', 67)):
-        if inst in MODELS or inst in ('synth', 'musicbox', 'hum', 'oo', 'haunt'):
+    for inst, m in (('violin', 72), ('flute', 79), ('flute2', 74), ('trumpet', 67), ('sax', 50), ('synth', 72), ('musicbox', 79), ('hum', 60), ('oo', 64), ('haunt', 67), ('ghostbrass', 67)):
+        if inst in MODELS or inst in ('synth', 'musicbox', 'hum', 'oo', 'haunt', 'ghostbrass'):
             y = play2([{'t': 0.1, 'end': 2.4, 'midi': m, 'amp': 0.6, 'legato': False}], 2.6, inst)
             CAL[inst] = 0.05 / (np.sqrt((y[int(0.3 * SR):int(2.3 * SR)] ** 2).mean()) + 1e-9)
 
