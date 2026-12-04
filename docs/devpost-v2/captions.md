@@ -1,4 +1,4 @@
-# Gallery for the Second Shift entry (desk session, Dec 4, 12:25 on the desk clock)
+# Gallery for the Second Shift entry (desk session, Dec 4, 12:16 on the desk clock)
 
 Thumbnail: **1-thumbnail-rack.jpg**. Upload in this order. Each caption is under 140 characters.
 
@@ -8,11 +8,12 @@ Thumbnail: **1-thumbnail-rack.jpg**. Upload in this order. Each caption is under
 | 2-second-shift-home.jpg | The Second Shift home page: old boards get Kiro agents to think with and senses to work with. |
 | 3-second-shift-boards.jpg | Second Shift suggests boards for a task. Each board shows what it can sense as coloured labels. |
 | 4-second-shift-real-job.jpg | A real job Kiro built and ran on the boards. It said the picture was too blurry instead of guessing. |
-| 5-concert-page.jpg | The Serenade concert page: pick the tune, an instrument for each board and a feel, then wind the key. |
+| 5-concert-live.jpg | The Serenade concert page, live: the tune, an instrument for each board and a feel. An RTX 3060 makes the concert as you listen. |
 | 6-build-one.jpg | Build one: every build step, the wiring, the printable cases and the parts list. |
 | 7-music-box.jpg | The wind-up music box the boards listen to and play along with, from the film. |
 
 Notes for the laptop:
-- Files 2 to 6 are screenshots of the live site taken at 12:20; files 1 and 7 are stills from the film's take (the same take as the new cut).
+- 12:31, added by the film session: image 5 is now **5-concert-live.jpg**, the same page photographed during a live concert (all six boards lit, the section "grand"). It replaces 5-concert-page.jpg, which stays in the folder but is not in the list. Nothing else changed.
+- Files 2 to 6 are screenshots of the live site taken at about 12:15; files 1 and 7 are stills from the film's take (the same take as the new cut).
 - In file 2 the video player box shows the film's own poster (the screenshot browser shows no YouTube player).
 - Checked by eye: no faces, no pairing codes, no home paths, no LAN addresses, no assistant named. The film's poster in file 2 carries the owner's name, as the film itself does.
